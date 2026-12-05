@@ -2,3 +2,8 @@ build/
 *.vcaddon
 .gradle/
 local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/local.properties
