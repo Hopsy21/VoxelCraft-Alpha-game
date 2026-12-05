@@ -19,11 +19,12 @@ import java.io.FileOutputStream;
 
 /** A 16×16 pixel editor that saves a PNG into textures/mod/. */
 public class PixelEditorActivity extends Activity {
-    static final int N = 16;
-    private final int[] px = new int[N * N];
+    private int N = 16;
+    private int[] px;
+    private final java.util.ArrayDeque<int[]> undo = new java.util.ArrayDeque<>();
+    private int mode; // 0 pencil, 1 fill, 2 picker, 3 mirror
     private int color = Color.rgb(200, 40, 60);
-    private boolean fill;
-    private File file;
+        private File file;
     private Grid grid;
 
     private static final int[] PALETTE = {
@@ -36,17 +37,22 @@ public class PixelEditorActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.loadTheme(this);
+        N = getIntent().getIntExtra("size", 16);
         file = new File(getIntent().getStringExtra("file"));
         if (file.exists()) {
             Bitmap bm = BitmapFactory.decodeFile(file.getAbsolutePath());
             if (bm != null) {
+                N = Math.max(bm.getWidth(), bm.getHeight()) > 16 ? 32 : 16;
                 bm = Bitmap.createScaledBitmap(bm, N, N, false);
+                px = new int[N * N];
                 bm.getPixels(px, 0, N, 0, 0, N, N);
             }
         }
+        if (px == null) px = new int[N * N];
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Ui.BG);
-        root.addView(Ui.title(this, file.getName()));
+        root.addView(Ui.title(this, file.getName() + "  ·  " + N + "×" + N));
         grid = new Grid(this);
         root.addView(grid, new LinearLayout.LayoutParams(-1, getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 32)));
 
@@ -65,8 +71,13 @@ public class PixelEditorActivity extends Activity {
             pal.addView(sw, lp);
         }
         LinearLayout tools = Ui.row(this);
-        android.widget.Button fb = Ui.button(this, "Mode: pencil", Ui.CARD, null);
-        fb.setOnClickListener(v -> { fill = !fill; fb.setText(fill ? "Mode: fill" : "Mode: pencil"); });
+        String[] modes = {"✏ Pencil", "🪣 Fill", "💧 Pick", "⇋ Mirror"};
+        android.widget.Button fb = Ui.button(this, modes[0], Ui.CARD2, null);
+        fb.setOnClickListener(v -> { mode = (mode + 1) % 4; fb.setText(modes[mode]); });
+        android.widget.Button ub = Ui.button(this, "↶ Undo", Ui.CARD2, v -> { if (!undo.isEmpty()) { px = undo.pop(); grid.invalidate(); } });
+        LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1);
+        up.rightMargin = Ui.dp(this, 8);
+        tools.addView(ub, up);
         tools.addView(fb, new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1));
         android.widget.Button save = Ui.button(this, "Save PNG", Ui.GREEN, v -> save());
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1);
@@ -127,8 +138,10 @@ public class PixelEditorActivity extends Activity {
             float s = Math.min(getWidth(), getHeight()) / (float) N;
             int x = (int) (e.getX() / s), y = (int) (e.getY() / s);
             if (x < 0 || y < 0 || x >= N || y >= N) return true;
-            if (fill) { if (e.getAction() == MotionEvent.ACTION_DOWN) flood(x, y, px[y * N + x]); }
-            else px[y * N + x] = color;
+            if (e.getAction() == MotionEvent.ACTION_DOWN) { undo.push(px.clone()); while (undo.size() > 50) undo.removeLast(); }
+            if (mode == 1) { if (e.getAction() == MotionEvent.ACTION_DOWN) flood(x, y, px[y * N + x]); }
+            else if (mode == 2) { color = px[y * N + x]; mode = 0; toast("Colour picked"); }
+            else { px[y * N + x] = color; if (mode == 3) px[y * N + (N - 1 - x)] = color; }
             invalidate();
             return true;
         }

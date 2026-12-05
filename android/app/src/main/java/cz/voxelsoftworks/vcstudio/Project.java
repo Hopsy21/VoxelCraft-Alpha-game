@@ -29,7 +29,9 @@ final class Project {
     String namespace() { return content.optString("namespace", dir.getName()); }
     JSONArray blocks() { return arr(content, "blocks"); }
     JSONArray items() { return arr(content, "items"); }
+    JSONArray mobs() { return arr(content, "mobs"); }
     JSONArray recipeList() { return arr(recipes, "recipes"); }
+    JSONArray smelting() { return arr(recipes, "smelting"); }
     File texture(String name) { return new File(dir, "textures/mod/" + name); }
     File recipesFile() { return new File(dir, "recipes/" + (content != null ? namespace() : dir.getName()) + ".json"); }
 
