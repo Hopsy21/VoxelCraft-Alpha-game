@@ -89,7 +89,7 @@ public class ProjectActivity extends Activity {
     private static final String[][] SECTIONS = {
             {"blocks", "🧱", "Blocks"}, {"items", "🗡", "Items"}, {"mobs", "🐷", "Mobs"},
             {"recipes", "⚒", "Recipes"}, {"textures", "🎨", "Textures"}, {"models", "🧊", "Models"},
-            {"problems", "⚠", "Problems"}, {"files", "📁", "Files"}, {"build", "📦", "Build"}};
+            {"problems", "⚠", "Problems"}, {"convert", "🔁", "Convert"}, {"files", "📁", "Files"}, {"build", "📦", "Build"}};
 
     private String titleOf(String s) {
         for (String[] x : SECTIONS) if (x[0].equals(s)) return x[1] + "  " + x[2];
@@ -127,6 +127,7 @@ public class ProjectActivity extends Activity {
             case "models": models(); break;
             case "problems": problems(); break;
             case "files": files(); break;
+            case "convert": convert(); break;
             default: build();
         }
     }
@@ -202,11 +203,18 @@ public class ProjectActivity extends Activity {
                 Ui.tile(this, "⚒", "Recipes", String.valueOf(p.recipeList().length() + p.smelting().length()), Ui.CARD, v -> go("recipes")),
                 Ui.tile(this, "🎨", "Textures", String.valueOf(textureCount()), Ui.CARD, v -> go("textures")),
                 Ui.tile(this, "🧊", "Models", String.valueOf(modelFiles().length), Ui.CARD, v -> go("models"))));
-        body.addView(Ui.section(this, "Tools"));
+        boolean hasShader = new File(p.dir, "shaders/shader.json").exists();
+        File[] bio = new File(p.dir, "biomes").listFiles((d, nm) -> nm.endsWith(".json"));
         body.addView(Ui.grid(this, 3,
+                Ui.tile(this, "🌍", "Biomes", String.valueOf(bio == null ? 0 : bio.length), Ui.CARD, v -> startActivity(new Intent(this, BiomeActivity.class).putExtra("dir", p.dir.getAbsolutePath()))),
+                Ui.tile(this, "✨", "Shaders", hasShader ? "on" : "none", Ui.CARD, v -> startActivity(new Intent(this, ShaderActivity.class).putExtra("dir", p.dir.getAbsolutePath()))),
+                Ui.tile(this, "🔁", "Convert", "Bedrock · Java", Ui.CARD, v -> go("convert"))));
+        body.addView(Ui.section(this, "Tools"));
+        body.addView(Ui.grid(this, 2,
                 Ui.tile(this, "⚠", "Problems", errors + " / " + warns, Ui.CARD, v -> go("problems")),
                 Ui.tile(this, "📁", "Files", null, Ui.CARD, v -> go("files")),
-                Ui.tile(this, "📦", "Build", null, Ui.CARD, v -> go("build"))));
+                Ui.tile(this, "📦", "Build", null, Ui.CARD, v -> go("build")),
+                Ui.tile(this, "✎", "Details", null, Ui.CARD, v -> go("details"))));
     }
 
     private static boolean errors_(String check) {
@@ -816,6 +824,7 @@ public class ProjectActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int code, Intent data) {
         super.onActivityResult(req, code, data);
+        if (req == PICK_CONVERT && code == RESULT_OK && data != null && data.getData() != null) { importPack(data.getData()); return; }
         if (req != PICK_PNG || code != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
         try (InputStream in = getContentResolver().openInputStream(u)) {
@@ -992,6 +1001,104 @@ public class ProjectActivity extends Activity {
                     p = Project.open(p.dir);
                     toast("Saved");
                 }).setNegativeButton("Close", null).show();
+    }
+
+
+    // ------------------------------------------------------------ convert
+    private static final int PICK_CONVERT = 61;
+
+    private void convert() {
+        body.addView(Ui.text(this, "Take this add-on to Minecraft, or bring Minecraft packs in. Only your own content is converted.", 14, Ui.DIM));
+        body.addView(Ui.section(this, "Export"));
+        body.addView(Ui.listCard(this, "🟩", "Minecraft Bedrock (.mcaddon)", "Items, blocks, recipes, mobs, loot, spawn rules, box models, names", v -> exportTo(true)));
+        body.addView(Ui.listCard(this, "☕", "Minecraft Java (.zip)", "Mod resources: textures, models, blockstates, recipes, loot tables", v -> exportTo(false)));
+        body.addView(Ui.listCard(this, "📦", "VoxelCraft (.vcaddon)", "The game's own format", v -> go("build")));
+        body.addView(Ui.section(this, "Import"));
+        body.addView(Ui.listCard(this, "📥", "Bedrock or Java pack", ".mcaddon, .mcpack, resource pack, datapack, mod .jar, shader pack — becomes a new add-on", v -> {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            startActivityForResult(i, PICK_CONVERT);
+        }));
+        body.addView(Ui.section(this, "What converts"));
+        String[][] rows = {
+                {"Blocks, items, recipes, textures", "✓", "✓", "✓"},
+                {"Mobs (stats, drops, skin)", "✓", "✓", "skin, loot"},
+                {"Box models", "✓", "✓", "✓"},
+                {"Animations", "—", "—", "—"},
+                {"Shaders", "—", "kept, retune", "—"},
+                {"Biomes", "—", "—", "—"}};
+        LinearLayout t = Ui.plain(this);
+        LinearLayout h = Ui.row(this);
+        for (String x : new String[]{"", "Bedrock", "Java in", "Java out"}) {
+            TextView c = Ui.text(this, x, 12, Ui.GREEN);
+            c.setTypeface(Typeface.DEFAULT_BOLD);
+            h.addView(c, new LinearLayout.LayoutParams(0, -2, x.isEmpty() ? 2.2f : 1));
+        }
+        t.addView(h);
+        for (String[] r : rows) {
+            LinearLayout row = Ui.row(this);
+            row.setPadding(0, Ui.dp(this, 6), 0, 0);
+            for (int k = 0; k < 4; k++) row.addView(Ui.text(this, r[k], 13, k == 0 ? Ui.TEXT : r[k].equals("—") ? Ui.DIM : Ui.GREEN), new LinearLayout.LayoutParams(0, -2, k == 0 ? 2.2f : 1));
+            t.addView(row);
+        }
+        body.addView(Ui.card(this, t));
+    }
+
+    private void exportTo(boolean bedrock) {
+        save();
+        String e = Core.check(p.dir.getAbsolutePath());
+        if (errors_(e)) { toast("Fix the errors first."); go("problems"); return; }
+        File tmp = new File(new File(getCacheDir(), "share"), p.namespace() + (bedrock ? ".mcaddon" : "_java.zip"));
+        toast("Converting…");
+        new Thread(() -> {
+            String msg, where = null;
+            try {
+                Exporter.Result r = bedrock ? Exporter.bedrock(p, tmp) : Exporter.java(p, tmp);
+                where = export(tmp);
+                msg = "Saved to " + where + (r.notes.length() > 0 ? "\n\n" + r.notes : "");
+            } catch (Exception ex) { msg = "Export failed: " + ex.getMessage(); }
+            String m = msg;
+            boolean ok = where != null;
+            runOnUiThread(() -> {
+                Sheet s = new Sheet(this).setTitle(ok ? (bedrock ? "Bedrock add-on ready" : "Java pack ready") : "Export").setMessage(m).setNegativeButton("Close", null);
+                if (ok) s.setPositiveButton("Share", (x, y) -> shareFile(tmp));
+                s.show();
+            });
+        }).start();
+    }
+
+    private void shareFile(File f) {
+        Uri u = Uri.parse("content://" + getPackageName() + ".files/share/" + f.getName());
+        Intent i = new Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, u)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(Intent.createChooser(i, "Share"));
+    }
+
+    private void importPack(Uri u) {
+        String name = "imported";
+        try (android.database.Cursor c = getContentResolver().query(u, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if (i >= 0) name = c.getString(i);
+            }
+        } catch (Exception ignored) {}
+        String fname = name;
+        toast("Importing " + fname + "…");
+        new Thread(() -> {
+            String msg;
+            File d = null;
+            try (InputStream in = getContentResolver().openInputStream(u)) {
+                Importer.Result r = Importer.run(in, fname, p.dir.getParentFile());
+                d = r.dir;
+                msg = r.summary();
+            } catch (Exception e) { msg = "Import failed: " + e.getMessage(); }
+            String m = msg;
+            File dd = d;
+            runOnUiThread(() -> {
+                Sheet s = new Sheet(this).setTitle(dd != null ? "Imported as a new add-on" : "Import").setMessage(m).setNegativeButton("Close", null);
+                if (dd != null) s.setPositiveButton("Open", (x, y) -> startActivity(new Intent(this, ProjectActivity.class).putExtra("dir", dd.getAbsolutePath()).putExtra("section", "problems")));
+                s.show();
+            });
+        }).start();
     }
 
     // ------------------------------------------------------------ build

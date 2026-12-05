@@ -1,0 +1,30 @@
+VoxelCraft shader packs (1.5.5)
+
+A shader pack is a normal pack (Settings > Packs) with a "shaders" folder:
+
+  shaders/shader.json   numbers for the Vibrant shader:
+      "name"          shown in the video settings
+      "saturation"    0.5 .. 2     colour strength (1 = unchanged)
+      "contrast"      0.5 .. 1.6
+      "warmth"        -0.3 .. 0.4  warm (positive) or cold sunlight
+      "vignette"      0 .. 0.8     darker corners
+      "glow"          0 .. 1       extra light around lamps and lava
+      "shade"         [r, g, b]    tint of places out of the sun
+      "fog_tint"      [r, g, b]    multiplies the fog colour
+      "fog_strength"  0.3 .. 2
+
+  shaders/world.fsh     optional, a fragment shader of your own in GLSL ES 3.00
+      (#version 300 es). It receives:
+        in vec2 v_uv; in float v_light (sky light 0..1); in float v_dist (distance);
+        in float v_block (lamp light 0..1)
+        uniform sampler2D u_atlas; vec3 u_fogColor; vec2 u_fogRange; float u_alpha;
+        float u_brightness; float u_time; vec2 u_screen; in vec4 v_shadow and
+        highp sampler2DShadow u_shadowMap with float u_shadowStrength (sun shadows, 0 = off);
+        in vec3 v_world and vec4 u_handLight (xyz where a held torch is, w its strength);
+        and every number above as
+        u_saturation, u_contrast, u_warmth, u_vignette, u_glow, vec3 u_shade, u_fogStrength
+      and writes "out vec4 o_color". Discard pixels with alpha < 0.5 when u_alpha >= 1.
+
+Shader packs of other games (OptiFine/Iris "shaders/*.fsh" for desktop OpenGL) cannot run on
+a phone's OpenGL ES. When such a zip is imported, its files are kept in shaders/original/ for
+reference and the pack starts from the Vibrant numbers, ready to be tuned.

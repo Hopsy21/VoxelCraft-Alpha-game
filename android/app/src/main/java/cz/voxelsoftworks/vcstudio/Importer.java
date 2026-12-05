@@ -28,11 +28,11 @@ final class Importer {
     static final class Result {
         String kind = "?";
         File dir;
-        int blocks, items, recipes, textures, skipped;
+        int blocks, items, recipes, textures, skipped, mobs, models;
         final StringBuilder notes = new StringBuilder();
 
         String summary() {
-            return kind + ": " + blocks + " blocks, " + items + " items, " + recipes + " recipes, " + textures + " textures"
+            return kind + ": " + blocks + " blocks, " + items + " items, " + mobs + " mobs, " + recipes + " recipes, " + textures + " textures, " + models + " models"
                     + (skipped > 0 ? "\n" + skipped + " files skipped (vanilla or not supported)" : "")
                     + (notes.length() > 0 ? "\n" + notes : "");
         }
@@ -112,6 +112,7 @@ final class Importer {
     /** Item reference in VoxelCraft form: vanilla "minecraft:stick" → "stick", own "ns:x" → "<ns>:x". */
     private String ref(String ident, String ns) {
         if (ident == null || ident.isEmpty()) return "";
+        if (ident.startsWith("#")) ident = ident.substring(1);
         if (ident.startsWith("minecraft:")) return ident.substring(10);
         if (ident.indexOf(':') < 0) return ident;
         return ns + ":" + idOf(ident);
@@ -159,7 +160,8 @@ final class Importer {
     private Result convert(String fileName, File projectsDir) throws Exception {
         res = new Result();
         String vcManifest = find("content.json");
-        boolean isJava = find("pack.mcmeta") != null;
+        boolean isJava = find("pack.mcmeta") != null || find("fabric.mod.json") != null || find("META-INF/mods.toml") != null || find("META-INF/neoforge.mods.toml") != null;
+        if (!isJava) for (String k : files.keySet()) if (k.matches("(.*/)?shaders/.*\\.(fsh|vsh)")) { isJava = true; break; }
         boolean isBedrock = false;
         for (String k : files.keySet()) {
             if (k.endsWith("manifest.json") && json(files.get(k)).has("header")) { isBedrock = true; break; }
@@ -200,7 +202,8 @@ final class Importer {
         manifest.put("version", manifest.optString("version", "1.0.0"));
         manifest.put("author", manifest.optString("author", ""));
         manifest.put("description", manifest.optString("description", "Converted from " + res.kind));
-        content.put("namespace", ns).put("blocks", blocks).put("items", items).put("mobs", new JSONArray());
+        content.put("namespace", ns).put("blocks", blocks).put("items", items).put("mobs", mobs);
+        res.mobs = mobs.length();
         recipes.put("recipes", rec);
         if (smelt.length() > 0) recipes.put("smelting", smelt);
         Project.write(new File(res.dir, "manifest.json"), manifest);
@@ -399,11 +402,154 @@ final class Importer {
                 smelt.put(new JSONObject()
                         .put("input", ref(in instanceof JSONObject ? ((JSONObject) in).optString("item") : String.valueOf(in), ns))
                         .put("output", ref(outp instanceof JSONObject ? ((JSONObject) outp).optString("item") : String.valueOf(outp), ns)));
-            } else if (o.has("minecraft:entity") || o.has("minecraft:client_entity")) {
-                res.skipped++;
-                if (res.notes.indexOf("mobs") < 0) res.notes.append("Bedrock mobs are not converted yet; add them in Mobs.");
+            } else if (o.has("minecraft:entity")) {
+                JSONObject d = o.optJSONObject("minecraft:entity");
+                String ident = d.optJSONObject("description") != null ? d.optJSONObject("description").optString("identifier") : "";
+                if (ident.isEmpty() || ident.startsWith("minecraft:")) { res.skipped++; continue; }
+                behaviour.put(ident, d);
+            } else if (o.has("minecraft:client_entity")) {
+                JSONObject d = o.optJSONObject("minecraft:client_entity");
+                JSONObject desc = d.optJSONObject("description");
+                if (desc != null && !desc.optString("identifier").startsWith("minecraft:")) client.put(desc.optString("identifier"), desc);
             }
         }
+        for (Map.Entry<String, JSONObject> e : behaviour.entrySet()) mobs.put(bedrockMob(e.getKey(), e.getValue(), client.get(e.getKey()), ns, lang));
+    }
+
+    private final Map<String, JSONObject> behaviour = new LinkedHashMap<>(), client = new HashMap<>();
+    JSONArray mobs = new JSONArray();
+    private static final String[] BASES = {"chicken", "spider", "zombie", "slime", "villager", "sheep", "cow", "pig"};
+
+    private JSONObject bedrockMob(String ident, JSONObject beh, JSONObject cli, String ns, Map<String, String> lang) throws Exception {
+        String id = idOf(ident);
+        JSONObject c = beh.optJSONObject("components");
+        if (c == null) c = new JSONObject();
+        String text = (ident + " " + c.toString()).toLowerCase(Locale.ROOT);
+        String base = null;
+        for (String bs : BASES) if (ident.toLowerCase(Locale.ROOT).contains(bs)) { base = bs; break; }
+        if (base == null) {
+            boolean hostile = text.contains("\"monster\"") || c.has("minecraft:behavior.melee_attack") || c.has("minecraft:behavior.nearest_attackable_target");
+            base = hostile ? (text.contains("climb") ? "spider" : "zombie") : text.contains("can_fly") || text.contains("flying") ? "chicken"
+                    : text.contains("trade") ? "villager" : text.contains("shear") ? "sheep" : text.contains("milk") ? "cow" : "pig";
+        }
+        JSONObject mob = new JSONObject().put("id", id).put("base", base);
+        mob.put("name", lang.getOrDefault("entity." + ident + ".name", pretty(id)));
+        Object hp = c.opt("minecraft:health");
+        int health = hp instanceof JSONObject ? ((JSONObject) hp).optInt("max", ((JSONObject) hp).optInt("value", 10)) : 10;
+        mob.put("health", Math.max(1, Math.min(1024, health)));
+        mob.put("spawn", 0.1);
+        JSONObject loot = c.optJSONObject("minecraft:loot");
+        JSONArray drops = new JSONArray();
+        if (loot != null) {
+            String t = loot.optString("table");
+            String k = find(t);
+            JSONArray pools = json(k == null ? null : files.get(k)).optJSONArray("pools");
+            if (pools != null) for (int i = 0; i < pools.length(); i++) {
+                JSONArray en = pools.optJSONObject(i) != null ? pools.optJSONObject(i).optJSONArray("entries") : null;
+                if (en == null) continue;
+                for (int j = 0; j < en.length(); j++) {
+                    JSONObject e = en.optJSONObject(j);
+                    if (e == null || !"item".equals(e.optString("type"))) continue;
+                    int max = 1;
+                    JSONArray fn = e.optJSONArray("functions");
+                    if (fn != null) for (int q = 0; q < fn.length(); q++) {
+                        JSONObject f = fn.optJSONObject(q);
+                        if (f != null && f.optString("function").endsWith("set_count")) {
+                            Object cnt = f.opt("count");
+                            max = cnt instanceof JSONObject ? ((JSONObject) cnt).optInt("max", 1) : cnt instanceof Number ? ((Number) cnt).intValue() : 1;
+                        }
+                    }
+                    drops.put(new JSONObject().put("item", ref(e.optString("name"), ns)).put("count", Math.max(1, max)));
+                }
+            }
+        }
+        mob.put("drops", drops);
+        if (cli != null) {
+            JSONObject tx = cli.optJSONObject("textures");
+            String texPath = tx != null ? tx.optString("default", tx.keys().hasNext() ? tx.optString(tx.keys().next()) : "") : "";
+            String full = texPath.isEmpty() ? null : find(texPath + ".png");
+            String tex = full == null ? "" : copyTexture(full);
+            if (!tex.isEmpty()) mob.put("texture", tex);
+            JSONObject geo = cli.optJSONObject("geometry");
+            String gid = geo != null ? geo.optString("default", geo.keys().hasNext() ? geo.optString(geo.keys().next()) : "") : "";
+            if (!gid.isEmpty() && !gid.startsWith("geometry.minecraft") && full != null) {
+                String model = geometryToModel(gid, files.get(full), id);
+                if (model != null) mob.put("model", model);
+            }
+        }
+        if (res.notes.indexOf("Mobs:") < 0) res.notes.append("Mobs: body and behaviour are matched to the closest VoxelCraft mob; animations are not converted.\n");
+        return mob;
+    }
+
+    /** Bedrock geometry (1.8 or 1.12+) → studio box model coloured from the texture. Bone rotations are ignored. */
+    private String geometryToModel(String gid, byte[] png, String name) {
+        JSONArray bones = null;
+        for (Map.Entry<String, byte[]> e : files.entrySet()) {
+            if (!e.getKey().endsWith(".json") || !e.getKey().contains("models")) continue;
+            JSONObject o = json(e.getValue());
+            JSONArray g = o.optJSONArray("minecraft:geometry");
+            if (g != null) for (int i = 0; i < g.length(); i++) {
+                JSONObject d = g.optJSONObject(i);
+                if (d != null && d.optJSONObject("description") != null && gid.equals(d.optJSONObject("description").optString("identifier"))) bones = d.optJSONArray("bones");
+            }
+            for (java.util.Iterator<String> k = o.keys(); k.hasNext() && bones == null; ) {
+                String key = k.next();
+                if (key.equals(gid) || key.startsWith(gid + ":")) bones = o.optJSONObject(key) != null ? o.optJSONObject(key).optJSONArray("bones") : null;
+            }
+            if (bones != null) break;
+        }
+        if (bones == null) return null;
+        android.graphics.Bitmap tex = png == null ? null : android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
+        java.util.List<ModelEditorActivity.Box> boxes = new java.util.ArrayList<>();
+        for (int i = 0; i < bones.length(); i++) {
+            JSONObject bone = bones.optJSONObject(i);
+            JSONArray cubes = bone == null ? null : bone.optJSONArray("cubes");
+            if (cubes == null) continue;
+            for (int j = 0; j < cubes.length(); j++) {
+                JSONObject c = cubes.optJSONObject(j);
+                if (c == null) continue;
+                JSONArray o = c.optJSONArray("origin"), sz = c.optJSONArray("size");
+                if (o == null || sz == null) continue;
+                ModelEditorActivity.Box b = new ModelEditorActivity.Box();
+                b.name = bone.optString("name", "bone") + (cubes.length() > 1 ? "_" + j : "");
+                b.x = (float) o.optDouble(0) + 8; b.y = (float) o.optDouble(1); b.z = (float) o.optDouble(2) + 8;
+                b.w = (float) Math.max(0.1, sz.optDouble(0)); b.h = (float) Math.max(0.1, sz.optDouble(1)); b.d = (float) Math.max(0.1, sz.optDouble(2));
+                b.color = 0xFF808080;
+                if (tex != null) {
+                    int u, v, w, h;
+                    Object uv = c.opt("uv");
+                    if (uv instanceof JSONArray) {
+                        u = (int) (((JSONArray) uv).optDouble(0) + b.d); v = (int) (((JSONArray) uv).optDouble(1) + b.d); w = (int) Math.ceil(b.w); h = (int) Math.ceil(b.h);
+                    } else if (uv instanceof JSONObject && ((JSONObject) uv).optJSONObject("north") != null) {
+                        JSONObject n = ((JSONObject) uv).optJSONObject("north");
+                        u = (int) n.optJSONArray("uv").optDouble(0); v = (int) n.optJSONArray("uv").optDouble(1);
+                        JSONArray us = n.optJSONArray("uv_size");
+                        w = us == null ? 1 : (int) Math.abs(us.optDouble(0)); h = us == null ? 1 : (int) Math.abs(us.optDouble(1));
+                    } else { u = 0; v = 0; w = 1; h = 1; }
+                    b.color = average(tex, u, v, Math.max(1, w), Math.max(1, h));
+                }
+                boxes.add(b);
+            }
+        }
+        if (boxes.isEmpty()) return null;
+        try {
+            ModelIO.store(res.dir, name, boxes);
+            res.models++;
+            return name + ".obj";
+        } catch (Exception e) { return null; }
+    }
+
+    static int average(android.graphics.Bitmap t, int u, int v, int w, int h) {
+        long r = 0, g = 0, b = 0, n = 0;
+        for (int y = v; y < v + h; y++)
+            for (int x = u; x < u + w; x++) {
+                if (x < 0 || y < 0 || x >= t.getWidth() || y >= t.getHeight()) continue;
+                int c = t.getPixel(x, y);
+                if ((c >>> 24) < 128) continue;
+                r += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255; n++;
+            }
+        if (n == 0) return 0xFF808080;
+        return 0xFF000000 | (int) (r / n) << 16 | (int) (g / n) << 8 | (int) (b / n);
     }
 
     private void putResult(JSONObject out, Object r, String ns) throws Exception {
@@ -440,17 +586,87 @@ final class Importer {
             }
         }
         boolean vanillaSkipped = false;
+        java.util.Set<String> usedTextures = new HashSet<>();
+        // 1) blocks from blockstates → block models (own namespaces only)
+        java.util.regex.Pattern bsP = java.util.regex.Pattern.compile("(.*)assets/([^/]+)/blockstates/([^/]+)\\.json");
+        java.util.Set<String> blockIds = new HashSet<>();
+        for (String k : new java.util.ArrayList<>(files.keySet())) {
+            java.util.regex.Matcher m = bsP.matcher(k);
+            if (!m.matches()) continue;
+            if (m.group(2).equals("minecraft")) { res.skipped++; vanillaSkipped = true; continue; }
+            String root = m.group(1), id = cleanId(m.group(3));
+            JSONObject bs = json(files.get(k));
+            String modelRef = firstModel(bs);
+            JSONObject b = new JSONObject().put("id", id).put("name", names.getOrDefault("block." + m.group(2) + "." + m.group(3), pretty(id)))
+                    .put("hardness", 1.5).put("tool", "pickaxe");
+            Map<String, String> tex = new HashMap<>();
+            JSONArray elements = resolveModel(root, modelRef, tex, 0);
+            String all = tex.getOrDefault("all", tex.get("texture"));
+            String top = tex.getOrDefault("top", tex.get("end")), bottom = tex.getOrDefault("bottom", tex.get("end")), side = tex.get("side");
+            if (elements != null && elements.length() > 0) {
+                String any = all != null ? all : side != null ? side : top != null ? top : tex.getOrDefault("particle", tex.values().isEmpty() ? null : tex.values().iterator().next());
+                String model = elementsToModel(root, elements, tex, id);
+                if (model != null) b.put("model", model);
+                if (any != null) { String t = javaTex(root, any); if (!t.isEmpty()) { b.put("texture", t); usedTextures.add(t); } }
+            } else if (side != null || top != null) {
+                String fill = javaTex(root, side != null ? side : top);
+                String t1 = top != null ? javaTex(root, top) : fill, t3 = bottom != null ? javaTex(root, bottom) : t1;
+                b.put("textures", new JSONObject().put("top", t1).put("side", fill).put("bottom", t3));
+                usedTextures.add(t1); usedTextures.add(fill); usedTextures.add(t3);
+            } else {
+                String any = all != null ? all : tex.get("particle");
+                if (any != null) { String t = javaTex(root, any); if (!t.isEmpty()) { b.put("texture", t); usedTextures.add(t); } }
+            }
+            if (modelRef != null && modelRef.contains("glass") || (all != null && (all.contains("glass") || all.contains("leaves")))) b.put("transparent", true);
+            String drop = javaDrop(m.group(2), m.group(3), ns);
+            if (drop != null && !drop.equals(ns + ":" + id)) b.put("drop", drop);
+            blocks.put(b);
+            blockIds.add(id);
+        }
+        // 2) items from item models (layer0)
+        java.util.regex.Pattern imP = java.util.regex.Pattern.compile("(.*)assets/([^/]+)/models/item/([^/]+)\\.json");
+        for (String k : new java.util.ArrayList<>(files.keySet())) {
+            java.util.regex.Matcher m = imP.matcher(k);
+            if (!m.matches() || m.group(2).equals("minecraft")) continue;
+            String id = cleanId(m.group(3));
+            if (blockIds.contains(id)) continue;
+            JSONObject mo = json(files.get(k));
+            JSONObject t = mo.optJSONObject("textures");
+            if (t == null || !t.has("layer0")) continue;
+            String tx = javaTex(m.group(1), t.optString("layer0"));
+            usedTextures.add(tx);
+            items.put(new JSONObject().put("id", id).put("name", names.getOrDefault("item." + m.group(2) + "." + m.group(3), pretty(id))).put("texture", tx).put("stack", 64));
+        }
+        // 3) loose textures (resource packs without models)
         for (String k : new java.util.ArrayList<>(files.keySet())) {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile(".*assets/([^/]+)/textures/(block|blocks|item|items)/([^/]+)\\.png").matcher(k);
             if (!m.matches()) continue;
             if (m.group(1).equals("minecraft")) { res.skipped++; vanillaSkipped = true; continue; }
+            if (copied.containsKey(k) && usedTextures.contains(copied.get(k))) continue;
             String id = cleanId(m.group(3));
+            if (blockIds.contains(id)) continue;
             String tex = copyTexture(k);
             boolean block = m.group(2).startsWith("block");
             String name = names.getOrDefault((block ? "block." : "item.") + m.group(1) + "." + m.group(3), pretty(id));
             JSONObject o = new JSONObject().put("id", id).put("name", name).put("texture", tex);
             if (block) blocks.put(o.put("hardness", 1.5).put("tool", "pickaxe"));
             else items.put(o.put("stack", 64));
+        }
+        // 4) Java shader packs (OptiFine / Iris): kept as originals, VoxelCraft numbers to tune
+        boolean shaderPack = false;
+        for (String k : files.keySet()) if (k.matches("(.*/)?shaders/.*\\.(fsh|vsh|glsl)") || k.endsWith("shaders.properties")) { shaderPack = true; break; }
+        if (shaderPack) {
+            for (Map.Entry<String, byte[]> e : files.entrySet()) {
+                int i = e.getKey().indexOf("shaders/");
+                if (i < 0) continue;
+                File f = new File(res.dir, "shaders/original/" + e.getKey().substring(i + 8));
+                f.getParentFile().mkdirs();
+                try (FileOutputStream o = new FileOutputStream(f)) { o.write(e.getValue()); }
+            }
+            Project.write(new File(res.dir, "shaders/shader.json"), new JSONObject().put("name", manifest.optString("name", "Imported shader"))
+                    .put("saturation", 1.22).put("contrast", 1.08).put("warmth", 0.1).put("vignette", 0.3).put("glow", 0.35)
+                    .put("shade", new JSONArray().put(0.84).put(0.9).put(1.06)).put("fog_tint", new JSONArray().put(1).put(1).put(1)).put("fog_strength", 1));
+            res.notes.append("Java shader pack: desktop GLSL cannot run on phones. Its files are kept in shaders/original/; tune the look in Shaders.\n");
         }
         if (vanillaSkipped) res.notes.append("Vanilla texture replacements are skipped: VoxelCraft has its own textures.\n");
         for (String k : files.keySet()) {
@@ -478,7 +694,7 @@ final class Importer {
                 JSONObject out = new JSONObject().put("type", "shapeless").put("ingredients", ing);
                 putResult(out, r.opt("result"), ns);
                 rec.put(out);
-            } else if (type.endsWith("smelting")) {
+            } else if (type.endsWith("smelting") || type.endsWith("blasting") || type.endsWith("smoking") || type.endsWith("campfire_cooking")) {
                 Object in = r.opt("ingredient");
                 if (in instanceof JSONArray) in = ((JSONArray) in).opt(0);
                 Object outp = r.opt("result");
@@ -488,5 +704,114 @@ final class Importer {
             } else res.skipped++;
         }
         if (find(".class") == null) for (String k : files.keySet()) if (k.endsWith(".class")) { res.notes.append("Java mod code (.class) cannot be converted, only its textures and recipes.\n"); break; }
+    }
+
+    // ---------------------------------------------------------------- Java helpers
+    private static String firstModel(JSONObject bs) {
+        JSONObject v = bs.optJSONObject("variants");
+        if (v != null && v.keys().hasNext()) {
+            Object x = v.opt(v.keys().next());
+            if (x instanceof JSONArray) x = ((JSONArray) x).opt(0);
+            if (x instanceof JSONObject) return ((JSONObject) x).optString("model", null);
+        }
+        JSONArray mp = bs.optJSONArray("multipart");
+        if (mp != null && mp.optJSONObject(0) != null) {
+            Object x = mp.optJSONObject(0).opt("apply");
+            if (x instanceof JSONArray) x = ((JSONArray) x).opt(0);
+            if (x instanceof JSONObject) return ((JSONObject) x).optString("model", null);
+        }
+        return null;
+    }
+
+    /** Follows the parent chain of a model in the pack; fills texture variables; returns the elements, if any. */
+    private JSONArray resolveModel(String root, String ref, Map<String, String> tex, int depth) {
+        if (ref == null || depth > 8) return null;
+        String ns2 = ref.contains(":") ? ref.substring(0, ref.indexOf(':')) : "minecraft";
+        String path = ref.contains(":") ? ref.substring(ref.indexOf(':') + 1) : ref;
+        byte[] b = files.get(root + "assets/" + ns2 + "/models/" + path + ".json");
+        if (b == null) return null;
+        JSONObject m = json(b);
+        JSONObject t = m.optJSONObject("textures");
+        if (t != null) for (java.util.Iterator<String> k = t.keys(); k.hasNext(); ) { String key = k.next(); if (!tex.containsKey(key)) tex.put(key, t.optString(key)); }
+        JSONArray el = m.optJSONArray("elements");
+        JSONArray parent = resolveModel(root, m.optString("parent", null), tex, depth + 1);
+        return el != null ? el : parent;
+    }
+
+    private String resolveVar(Map<String, String> tex, String v) {
+        for (int i = 0; i < 8 && v != null && v.startsWith("#"); i++) v = tex.get(v.substring(1));
+        return v;
+    }
+
+    /** Texture reference "ns:block/x" → copied flat file name. */
+    private String javaTex(String root, String ref) {
+        if (ref == null) return "";
+        String ns2 = ref.contains(":") ? ref.substring(0, ref.indexOf(':')) : "minecraft";
+        if (ns2.equals("minecraft")) return "";
+        String path = ref.contains(":") ? ref.substring(ref.indexOf(':') + 1) : ref;
+        return copyTexture(root + "assets/" + ns2 + "/textures/" + path + ".png");
+    }
+
+    private String elementsToModel(String root, JSONArray el, Map<String, String> tex, String name) {
+        java.util.List<ModelEditorActivity.Box> boxes = new java.util.ArrayList<>();
+        Map<String, android.graphics.Bitmap> cache = new HashMap<>();
+        for (int i = 0; i < el.length(); i++) {
+            JSONObject e = el.optJSONObject(i);
+            if (e == null) continue;
+            JSONArray f = e.optJSONArray("from"), t = e.optJSONArray("to");
+            if (f == null || t == null) continue;
+            ModelEditorActivity.Box b = new ModelEditorActivity.Box();
+            b.name = e.optString("name", "part" + i);
+            b.x = (float) f.optDouble(0); b.y = (float) f.optDouble(1); b.z = (float) f.optDouble(2);
+            b.w = (float) Math.max(0.1, t.optDouble(0) - b.x); b.h = (float) Math.max(0.1, t.optDouble(1) - b.y); b.d = (float) Math.max(0.1, t.optDouble(2) - b.z);
+            b.color = 0xFF808080;
+            JSONObject faces = e.optJSONObject("faces");
+            if (faces != null && faces.keys().hasNext()) {
+                JSONObject face = faces.optJSONObject(faces.has("north") ? "north" : faces.keys().next());
+                String ref = resolveVar(tex, face == null ? null : face.optString("texture"));
+                if (ref != null && !ref.startsWith("minecraft:") && ref.contains(":")) {
+                    android.graphics.Bitmap bm = cache.get(ref);
+                    if (bm == null) {
+                        byte[] png = files.get(root + "assets/" + ref.substring(0, ref.indexOf(':')) + "/textures/" + ref.substring(ref.indexOf(':') + 1) + ".png");
+                        if (png != null) cache.put(ref, bm = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length));
+                    }
+                    if (bm != null) {
+                        JSONArray uv = face.optJSONArray("uv");
+                        float sx = bm.getWidth() / 16f, sy = bm.getHeight() / 16f;
+                        int u0 = uv == null ? 0 : (int) (Math.min(uv.optDouble(0), uv.optDouble(2)) * sx), v0 = uv == null ? 0 : (int) (Math.min(uv.optDouble(1), uv.optDouble(3)) * sy);
+                        int w = uv == null ? bm.getWidth() : Math.max(1, (int) (Math.abs(uv.optDouble(2) - uv.optDouble(0)) * sx));
+                        int h = uv == null ? bm.getHeight() : Math.max(1, (int) (Math.abs(uv.optDouble(3) - uv.optDouble(1)) * sy));
+                        b.color = average(bm, u0, v0, w, h);
+                    }
+                }
+            }
+            boxes.add(b);
+        }
+        if (boxes.isEmpty()) return null;
+        try {
+            ModelIO.store(res.dir, name, boxes);
+            res.models++;
+            return name + ".obj";
+        } catch (Exception e) { return null; }
+    }
+
+    /** First item a block's loot table drops (data/<ns>/loot_table[s]/blocks/<id>.json). */
+    private String javaDrop(String bns, String id, String ns) {
+        String k = null;
+        for (String c : files.keySet()) if (c.endsWith("data/" + bns + "/loot_table/blocks/" + id + ".json") || c.endsWith("data/" + bns + "/loot_tables/blocks/" + id + ".json")) { k = c; break; }
+        if (k == null) return null;
+        JSONArray pools = json(files.get(k)).optJSONArray("pools");
+        if (pools == null) return null;
+        for (int i = 0; i < pools.length(); i++) {
+            JSONArray en = pools.optJSONObject(i) == null ? null : pools.optJSONObject(i).optJSONArray("entries");
+            if (en == null) continue;
+            for (int j = 0; j < en.length(); j++) {
+                JSONObject e = en.optJSONObject(j);
+                if (e == null) continue;
+                if (e.optString("type").endsWith("alternatives") && e.optJSONArray("children") != null) e = e.optJSONArray("children").optJSONObject(e.optJSONArray("children").length() - 1);
+                if (e != null && e.optString("type").endsWith("item")) return ref(e.optString("name"), ns);
+            }
+        }
+        return null;
     }
 }

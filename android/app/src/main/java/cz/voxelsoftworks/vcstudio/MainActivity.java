@@ -29,7 +29,7 @@ import java.util.Random;
 
 /** Home, My add-ons, Templates, Settings. */
 public class MainActivity extends Activity {
-    static final String VERSION = "0.2.1";
+    static final String VERSION = "0.3.0";
     private static final int PICK_IMPORT = 41;
     private int tab;
     private String query = "";
