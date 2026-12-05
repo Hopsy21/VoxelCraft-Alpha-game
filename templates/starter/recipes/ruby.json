@@ -1,0 +1,12 @@
+{
+  "recipes": [
+    {
+      "type": "shaped",
+      "pattern": ["GG", "GG"],
+      "key": {
+        "G": "ruby:ruby_gem"
+      },
+      "result": "ruby:ruby_bricks"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "namespace": "ruby",
+  "blocks": [
+    {
+      "id": "ruby_bricks",
+      "name": "Ruby Bricks",
+      "texture": "ruby_bricks.png",
+      "hardness": 2,
+      "tool": "pickaxe"
+    }
+  ],
+  "items": [
+    {
+      "id": "ruby_gem",
+      "name": "Ruby Gem",
+      "texture": "ruby_gem.png",
+      "stack": 64
+    }
+  ],
+  "mobs": []
+}

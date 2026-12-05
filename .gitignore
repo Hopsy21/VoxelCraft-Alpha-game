@@ -1,0 +1,4 @@
+build/
+*.vcaddon
+.gradle/
+local.properties
