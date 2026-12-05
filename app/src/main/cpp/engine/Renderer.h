@@ -119,10 +119,6 @@ public:
     void drawFarView(const Player& camera, Dimension dim, float renderDistance, float fovDegrees, const std::vector<Vertex>* extraVerts = nullptr);
     // Triangles (3 floats per vertex) of the portal faces, drawn after drawWorld with the far picture on them.
     void drawPortalQuads(const std::vector<float>& xyz);
-    // 3.0.3: the far pass only needs the part of the screen the portal window covers: its screen box (a few pixels
-    // wider) limits both the clear and the drawing. No box (or a window that reaches the camera) = the whole frame.
-    void setFarScissorFromQuads(const Player& mainCam, float fovDegrees, const std::vector<float>& xyz);
-    void clearFarScissor() { farScissorOn_ = false; }
 
     int width() const { return width_; }
     int height() const { return height_; }
@@ -178,8 +174,6 @@ private:
     bool farDirty_ = true;
     bool farClipOn_ = false;
     float farClip_[4] = {};
-    bool farScissorOn_ = false;
-    int farScissor_[4] = {};
     float hidePortalDist_ = 0;
     GLuint pvFbo_ = 0, pvTex_ = 0, pvDepth_ = 0, pvProg_ = 0, pvVao_ = 0, pvVbo_ = 0;
     int pvW_ = 0, pvH_ = 0, pvDiv_ = 2;

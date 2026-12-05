@@ -769,7 +769,7 @@ bool Renderer::portalViewInit() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glGenRenderbuffers(1, &pvDepth_);
     glBindRenderbuffer(GL_RENDERBUFFER, pvDepth_);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);  // 3.0.3: 24 bits, the far view's near/far range is wide
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, w, h);
     glGenFramebuffers(1, &pvFbo_);
     glBindFramebuffer(GL_FRAMEBUFFER, pvFbo_);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pvTex_, 0);
@@ -840,47 +840,13 @@ void Renderer::drawFarView(const Player& camera, Dimension dim, float renderDist
     glViewport(0, 0, pvW_, pvH_);
     farPass_ = true;
     meshSrc_ = &meshes2_;
-    if (farScissorOn_) {
-        glEnable(GL_SCISSOR_TEST);
-        glScissor(farScissor_[0], farScissor_[1], farScissor_[2], farScissor_[3]);
-    }
     drawWorld(camera, dim, RayHit{}, 0, renderDistance, fovDegrees);
     if (extraVerts && !extraVerts->empty()) drawParticles(*extraVerts);  // 3.0.3: far mobs and items, still in the far frame
     farPass_ = false;
     meshSrc_ = &meshes_;
-    if (farScissorOn_) glDisable(GL_SCISSOR_TEST);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, width_, height_);
     farDirty_ = false;
-}
-
-void Renderer::setFarScissorFromQuads(const Player& mainCam, float fovDegrees, const std::vector<float>& xyz) {
-    farScissorOn_ = false;
-    if (xyz.size() < 9 || !pvOk_ || pvW_ <= 0 || pvH_ <= 0) return;
-    // The main view's matrix (same fov, aspect and basis as drawWorld uses; near/far do not move x and y).
-    const Mat4 mvp = Mat4::perspective(fovDegrees * kPi / 180.0f, (float)width_ / height_, 0.05f, 256.0f) *
-                     Mat4::lookDir(mainCam.eye(), mainCam.forward(), {0, 1, 0});
-    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-    for (size_t i = 0; i + 2 < xyz.size(); i += 3) {
-        const float x = xyz[i], y = xyz[i + 1], z = xyz[i + 2];
-        const float cw = mvp.m[3] * x + mvp.m[7] * y + mvp.m[11] * z + mvp.m[15];
-        if (cw < 0.1f) return;  // a corner at or behind the camera: the box is not bounded, draw the whole frame
-        const float nx = (mvp.m[0] * x + mvp.m[4] * y + mvp.m[8] * z + mvp.m[12]) / cw;
-        const float ny = (mvp.m[1] * x + mvp.m[5] * y + mvp.m[9] * z + mvp.m[13]) / cw;
-        x0 = std::min(x0, nx), x1 = std::max(x1, nx), y0 = std::min(y0, ny), y1 = std::max(y1, ny);
-    }
-    // To FBO pixels, with a margin for the bilinear taps and the frame's movement between far passes.
-    // The far pass runs every 2nd to 4th frame on a weak phone, so the window moves a little between passes:
-    // the margin is 8 pixels plus a tenth of the box.
-    const float padX = 8.0f + 0.1f * (x1 - x0) * 0.5f * pvW_, padY = 8.0f + 0.1f * (y1 - y0) * 0.5f * pvH_;
-    const int ix0 = std::max(0, (int)std::floor((x0 * 0.5f + 0.5f) * pvW_ - padX));
-    const int iy0 = std::max(0, (int)std::floor((y0 * 0.5f + 0.5f) * pvH_ - padY));
-    const int ix1 = std::min(pvW_, (int)std::ceil((x1 * 0.5f + 0.5f) * pvW_ + padX));
-    const int iy1 = std::min(pvH_, (int)std::ceil((y1 * 0.5f + 0.5f) * pvH_ + padY));
-    if (ix1 <= ix0 || iy1 <= iy0) { farScissor_[0] = farScissor_[1] = 0, farScissor_[2] = farScissor_[3] = 1; farScissorOn_ = true; return; }
-    if (ix0 == 0 && iy0 == 0 && ix1 == pvW_ && iy1 == pvH_) return;  // the whole frame anyway
-    farScissor_[0] = ix0, farScissor_[1] = iy0, farScissor_[2] = ix1 - ix0, farScissor_[3] = iy1 - iy0;
-    farScissorOn_ = true;
 }
 
 void Renderer::drawPortalQuads(const std::vector<float>& xyz) {

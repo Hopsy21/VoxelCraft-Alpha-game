@@ -5208,7 +5208,7 @@ void Session::portalView(Renderer& renderer, const Settings& settings) {
             if (d.dim == fdi && (d.pos - pvFarBase_).length() < 64) { farLive = true; break; }
     const int rate = weak ? (close ? 2 : 4) : (close ? 1 : dist > 40 ? 3 : 2);
     const bool dirty = farLive || renderer.farDirty() || std::fabs(fc.pos.x - pvLastFc_.x) > 0.001f || std::fabs(fc.pos.y - pvLastFc_.y) > 0.001f ||
-                       std::fabs(fc.pos.z - pvLastFc_.z) > 0.001f || std::fabs(fc.yaw - pvLastYaw_) > 0.001f || std::fabs(fc.pitch - pvLastPitch_) > 0.001f || (pvFrameNo_ % 30) == 0;
+                       std::fabs(fc.pos.z - pvLastFc_.z) > 0.001f || std::fabs(fc.yaw - pvLastYaw_) > 0.001f || (pvFrameNo_ % 30) == 0;
     if (dirty && (!pvFarDrawn_ || (pvFrameNo_ % rate) == 0)) {
         // 3.0.3: clip at the far portal's plane, so whatever angle he looks from, the blocks between the
         // far camera and the far portal (the frame, the wall the portal sits in) never leak into the view.
@@ -5217,7 +5217,6 @@ void Session::portalView(Renderer& renderer, const Settings& settings) {
         const float snx = pvBn_[0] * sg, snz = pvBn_[1] * sg;
         const float pw = -(snx * (pvFarBase_.x + snx * 0.05f) + snz * (pvFarBase_.z + snz * 0.05f));
         renderer.setFarClipPlane(snx, 0.0f, snz, pw);
-        renderer.setFarScissorFromQuads(camera_, settings.fov, pvQuads_);  // 3.0.3: render only where the window shows
         renderer.setPortalViewDiv(weak ? (close ? 3 : 4) : (close ? 2 : 3));
         // The far side's mobs and dropped items show in the picture, animated like the near ones.
         mobs_.buildVertices(fdi, clock_, pvFarEntVerts_);
@@ -5225,7 +5224,7 @@ void Session::portalView(Renderer& renderer, const Settings& settings) {
         pvFarEntVerts_.insert(pvFarEntVerts_.end(), pvFarDropVerts_.begin(), pvFarDropVerts_.end());
         renderer.drawFarView(fc, far->dimension(), std::min(settings.renderDistance, weak ? 2 : 4) * (float)kChunkSize, settings.fov,
                              &pvFarEntVerts_);
-        pvLastFc_ = fc.pos, pvLastYaw_ = fc.yaw, pvLastPitch_ = fc.pitch;
+        pvLastFc_ = fc.pos, pvLastYaw_ = fc.yaw;
         pvFarDrawn_ = true;
     }
     ++pvFrameNo_;
