@@ -1,1 +1,0 @@
-/tmp/claude-0/-home-user-voxelcraft-alpha-game/0f90ccac-5cdc-5440-b365-35470357a1fe/scratchpad/wt_app/android/app/build/intermediates/cxx/RelWithDebInfo/1b2p4c4k/obj/arm64-v8a
