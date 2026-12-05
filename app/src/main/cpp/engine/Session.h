@@ -650,6 +650,7 @@ private:
     std::unordered_map<uint32_t, float> mobPortalCd_;     // 3.0.3: one crossing every few seconds per mob
     Vec3 pvLastFc_{};
     float pvLastYaw_ = -999.0f;
+    float pvLastPitch_ = -999.0f;
     void pvScan(int px, int py, int pz, int x0, int x1, int radius);
     void pvFloodWindow();  // grow the whole portal window from the one block the sweep found beside the player
     void pvClearFar(Renderer& renderer);
