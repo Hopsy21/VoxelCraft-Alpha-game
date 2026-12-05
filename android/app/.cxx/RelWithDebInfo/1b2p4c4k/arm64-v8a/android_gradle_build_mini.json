@@ -1,0 +1,27 @@
+{
+  "buildFiles": [
+    "/tmp/claude-0/-home-user-voxelcraft-alpha-game/0f90ccac-5cdc-5440-b365-35470357a1fe/scratchpad/wt_app/android/app/src/main/cpp/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/opt/android-sdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/tmp/claude-0/-home-user-voxelcraft-alpha-game/0f90ccac-5cdc-5440-b365-35470357a1fe/scratchpad/wt_app/android/app/.cxx/RelWithDebInfo/1b2p4c4k/arm64-v8a",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/opt/android-sdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/tmp/claude-0/-home-user-voxelcraft-alpha-game/0f90ccac-5cdc-5440-b365-35470357a1fe/scratchpad/wt_app/android/app/.cxx/RelWithDebInfo/1b2p4c4k/arm64-v8a",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "vcstudio::@6890427a1f51a3e7e1df": {
+      "artifactName": "vcstudio",
+      "abi": "arm64-v8a",
+      "output": "/tmp/claude-0/-home-user-voxelcraft-alpha-game/0f90ccac-5cdc-5440-b365-35470357a1fe/scratchpad/wt_app/android/app/build/intermediates/cxx/RelWithDebInfo/1b2p4c4k/obj/arm64-v8a/libvcstudio.so",
+      "runtimeFiles": []
+    }
+  }
+}

@@ -1,0 +1,3 @@
+/tmp/claude-0/-home-user-voxelcraft-alpha-game/0f90ccac-5cdc-5440-b365-35470357a1fe/scratchpad/wt_app/android/app/.cxx/RelWithDebInfo/1b2p4c4k/arm64-v8a/CMakeFiles/vcstudio.dir
+/tmp/claude-0/-home-user-voxelcraft-alpha-game/0f90ccac-5cdc-5440-b365-35470357a1fe/scratchpad/wt_app/android/app/.cxx/RelWithDebInfo/1b2p4c4k/arm64-v8a/CMakeFiles/edit_cache.dir
+/tmp/claude-0/-home-user-voxelcraft-alpha-game/0f90ccac-5cdc-5440-b365-35470357a1fe/scratchpad/wt_app/android/app/.cxx/RelWithDebInfo/1b2p4c4k/arm64-v8a/CMakeFiles/rebuild_cache.dir

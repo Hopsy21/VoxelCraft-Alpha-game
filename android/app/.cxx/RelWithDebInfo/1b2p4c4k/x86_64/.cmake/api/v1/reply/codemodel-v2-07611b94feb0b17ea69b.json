@@ -1,0 +1,60 @@
+{
+	"configurations" : 
+	[
+		{
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"jsonFile" : "directory-.-RelWithDebInfo-f5ebdc15457944623624.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.6.0"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0
+					]
+				}
+			],
+			"name" : "RelWithDebInfo",
+			"projects" : 
+			[
+				{
+					"directoryIndexes" : 
+					[
+						0
+					],
+					"name" : "vcstudio_jni",
+					"targetIndexes" : 
+					[
+						0
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "vcstudio::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-vcstudio-RelWithDebInfo-9c46e12f9ad78878bd30.json",
+					"name" : "vcstudio",
+					"projectIndex" : 0
+				}
+			]
+		}
+	],
+	"kind" : "codemodel",
+	"paths" : 
+	{
+		"build" : "/tmp/claude-0/-home-user-voxelcraft-alpha-game/0f90ccac-5cdc-5440-b365-35470357a1fe/scratchpad/wt_app/android/app/.cxx/RelWithDebInfo/1b2p4c4k/x86_64",
+		"source" : "/tmp/claude-0/-home-user-voxelcraft-alpha-game/0f90ccac-5cdc-5440-b365-35470357a1fe/scratchpad/wt_app/android/app/src/main/cpp"
+	},
+	"version" : 
+	{
+		"major" : 2,
+		"minor" : 3
+	}
+}
