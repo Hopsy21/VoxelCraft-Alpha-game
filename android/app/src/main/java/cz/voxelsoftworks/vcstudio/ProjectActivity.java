@@ -1,7 +1,7 @@
 package cz.voxelsoftworks.vcstudio;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+
 import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -115,7 +115,7 @@ public class ProjectActivity extends Activity {
             bar.addView(Ui.button(this, "+  " + add, Ui.GREEN, v -> addIn(section)), new LinearLayout.LayoutParams(-1, Ui.dp(this, 60)));
             root.addView(bar);
         }
-        setContentView(root);
+        setContentView(Ui.insets(root));
         switch (section) {
             case "hub": hub(); break;
             case "details": details(); break;
@@ -316,7 +316,7 @@ public class ProjectActivity extends Activity {
             LinearLayout card = Ui.card(this, r);
             card.setOnClickListener(v -> edit(kind, idx));
             card.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this).setTitle(o.optString("name")).setItems(new String[]{"Edit", "Duplicate", "Delete"}, (x, w) -> {
+                new Sheet(this).setTitle(o.optString("name")).setItems(new String[]{"Edit", "Duplicate", "Delete"}, (x, w) -> {
                     if (w == 0) edit(kind, idx);
                     else if (w == 1) {
                         try {
@@ -366,11 +366,11 @@ public class ProjectActivity extends Activity {
     /** A texture field: shows a preview and opens a picker (existing / paint new). */
     private TextView texField(LinearLayout parent, String label, String value, String suggested) {
         TextView l = Ui.text(this, label, 13, Ui.DIM);
-        l.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 4));
+        l.setPadding(Ui.dp(this, 4), Ui.dp(this, 14), 0, Ui.dp(this, 6)); l.setTypeface(Typeface.DEFAULT_BOLD);
         parent.addView(l);
         TextView v = Ui.text(this, value.isEmpty() ? "(none) — tap to choose" : value, 15, Ui.TEXT);
-        v.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
-        v.setBackground(Ui.round(this, Ui.CARD2, 8, 0));
+        v.setPadding(Ui.dp(this, 16), Ui.dp(this, 15), Ui.dp(this, 16), Ui.dp(this, 15));
+        v.setBackground(Ui.round(this, Ui.CARD, 12, Ui.LINE));
         v.setTag(value);
         v.setOnClickListener(x -> {
             String[] names = textureNames();
@@ -378,7 +378,7 @@ public class ProjectActivity extends Activity {
             opts[0] = "🖌 Paint a new texture";
             opts[1] = "(none)";
             System.arraycopy(names, 0, opts, 2, names.length);
-            new AlertDialog.Builder(this).setTitle(label).setItems(opts, (d, w) -> {
+            new Sheet(this).setTitle(label).setItems(opts, (d, w) -> {
                 String pick;
                 if (w == 0) {
                     pick = freeTex(suggested.isEmpty() ? "texture" : suggested);
@@ -401,18 +401,18 @@ public class ProjectActivity extends Activity {
 
     private String modelPick(LinearLayout parent, String value, TextView[] out) {
         TextView l = Ui.text(this, "3D model (optional)", 13, Ui.DIM);
-        l.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 4));
+        l.setPadding(Ui.dp(this, 4), Ui.dp(this, 14), 0, Ui.dp(this, 6)); l.setTypeface(Typeface.DEFAULT_BOLD);
         parent.addView(l);
         TextView v = Ui.text(this, value.isEmpty() ? "(none)" : value, 15, Ui.TEXT);
-        v.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
-        v.setBackground(Ui.round(this, Ui.CARD2, 8, 0));
+        v.setPadding(Ui.dp(this, 16), Ui.dp(this, 15), Ui.dp(this, 16), Ui.dp(this, 15));
+        v.setBackground(Ui.round(this, Ui.CARD, 12, Ui.LINE));
         v.setTag(value);
         v.setOnClickListener(x -> {
             File[] m = modelFiles();
             String[] opts = new String[m.length + 1];
             opts[0] = "(none)";
             for (int i = 0; i < m.length; i++) opts[i + 1] = m[i].getName();
-            new AlertDialog.Builder(this).setTitle("Model").setItems(opts, (d, w) -> {
+            new Sheet(this).setTitle("Model").setItems(opts, (d, w) -> {
                 String pick = w == 0 ? "" : opts[w];
                 v.setTag(pick);
                 v.setText(w == 0 ? "(none)" : pick);
@@ -432,13 +432,13 @@ public class ProjectActivity extends Activity {
         LinearLayout f = Ui.column(this);
         EditText name = Ui.field(this, f, "Name", o.optString("name", kind.equals("blocks") ? "New Block" : kind.equals("items") ? "New Item" : "New Mob"), false);
         EditText id = Ui.field(this, f, "Id (a-z, 0-9, _)", o.optString("id", defId), false);
-        if (!isNew) f.addView(Ui.text(this, "Changing the id of a block that is already in worlds makes it a new block.", 12, Ui.GOLD));
+        if (!isNew) f.addView(Ui.text(this, "⚠ Changing the id of a block that is already in worlds makes it a new block.", 12, Ui.GOLD));
         String sugg = o.optString("id", defId);
         TextView[] model = new TextView[1];
 
         if (kind.equals("blocks")) {
             JSONObject faces = o.optJSONObject("textures");
-            CheckBox perFace = Ui.check(this, f, "Different top / side / bottom", faces != null);
+            android.widget.CompoundButton perFace = Ui.check(this, f, "Different top / side / bottom", faces != null);
             TextView all = texField(f, "Texture", o.optString("texture"), sugg);
             TextView top = texField(f, "Top", faces != null ? faces.optString("top") : "", sugg + "_top");
             TextView side = texField(f, "Side", faces != null ? faces.optString("side") : "", sugg + "_side");
@@ -454,8 +454,8 @@ public class ProjectActivity extends Activity {
             EditText hard = Ui.field(this, f, "Hardness (0 = instant, 50 = very hard)", String.valueOf(o.optDouble("hardness", 1.5)), true);
             final int[] tool = {Math.max(0, Arrays.asList(TOOLS).indexOf(o.optString("tool", "pickaxe").isEmpty() ? "(none)" : o.optString("tool", "pickaxe")))};
             TextView toolV = choice(f, "Best tool", TOOLS, tool);
-            CheckBox light = Ui.check(this, f, "Gives light", o.optBoolean("light", false));
-            CheckBox trans = Ui.check(this, f, "Transparent (glass, leaves)", o.optBoolean("transparent", false));
+            android.widget.CompoundButton light = Ui.check(this, f, "Gives light", o.optBoolean("light", false));
+            android.widget.CompoundButton trans = Ui.check(this, f, "Transparent (glass, leaves)", o.optBoolean("transparent", false));
             EditText drop = Ui.field(this, f, "Drops (item id, empty = itself)", o.optString("drop"), false);
             modelPick(f, o.optString("model"), model);
             dialog(kind, isNew ? "New block" : "Edit block", f, () -> {
@@ -476,7 +476,7 @@ public class ProjectActivity extends Activity {
         } else if (kind.equals("items")) {
             TextView tex = texField(f, "Texture", o.optString("texture"), sugg);
             EditText stack = Ui.field(this, f, "Max stack (1–64)", String.valueOf(o.optInt("stack", 64)), true);
-            CheckBox food = Ui.check(this, f, "Food", o.optInt("food") > 0);
+            android.widget.CompoundButton food = Ui.check(this, f, "Food", o.optInt("food") > 0);
             EditText hunger = Ui.field(this, f, "Hunger restored", String.valueOf(Math.max(1, o.optInt("food", 4))), true);
             dialog(kind, isNew ? "New item" : "Edit item", f, () -> {
                 o.put("name", name.getText().toString().trim());
@@ -532,12 +532,12 @@ public class ProjectActivity extends Activity {
 
     private TextView choice(LinearLayout f, String label, String[] opts, int[] sel) {
         TextView l = Ui.text(this, label, 13, Ui.DIM);
-        l.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 4));
+        l.setPadding(Ui.dp(this, 4), Ui.dp(this, 14), 0, Ui.dp(this, 6)); l.setTypeface(Typeface.DEFAULT_BOLD);
         f.addView(l);
         TextView v = Ui.text(this, opts[sel[0]] + "  ▾", 15, Ui.TEXT);
-        v.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
-        v.setBackground(Ui.round(this, Ui.CARD2, 8, 0));
-        v.setOnClickListener(x -> new AlertDialog.Builder(this).setTitle(label).setItems(opts, (d, w) -> { sel[0] = w; v.setText(opts[w] + "  ▾"); }).show());
+        v.setPadding(Ui.dp(this, 16), Ui.dp(this, 15), Ui.dp(this, 16), Ui.dp(this, 15));
+        v.setBackground(Ui.round(this, Ui.CARD, 12, Ui.LINE));
+        v.setOnClickListener(x -> new Sheet(this).setTitle(label).setItems(opts, (d, w) -> { sel[0] = w; v.setText(opts[w] + "  ▾"); }).show());
         f.addView(v);
         return v;
     }
@@ -560,7 +560,7 @@ public class ProjectActivity extends Activity {
     private void dialog(String kind, String title, LinearLayout f, Apply apply, JSONObject o, boolean isNew, JSONArray arr, int idx) {
         ScrollView s = new ScrollView(this);
         s.addView(f);
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(title).setView(s)
+        Sheet b = new Sheet(this).setTitle(title).setView(s)
                 .setPositiveButton("Save", (x, y) -> {
                     try {
                         apply.run();
@@ -571,7 +571,7 @@ public class ProjectActivity extends Activity {
                     render();
                 })
                 .setNegativeButton("Cancel", null);
-        if (!isNew) b.setNeutralButton("Delete", (x, y) -> new AlertDialog.Builder(this).setTitle("Delete " + o.optString("name") + "?")
+        if (!isNew) b.setNeutralButton("Delete", (x, y) -> new Sheet(this).setTitle("Delete " + o.optString("name") + "?")
                 .setPositiveButton("Delete", (q, w) -> { arr.remove(idx); save(); render(); }).setNegativeButton("Cancel", null).show());
         b.show();
     }
@@ -636,12 +636,12 @@ public class ProjectActivity extends Activity {
     private static String pad3(String s) { StringBuilder b = new StringBuilder(s); while (b.length() < 3) b.append(' '); return b.toString().replace(' ', '·'); }
 
     private void confirmDelete(String what, Runnable r) {
-        new AlertDialog.Builder(this).setTitle("Delete this " + what + "?").setPositiveButton("Delete", (x, y) -> { r.run(); save(); render(); })
+        new Sheet(this).setTitle("Delete this " + what + "?").setPositiveButton("Delete", (x, y) -> { r.run(); save(); render(); })
                 .setNegativeButton("Cancel", null).show();
     }
 
     private void addRecipe() {
-        new AlertDialog.Builder(this).setTitle("New recipe").setItems(new String[]{"Shaped (crafting grid)", "Shapeless (any order)", "Smelting (furnace)"},
+        new Sheet(this).setTitle("New recipe").setItems(new String[]{"Shaped (crafting grid)", "Shapeless (any order)", "Smelting (furnace)"},
                 (d, w) -> { if (w == 0) editShaped(-1); else if (w == 1) editShapeless(-1); else editSmelt(-1); }).show();
     }
 
@@ -656,7 +656,7 @@ public class ProjectActivity extends Activity {
     private EditText itemField(LinearLayout f, String label, String value) {
         EditText e = Ui.field(this, f, label, value, false);
         TextView pick = Ui.text(this, "Choose…", 13, Ui.GREEN);
-        pick.setOnClickListener(v -> { String[] r = itemRefs(); new AlertDialog.Builder(this).setItems(r, (d, w) -> e.setText(r[w])).show(); });
+        pick.setOnClickListener(v -> { String[] r = itemRefs(); new Sheet(this).setItems(r, (d, w) -> e.setText(r[w])).show(); });
         f.addView(pick);
         return e;
     }
@@ -727,7 +727,7 @@ public class ProjectActivity extends Activity {
     private void recipeDialog(String title, LinearLayout f, int idx, JSONArray arr, JSONObject r, Apply apply) {
         ScrollView s = new ScrollView(this);
         s.addView(f);
-        new AlertDialog.Builder(this).setTitle(title).setView(s)
+        new Sheet(this).setTitle(title).setView(s)
                 .setPositiveButton("Save", (x, y) -> {
                     try { apply.run(); if (idx < 0) arr.put(r); } catch (Exception e) { toast(e.getMessage()); }
                     save();
@@ -771,7 +771,7 @@ public class ProjectActivity extends Activity {
     }
 
     private void textureMenu(String n, List<String> used) {
-        new AlertDialog.Builder(this).setTitle(n + (used.isEmpty() ? "" : "\nUsed by: " + String.join(", ", used)))
+        new Sheet(this).setTitle(n + (used.isEmpty() ? "" : "\nUsed by: " + String.join(", ", used)))
                 .setItems(new String[]{"Edit", "Duplicate", "Delete"}, (d, w) -> {
                     if (w == 0) startActivity(new Intent(this, PixelEditorActivity.class).putExtra("file", p.texture(n).getAbsolutePath()));
                     else if (w == 1) { MainActivity.copyTree(p.texture(n), p.texture(freeTex(n.replace(".png", "") + "_copy"))); render(); }
@@ -785,12 +785,12 @@ public class ProjectActivity extends Activity {
     private static final int[] PATTERN_COLORS = {0xFF62A846, 0xFF3FC8E0, 0xFFC8283C, 0xFFE0C890, 0xFF5A6070, 0xFFD8D8D0, 0xFFFFD666, 0xFF9650C8, 0xFFF08C28, 0xFF8C5F3C};
 
     private void addTexture() {
-        new AlertDialog.Builder(this).setTitle("Add texture").setItems(new String[]{"🖌 Paint 16×16", "🖌 Paint 32×32", "✨ From a pattern", "🖼 Import PNG"}, (d, w) -> {
+        new Sheet(this).setTitle("Add texture").setItems(new String[]{"🖌 Paint 16×16", "🖌 Paint 32×32", "✨ From a pattern", "🖼 Import PNG"}, (d, w) -> {
             if (w <= 1) askName("texture", n -> startActivity(new Intent(this, PixelEditorActivity.class)
                     .putExtra("file", p.texture(freeTex(n)).getAbsolutePath()).putExtra("size", w == 0 ? 16 : 32)));
             else if (w == 2) {
-                new AlertDialog.Builder(this).setTitle("Pattern").setItems(PATTERNS, (x, pi) -> {
-                    new AlertDialog.Builder(this).setTitle("Colour").setItems(new String[]{"Green", "Cyan", "Red", "Sand", "Slate", "White", "Gold", "Purple", "Orange", "Brown"}, (y, ci) -> {
+                new Sheet(this).setTitle("Pattern").setItems(PATTERNS, (x, pi) -> {
+                    new Sheet(this).setTitle("Colour").setItems(new String[]{"Green", "Cyan", "Red", "Sand", "Slate", "White", "Gold", "Purple", "Orange", "Brown"}, (y, ci) -> {
                         askName(PATTERNS[pi].toLowerCase(Locale.ROOT), n -> {
                             try { Textures.paint(p, freeTex(n), PATTERN_IDS[pi], PATTERN_COLORS[ci]); } catch (Exception e) { toast(e.getMessage()); }
                             render();
@@ -809,7 +809,7 @@ public class ProjectActivity extends Activity {
     private void askName(String def, Named on) {
         LinearLayout f = Ui.column(this);
         EditText e = Ui.field(this, f, "File name (a-z, 0-9, _)", def, false);
-        new AlertDialog.Builder(this).setTitle("Name").setView(f)
+        new Sheet(this).setTitle("Name").setView(f)
                 .setPositiveButton("OK", (x, y) -> on.run(Importer.cleanId(e.getText().toString()))).setNegativeButton("Cancel", null).show();
     }
 
@@ -854,7 +854,7 @@ public class ProjectActivity extends Activity {
             LinearLayout c = Ui.listCard(this, "🧊", n, (refs == 0 ? "Not used yet" : "Used by " + refs) + " · " + (f.getName().endsWith(".glb") ? "GLB" : "OBJ")
                     + (editable ? "" : " · imported"), v -> {
                 if (f.getName().endsWith(".glb")) { toast("GLB models can be used but not edited here."); return; }
-                if (!editable) new AlertDialog.Builder(this).setTitle("Imported model")
+                if (!editable) new Sheet(this).setTitle("Imported model")
                         .setMessage("This model was not made in the studio. Editing starts a new box model with this name and replaces the file when you save.")
                         .setPositiveButton("Edit anyway", (x, y) -> openModel(n)).setNegativeButton("Cancel", null).show();
                 else openModel(n);
@@ -982,7 +982,7 @@ public class ProjectActivity extends Activity {
         e.setTextColor(Ui.TEXT);
         e.setHorizontallyScrolling(true);
         e.setGravity(Gravity.TOP);
-        new AlertDialog.Builder(this).setTitle(f.getName()).setView(e)
+        new Sheet(this).setTitle(f.getName()).setView(e)
                 .setPositiveButton("Save", (x, y) -> {
                     String s = e.getText().toString();
                     if (f.getName().endsWith(".json")) {

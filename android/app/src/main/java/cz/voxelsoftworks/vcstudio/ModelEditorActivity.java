@@ -1,7 +1,7 @@
 package cz.voxelsoftworks.vcstudio;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -71,7 +71,7 @@ public class ModelEditorActivity extends Activity {
         list = Ui.column(this);
         sv.addView(list);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(root);
+        setContentView(Ui.insets(root));
         refresh();
     }
 
@@ -130,7 +130,7 @@ public class ModelEditorActivity extends Activity {
         f.addView(pal);
         ScrollView s = new ScrollView(this);
         s.addView(f);
-        new AlertDialog.Builder(this).setTitle("Box").setView(s)
+        new Sheet(this).setTitle("Box").setView(s)
                 .setPositiveButton("OK", (a, bb) -> {
                     x.name = n.getText().toString().trim().isEmpty() ? "box" : n.getText().toString().trim();
                     x.x = num(px); x.y = num(py); x.z = num(pz);
@@ -161,7 +161,7 @@ public class ModelEditorActivity extends Activity {
 
     private void templates() {
         String[] t = {"Block (16×16×16)", "Slab", "Pillar", "Table", "Lamp", "Small creature"};
-        new AlertDialog.Builder(this).setTitle("Start from").setItems(t, (d, w) -> {
+        new Sheet(this).setTitle("Start from").setItems(t, (d, w) -> {
             boxes.clear();
             switch (w) {
                 case 0: add("block", 0, 0, 0, 16, 16, 16, COLORS[2]); break;
@@ -195,62 +195,19 @@ public class ModelEditorActivity extends Activity {
 
     // ---- load / save ----
     private void load() {
-        JSONObject o = Project.read(srcFile);
-        JSONArray a = o.optJSONArray("boxes");
-        if (a == null) { add("block", 0, 0, 0, 16, 16, 16, COLORS[2]); return; }
-        for (int i = 0; i < a.length(); i++) {
-            JSONObject j = a.optJSONObject(i);
-            if (j == null) continue;
-            Box b = new Box();
-            b.name = j.optString("name", "box");
-            b.x = (float) j.optDouble("x"); b.y = (float) j.optDouble("y"); b.z = (float) j.optDouble("z");
-            b.w = (float) j.optDouble("w", 4); b.h = (float) j.optDouble("h", 4); b.d = (float) j.optDouble("d", 4);
-            b.color = j.optInt("color", COLORS[0]);
-            boxes.add(b);
-        }
+        boxes.addAll(ModelIO.load(srcFile));
+        if (boxes.isEmpty()) add("block", 0, 0, 0, 16, 16, 16, COLORS[2]);
     }
 
     private void save() {
         try {
-            JSONArray a = new JSONArray();
-            for (Box b : boxes) {
-                JSONObject j = new JSONObject();
-                j.put("name", b.name); j.put("x", b.x); j.put("y", b.y); j.put("z", b.z);
-                j.put("w", b.w); j.put("h", b.h); j.put("d", b.d); j.put("color", b.color);
-                a.put(j);
-            }
-            Project.write(srcFile, new JSONObject().put("boxes", a));
-            writeObj();
+            ModelIO.save(srcFile, boxes);
+            ModelIO.writeObj(objFile, name, boxes);
             Toast.makeText(this, "Saved models/" + name + ".obj", Toast.LENGTH_SHORT).show();
             finish();
         } catch (Exception e) {
             Toast.makeText(this, "Save failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
-    }
-
-    /** OBJ in block units (16 px = 1.0), with a .mtl that gives every box its colour. */
-    private void writeObj() throws Exception {
-        objFile.getParentFile().mkdirs();
-        StringBuilder obj = new StringBuilder("# Made with VC Addon Studio\nmtllib " + name + ".mtl\n");
-        StringBuilder mtl = new StringBuilder();
-        int base = 1, k = 0;
-        for (Box b : boxes) {
-            String m = "m" + (k++);
-            mtl.append("newmtl ").append(m).append("\nKd ")
-                    .append(Color.red(b.color) / 255f).append(' ').append(Color.green(b.color) / 255f).append(' ')
-                    .append(Color.blue(b.color) / 255f).append("\n\n");
-            float x0 = b.x / 16, y0 = b.y / 16, z0 = b.z / 16, x1 = (b.x + b.w) / 16, y1 = (b.y + b.h) / 16, z1 = (b.z + b.d) / 16;
-            float[][] v = {{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0}, {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}};
-            obj.append("o ").append(b.name.replace(' ', '_')).append("\nusemtl ").append(m).append('\n');
-            for (float[] p : v) obj.append("v ").append(p[0]).append(' ').append(p[1]).append(' ').append(p[2]).append('\n');
-            int[][] faces = {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {3, 7, 6, 2}, {0, 4, 7, 3}, {1, 2, 6, 5}};
-            for (int[] fc : faces)
-                obj.append("f ").append(base + fc[0]).append(' ').append(base + fc[1]).append(' ')
-                        .append(base + fc[2]).append(' ').append(base + fc[3]).append('\n');
-            base += 8;
-        }
-        try (FileOutputStream o = new FileOutputStream(objFile)) { o.write(obj.toString().getBytes(StandardCharsets.UTF_8)); }
-        try (FileOutputStream o = new FileOutputStream(new File(objFile.getParentFile(), name + ".mtl"))) { o.write(mtl.toString().getBytes(StandardCharsets.UTF_8)); }
     }
 
     // ---- 3D preview: painter's algorithm over box faces ----

@@ -44,6 +44,27 @@ final class Ui {
         ON_GREEN = Color.WHITE;
     }
 
+    /** Keeps content out from under the status bar, navigation bar and keyboard (edge-to-edge on Android 15+). */
+    static View insets(View content) {
+        android.widget.FrameLayout wrap = new android.widget.FrameLayout(content.getContext());
+        wrap.setBackgroundColor(BAR);
+        wrap.addView(content, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        wrap.setOnApplyWindowInsetsListener((v, in) -> {
+            int top, bottom, left, right;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets s = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                android.graphics.Insets ime = in.getInsets(android.view.WindowInsets.Type.ime());
+                top = s.top; left = s.left; right = s.right; bottom = Math.max(s.bottom, ime.bottom);
+            } else {
+                top = in.getSystemWindowInsetTop(); bottom = in.getSystemWindowInsetBottom();
+                left = in.getSystemWindowInsetLeft(); right = in.getSystemWindowInsetRight();
+            }
+            v.setPadding(left, top, right, bottom);
+            return in;
+        });
+        return wrap;
+    }
+
     static int dp(Context a, float v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, a.getResources().getDisplayMetrics());
     }
@@ -293,24 +314,43 @@ final class Ui {
 
     static EditText field(Context a, ViewGroup parent, String label, String value, boolean number) {
         TextView l = text(a, label, 13, DIM);
-        l.setPadding(0, dp(a, 10), 0, 0);
+        l.setTypeface(Typeface.DEFAULT_BOLD);
+        l.setPadding(dp(a, 4), dp(a, 14), 0, dp(a, 6));
         parent.addView(l);
         EditText e = new EditText(a);
         e.setText(value);
         e.setTextColor(TEXT);
+        e.setHintTextColor(DIM);
+        e.setTextSize(16);
         e.setSingleLine(true);
+        e.setPadding(dp(a, 16), dp(a, 14), dp(a, 16), dp(a, 14));
+        android.graphics.drawable.StateListDrawable st = new android.graphics.drawable.StateListDrawable();
+        GradientDrawable focused = round(a, CARD, 12, 0);
+        focused.setStroke(dp(a, 2), GREEN);
+        st.addState(new int[]{android.R.attr.state_focused}, focused);
+        st.addState(new int[]{}, round(a, CARD, 12, LINE));
+        e.setBackground(st);
         if (number) e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        parent.addView(e);
+        parent.addView(e, new LinearLayout.LayoutParams(-1, -2));
         return e;
     }
 
-    static CheckBox check(Context a, ViewGroup parent, String label, boolean value) {
-        CheckBox c = new CheckBox(a);
-        c.setText(label);
-        c.setTextColor(TEXT);
-        c.setChecked(value);
-        parent.addView(c);
-        return c;
+    /** A setting row with a switch (replaces the old checkbox). */
+    static android.widget.CompoundButton check(Context a, ViewGroup parent, String label, boolean value) {
+        android.widget.Switch sw = new android.widget.Switch(a);
+        sw.setText(label);
+        sw.setTextColor(TEXT);
+        sw.setTextSize(16);
+        sw.setChecked(value);
+        sw.setPadding(dp(a, 16), dp(a, 14), dp(a, 12), dp(a, 14));
+        sw.setBackground(round(a, CARD, 12, LINE));
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        sw.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{GREEN, DIM}));
+        sw.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{Color.argb(120, Color.red(GREEN), Color.green(GREEN), Color.blue(GREEN)), LINE}));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(a, 10);
+        parent.addView(sw, lp);
+        return sw;
     }
 
     /** Fixed bottom navigation; returns the bar. */

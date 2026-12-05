@@ -1,7 +1,7 @@
 package cz.voxelsoftworks.vcstudio;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Typeface;
@@ -29,7 +29,7 @@ import java.util.Random;
 
 /** Home, My add-ons, Templates, Settings. */
 public class MainActivity extends Activity {
-    static final String VERSION = "0.2.0";
+    static final String VERSION = "0.2.1";
     private static final int PICK_IMPORT = 41;
     private int tab;
     private String query = "";
@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
         root.addView(Ui.topBar(this, titles[tab], null, null, null));
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(Ui.bottomNav(this, new String[]{"⌂", "▤", "▦", "⚙"}, new String[]{"Home", "My add-ons", "Templates", "Settings"}, tab, i -> { tab = i; query = ""; render(); }));
-        setContentView(root);
+        setContentView(Ui.insets(root));
         switch (tab) {
             case 0: home(); break;
             case 1: addons(); break;
@@ -130,7 +130,7 @@ public class MainActivity extends Activity {
         String[] names = new String[dirs.length + 1];
         for (int i = 0; i < dirs.length; i++) names[i] = Project.open(dirs[i]).name();
         names[dirs.length] = "+ New add-on";
-        new AlertDialog.Builder(this).setTitle("Add to which add-on?").setItems(names, (d, w) -> {
+        new Sheet(this).setTitle("Add to which add-on?").setItems(names, (d, w) -> {
             if (w == dirs.length) { pendingSection = section; newProject(null); }
             else open(dirs[w], section, true);
         }).show();
@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
     }
 
     private void guide() {
-        new AlertDialog.Builder(this).setTitle("Your first add-on").setMessage(
+        new Sheet(this).setTitle("Your first add-on").setMessage(
                 "1. Create add-on: give it a name. The add-on code (namespace) keeps your blocks apart from other add-ons.\n\n" +
                 "2. Textures: paint a 16×16 picture, or import a PNG.\n\n" +
                 "3. Blocks / Items / Mobs: add one and pick the texture. Models: build a 3D shape from boxes.\n\n" +
@@ -152,7 +152,7 @@ public class MainActivity extends Activity {
     }
 
     private void convertHelp() {
-        new AlertDialog.Builder(this).setTitle("Bedrock and Java").setMessage(
+        new Sheet(this).setTitle("Bedrock and Java").setMessage(
                 "Bedrock (.mcaddon, .mcpack, .zip)\n• Custom items: name, icon, stack size, food\n• Custom blocks: name, textures (all or top/side/bottom), mining time, light\n• Recipes: shaped, shapeless, furnace\n• Names from texts/en_US.lang\n\n" +
                 "Java (resource pack or datapack .zip, mod .jar)\n• Textures from assets/<your namespace>/textures/block and /item become blocks and items\n• Recipes: crafting_shaped, crafting_shapeless, smelting\n• Mod code (.class) cannot be converted\n\n" +
                 "Skipped on purpose: vanilla (minecraft:) textures and definitions. VoxelCraft has its own look. Convert only packs you made or may use.\n\n" +
@@ -190,10 +190,10 @@ public class MainActivity extends Activity {
             String sub = p.namespace() + " · " + p.blocks().length() + " blocks · " + p.items().length() + " items · " + p.mobs().length() + " mobs";
             LinearLayout c = Ui.listCard(this, iconOf(p), p.name(), sub, v -> open(d, null, false));
             c.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this).setTitle(p.name()).setItems(new String[]{"Open", "Duplicate", "Delete"}, (x, w) -> {
+                new Sheet(this).setTitle(p.name()).setItems(new String[]{"Open", "Duplicate", "Delete"}, (x, w) -> {
                     if (w == 0) open(d, null, false);
                     else if (w == 1) { copyTree(d, freeDir(d.getName() + "_copy")); filterAddons(); }
-                    else new AlertDialog.Builder(this).setTitle("Delete " + p.name() + "?")
+                    else new Sheet(this).setTitle("Delete " + p.name() + "?")
                                 .setMessage("The project is deleted from this phone. Built .vcaddon files stay.")
                                 .setPositiveButton("Delete", (y, z) -> { Project.deleteTree(d); Project.deleteTree(ModelEditorActivity.srcOf(d, "x").getParentFile()); render(); })
                                 .setNegativeButton("Cancel", null).show();
@@ -251,7 +251,7 @@ public class MainActivity extends Activity {
         f.addView(regen);
         ScrollView s = new ScrollView(this);
         s.addView(f);
-        new AlertDialog.Builder(this).setTitle(template != null ? "New from template" : "New add-on").setView(s)
+        new Sheet(this).setTitle(template != null ? "New from template" : "New add-on").setView(s)
                 .setPositiveButton("Create", (x, y) -> {
                     String n = ns.getText().toString().trim();
                     File dir = new File(projectsDir(this), n);
@@ -384,7 +384,7 @@ public class MainActivity extends Activity {
         content.addView(Ui.listCard(this, "✍", "Default author", getSharedPreferences("vcs", 0).getString("author", "not set"), v -> {
             LinearLayout f = Ui.column(this);
             EditText e = Ui.field(this, f, "Author", getSharedPreferences("vcs", 0).getString("author", ""), false);
-            new AlertDialog.Builder(this).setTitle("Default author").setView(f)
+            new Sheet(this).setTitle("Default author").setView(f)
                     .setPositiveButton("Save", (x, y) -> { getSharedPreferences("vcs", 0).edit().putString("author", e.getText().toString().trim()).apply(); render(); })
                     .setNegativeButton("Cancel", null).show();
         }));
@@ -431,7 +431,7 @@ public class MainActivity extends Activity {
             String m = msg;
             File d = dir;
             runOnUiThread(() -> {
-                AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(d != null ? "Imported" : "Import").setMessage(m);
+                Sheet b = new Sheet(this).setTitle(d != null ? "Imported" : "Import").setMessage(m);
                 if (d != null) b.setPositiveButton("Open", (x, y) -> open(d, "problems", false));
                 b.setNegativeButton("Close", null).show();
                 render();

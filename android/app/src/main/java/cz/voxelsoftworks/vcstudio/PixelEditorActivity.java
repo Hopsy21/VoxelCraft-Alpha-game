@@ -50,9 +50,14 @@ public class PixelEditorActivity extends Activity {
             }
         }
         if (px == null) px = new int[N * N];
-        LinearLayout root = Ui.column(this);
+        LinearLayout outer = Ui.column(this);
+        LinearLayout root = outer;
         root.setBackgroundColor(Ui.BG);
-        root.addView(Ui.title(this, file.getName() + "  ·  " + N + "×" + N));
+        root.setPadding(0, 0, 0, 0);
+        root.addView(Ui.topBar(this, file.getName().replace(".png", "") + "  ·  " + N + "×" + N, this::finish, "Save", this::save));
+        LinearLayout inner = Ui.column(this);
+        root.addView(inner);
+        root = inner;
         grid = new Grid(this);
         root.addView(grid, new LinearLayout.LayoutParams(-1, getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 32)));
 
@@ -84,7 +89,7 @@ public class PixelEditorActivity extends Activity {
         sp.leftMargin = Ui.dp(this, 8);
         tools.addView(save, sp);
         root.addView(tools);
-        setContentView(root);
+        setContentView(Ui.insets(outer));
     }
 
     private void save() {
