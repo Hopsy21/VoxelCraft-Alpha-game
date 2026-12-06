@@ -11,8 +11,8 @@ android {
         applicationId = "cz.voxelsoftworks.vcstudio"
         minSdk = 24
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.3.0-prototype"
+        versionCode = 5
+        versionName = "0.3.1-prototype"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 

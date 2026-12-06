@@ -1129,7 +1129,25 @@ public class ProjectActivity extends Activity {
                 out.setTextColor(Ui.RED);
             }
         }));
+        body.addView(Ui.button(this, "▶  Open in VoxelCraft", Ui.GOLD, v -> openInGame()));
         body.addView(Ui.button(this, "↗  Share .vcaddon", Ui.CARD2, v -> share()));
+    }
+
+    /** Builds the add-on and lets the player pick the app to open it with (VoxelCraft installs it). */
+    private void openInGame() {
+        save();
+        File dir = new File(getCacheDir(), "share");
+        dir.mkdirs();
+        File f = new File(dir, p.namespace() + ".vcaddon");
+        String e = Core.build(p.dir.getAbsolutePath(), f.getAbsolutePath());
+        if (!e.isEmpty()) { toast(e); go("problems"); return; }
+        Uri u = Uri.parse("content://" + getPackageName() + ".files/share/" + f.getName());
+        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/x-vcaddon").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(Intent.createChooser(i, "Open " + p.name() + " in"));
+        } catch (Exception ex) {
+            toast("No app can open it. Install the newest VoxelCraft.");
+        }
     }
 
     private void share() {

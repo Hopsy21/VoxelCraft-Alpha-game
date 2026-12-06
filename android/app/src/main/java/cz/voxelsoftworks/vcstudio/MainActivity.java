@@ -29,7 +29,7 @@ import java.util.Random;
 
 /** Home, My add-ons, Templates, Settings. */
 public class MainActivity extends Activity {
-    static final String VERSION = "0.3.0";
+    static final String VERSION = "0.3.1";
     private static final int PICK_IMPORT = 41;
     private int tab;
     private String query = "";
@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         if (b != null) tab = b.getInt("tab");
+        else takeShared(getIntent());
     }
 
     @Override
@@ -408,7 +409,28 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int req, int code, Intent data) {
         super.onActivityResult(req, code, data);
         if (req != PICK_IMPORT || code != RESULT_OK || data == null || data.getData() == null) return;
-        Uri u = data.getData();
+        importUri(data.getData());
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        takeShared(i);
+    }
+
+    /** A file opened with or shared to the studio: imported as a new add-on. */
+    private void takeShared(Intent i) {
+        if (i == null) return;
+        Uri u = null;
+        if (Intent.ACTION_VIEW.equals(i.getAction())) u = i.getData();
+        else if (Intent.ACTION_SEND.equals(i.getAction())) u = i.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (u == null) return;
+        i.setAction(Intent.ACTION_MAIN);
+        tab = 1;
+        importUri(u);
+    }
+
+    private void importUri(Uri u) {
         String name = "imported";
         try (Cursor c = getContentResolver().query(u, null, null, null, null)) {
             if (c != null && c.moveToFirst()) {
