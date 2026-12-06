@@ -4068,15 +4068,28 @@ void Session::updatePortal(float dt) {
     if (portalCelestial_) {
         if (portalCooldown_) return;
         portalTime_ += dt;
-        if (portalTime_ >= kPortalDelay) travelCelestial();
+        if (portalTime_ >= (settings_.portalView ? 0.15f : kPortalDelay)) travelCelestial();
         return;
     }
     portalVoid_ = player_.touchesBlock(*world_, VOID_PORTAL);
-    dbgIn_ = portalVoid_ || player_.touchesBlock(*world_, PORTAL);
+    // 3.0.2 test: any portal block a link names counts, not only the two built-in ones (a pack's own portal used to be
+    // ignored here: the player walked through it and nothing happened).
+    portalTouched_ = portalVoid_ ? VOID_PORTAL : player_.touchesBlock(*world_, PORTAL) ? PORTAL : (ItemId)0;
+    if (!portalTouched_)
+        for (const PortalLink& l : portalLinks_.links())
+            if (l.enabled && l.portalBlock && l.portalBlock != PORTAL && l.portalBlock != VOID_PORTAL && l.portalBlock != CELESTIAL_PORTAL &&
+                player_.touchesBlock(*world_, l.portalBlock)) {
+                portalTouched_ = l.portalBlock;
+                break;
+            }
+    dbgIn_ = portalTouched_ != 0;
     if (dbgLastTravel_ >= 0) dbgLastTravel_ += dt;
     // 3.0.2 test: with the live view on, the trip happens the moment the body crosses the portal's plane (no 2 s wait,
     // no cut): the player lands on the far side exactly where the picture showed, with the same direction and speed.
-    if (settings_.portalView && pvDraw_ && pvAnchor_ && pvGenReady_ && pvFar_ && !portalCooldown_ &&
+    // 3.0.2 test: the crossing is tracked whenever the portal is known, not only while the live picture is ready. If the
+    // picture is ready the trip is the seamless one; if it is not (far land still streaming, view skipped), walking through
+    // the plane still travels at once, the classic way, instead of passing through with nothing happening.
+    if (settings_.portalView && pvAnchor_ && pvFar_ && !portalCooldown_ &&
         pvNearBlock_ && pvFar_ != world_ && player_.touchesBlock(*world_, pvNearBlock_)) {
         const Vec3 r = player_.pos - pvNearRef_;
         const float s = r.x * pvAn_[0] + r.z * pvAn_[1];
@@ -4085,14 +4098,19 @@ void Session::updatePortal(float dt) {
         constexpr float kLead = 0.3f;
         if (pvPrevOk_ && ((pvPrevS_ > 0 && s <= 0) || (pvPrevS_ < 0 && s >= 0) || (std::fabs(s) < kLead && std::fabs(s) < std::fabs(pvPrevS_)))) {
             pvPrevOk_ = false;
-            crossPortalLive(s > 0 || (s == 0 && pvPrevS_ > 0) ? -1 : 1);
+            if (pvDraw_ && pvGenReady_) {
+                crossPortalLive(s > 0 || (s == 0 && pvPrevS_ > 0) ? -1 : 1);
+            } else {
+                travelSeamless = false;
+                travelThroughPortal();
+            }
             return;
         }
         pvPrevS_ = s, pvPrevOk_ = true;
     } else {
         pvPrevOk_ = false;
     }
-    if (!portalVoid_ && !player_.touchesBlock(*world_, PORTAL)) {
+    if (!portalTouched_) {
         portalTime_ = 0;
         portalCooldown_ = false;
         return;
@@ -4105,7 +4123,7 @@ void Session::updatePortal(float dt) {
         // so the trip needs no loading screen. Only chunks are made here; the portal itself is built on arrival.
         // If the land is not ready 3 seconds after the usual delay, the trip goes the old way (loading screen).
         float factor = 1.0f;
-        World* target = portalTarget(portalVoid_ ? VOID_PORTAL : PORTAL, factor);
+        World* target = portalTarget(portalTouched_, factor);
         bool ready = false;
         if (target) {
             const int tcx = floorDiv((int)std::floor(player_.pos.x * factor), kChunkSize), tcz = floorDiv((int)std::floor(player_.pos.z * factor), kChunkSize);
@@ -4119,7 +4137,9 @@ void Session::updatePortal(float dt) {
         travelSeamless = ready;
         dbgReady_ = ready;
     }
-    if (portalTime_ >= kPortalDelay) travelThroughPortal();
+    // 3.0.2 test: with the live view on, a body that is inside the portal travels after a short moment (0.15 s), so a
+    // quick walk or a slow frame rate cannot carry him through the opening untouched.
+    if (portalTime_ >= (settings_.portalView ? 0.15f : kPortalDelay)) travelThroughPortal();
 }
 
 // 3.0.3: a mob in the portal's opening crosses to the other side the same way the player does (the window
@@ -4265,18 +4285,18 @@ void Session::travelThroughPortal() {
     // re-point, re-scale or switch one off. The built-in links reproduce the classic trips exactly:
     // one block in the Nether equals eight in the Overworld, the Crimson Void joins block for block.
     float factor = 1.0f;
-    World* target = portalTarget(portalVoid_ ? VOID_PORTAL : PORTAL, factor);
+    const ItemId pb = portalTouched_ ? portalTouched_ : portalVoid_ ? VOID_PORTAL : PORTAL;
+    World* target = portalTarget(pb, factor);
     if (!target) {  // a pack pointed this portal at a dimension the engine does not know
         portalCooldown_ = true;
         return;
     }
     int tx = (int)std::floor(player_.pos.x * factor), tz = (int)std::floor(player_.pos.z * factor);
     target->ensureChunksAround(floorDiv(tx, kChunkSize), floorDiv(tz, kChunkSize), 3, 64);
-    const Vec3 base = findOrBuildPortal(*target, tx, tz, portalVoid_);
+    const Vec3 base = findOrBuildPortal(*target, tx, tz, pb == VOID_PORTAL);
     // 3.0.3: the window rule for the classic trip too - the same transform the live view and the seamless
     // trip use: he steps out through the matching face of the far portal, facing the matching way, so what
     // he saw through the window is where he arrives. Without the pair of clusters the old behaviour stays.
-    const ItemId pb = portalVoid_ ? VOID_PORTAL : PORTAL;
     bool nearX = true, farX = true;
     Vec3 nc, fcen;
     if (portalCluster(*world_, player_.pos.x, player_.pos.y, player_.pos.z, pb, nearX, nc) &&
