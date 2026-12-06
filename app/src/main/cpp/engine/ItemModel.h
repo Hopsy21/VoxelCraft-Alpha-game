@@ -19,4 +19,10 @@ void setItemModelAtlas(const std::vector<uint8_t>& rgba, int size);
 void appendItemModel(int tile, float light, float depth, const std::function<Vec3(const Vec3&)>& map,
                      std::vector<Vertex>& out);
 
+// The user's low-poly axe (a .glb turned into code): the handle uses `handleTile`, the head `headTile`
+// (a block tile of the tool's material). Same placement as appendItemModel: the handle's lower end at the
+// origin, the handle running up and right, length about 1.05, each corner passed through `map`.
+void appendAxeModel(int headTile, int handleTile, float light, const std::function<Vec3(const Vec3&)>& map,
+                    std::vector<Vertex>& out);
+
 }  // namespace vc

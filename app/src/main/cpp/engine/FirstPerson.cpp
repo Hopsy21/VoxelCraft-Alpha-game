@@ -34,9 +34,22 @@ struct Transform {
 // Offsets for the arm and held items: swing, place, walk bob, idle and equip.
 // The arm strikes by lifting towards the middle of the view, a held block or item
 // tips forward like a hit.
-Transform animate(const HandAnimator& h, Transform base, bool arm, bool tool = false) {
+Transform animate(const HandAnimator& h, Transform base, bool arm, bool tool = false, bool axe = false) {
     const float s = h.swingProgress(), p = h.placeProgress();
-    if (s < 1 && tool) {
+    if (s < 1 && tool && axe) {
+        // A chop: the axe is raised and tipped back, comes down fast with the head leading (the
+        // strongest part), bites, and returns. f: +1 raised, -1 at the bottom of the blow.
+        auto ease = [](float x) { return x * x * (3 - 2 * x); };
+        float f;
+        if (s < 0.3f) f = ease(s / 0.3f);
+        else if (s < 0.5f) f = 1 - 2.1f * ease((s - 0.3f) / 0.2f);
+        else if (s < 0.58f) f = -1.1f + 0.1f * ((s - 0.5f) / 0.08f);  // a short hold in the wood
+        else f = -1.0f * (1 - ease((s - 0.58f) / 0.42f));
+        const float up = std::max(0.0f, f), down = std::max(0.0f, -f);
+        base.t = base.t + Vec3(-0.05f * down - 0.02f * up, 0.1f * up - 0.05f * down, -0.1f * down);
+        base.rx += 0.5f * up - 0.95f * down;
+        base.rz += 0.2f * down - 0.1f * up;
+    } else if (s < 1 && tool) {
         // A tool chops: it tips forward and down about the hand and comes back.
         const float a = std::sin(std::sqrt(s) * kPi), b = std::sin(s * kPi);
         base.t = base.t + Vec3(-0.06f * a, 0.04f * a, -0.08f * b);
@@ -107,6 +120,20 @@ void heldBlock(const Transform& tr, ItemId id, float light, std::vector<Vertex>&
     }
 }
 
+// The tile of the axe head: the block of the tool's own material.
+int axeHeadTile(ItemId id) {
+    switch (id) {
+        case WOOD_AXE: return T_PLANKS;
+        case STONE_AXE: return T_STONE;
+        case IRON_AXE: case STEEL_AXE: return T_STEEL_BLOCK;
+        case BRONZE_AXE: return T_BRONZE_BLOCK;
+        case RUBY_AXE: return T_RUBY_BLOCK;
+        case HARDIUM_AXE: return T_HARDIUM;
+        case CELESTIUM_AXE: return T_CELESTIUM;
+        default: return T_STEEL_BLOCK;
+    }
+}
+
 void heldFlat(const Transform& tr, ItemId id, float light, std::vector<Vertex>& out) {
     // A 3D item: the sprite extruded one pixel deep, held like a tool.
     const float s = 0.55f;
@@ -118,7 +145,8 @@ void heldFlat(const Transform& tr, ItemId id, float light, std::vector<Vertex>& 
 
 void HandAnimator::update(float dt, float walkSpeed, bool onGround, bool mining, ItemId held, int slot) {
     time_ += dt;
-    swing_ = std::min(1.0f, swing_ + dt / kSwingTime);
+    // An axe chops slower: a wind-up, the blow and the way back need a little more time.
+    swing_ = std::min(1.0f, swing_ + dt / (toolKind(shown_) == ToolKind::Axe ? kAxeSwingTime : kSwingTime));
     place_ = std::min(1.0f, place_ + dt / kPlaceTime);
     // Mining keeps striking for as long as the player really digs.
     if (mining && swing_ >= 1) swing_ = 0;
@@ -209,9 +237,14 @@ void buildFirstPerson(const HandAnimator& hand, float light, std::vector<Vertex>
         base.rx = -0.1f;
         base.ry = -0.55f;
         base.rz = 0.12f;
-        const Transform tr = animate(hand, base, false, true);
+        const Transform tr = animate(hand, base, false, true, kind == ToolKind::Axe);
         const float size = 0.6f;
         const Vec3 grip(2.5f / 16 - 0.5f, 0.5f - 13.5f / 16, 0);
+        if (kind == ToolKind::Axe) {
+            // The 3D axe: handle in the hand (model origin), head matching the material.
+            appendAxeModel(axeHeadTile(id), T_LOG_SIDE, light, [&](const Vec3& q) { return tr.apply(q * size); }, atlas);
+            return;
+        }
         appendItemModel(tileFor(id, F_SOUTH), light, 1 / 16.0f, [&](const Vec3& q) { return tr.apply((q - grip) * size); }, atlas);
         return;
     }

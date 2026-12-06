@@ -13,6 +13,7 @@ namespace vc {
 class HandAnimator {
 public:
     static constexpr float kSwingTime = 0.3f;   // one punch / mining stroke
+    static constexpr float kAxeSwingTime = 0.42f;  // an axe chop (wind-up, blow, return)
     static constexpr float kPlaceTime = 0.22f;  // short push forward when a block is placed
     static constexpr float kEquipSpeed = 7.0f;  // lowering + raising when the held item changes
 
