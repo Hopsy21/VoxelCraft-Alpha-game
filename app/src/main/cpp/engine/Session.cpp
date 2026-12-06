@@ -3877,6 +3877,7 @@ void Session::updateMining(float dt, double time) {
         if ((digHitTimer_ -= dt) <= 0) {
             // 2.0.0: each hit of the tool sounds like the block being dug.
             digHitTimer_ = 0.27f;
+            hand_.strike();  // the tool swings with every hit on the block
             styledSound(digSound(soundMaterial(block)), block);
         }
         if (breakProgress_ == 0) {

@@ -19,10 +19,13 @@ void setItemModelAtlas(const std::vector<uint8_t>& rgba, int size);
 void appendItemModel(int tile, float light, float depth, const std::function<Vec3(const Vec3&)>& map,
                      std::vector<Vertex>& out);
 
-// The user's low-poly axe (a .glb turned into code): the handle uses `handleTile`, the head `headTile`
-// (a block tile of the tool's material). Same placement as appendItemModel: the handle's lower end at the
-// origin, the handle running up and right, length about 1.05, each corner passed through `map`.
-void appendAxeModel(int headTile, int handleTile, float light, const std::function<Vec3(const Vec3&)>& map,
-                    std::vector<Vertex>& out);
+// Low-poly 3D tools held in the hand (the user's axe, CC0 pickaxe/shovel/hoe/sword models, converted
+// into code). The handle uses `handleTile`, the head or blade `headTile` (a tile of the tool's material).
+// Same placement as appendItemModel: the handle's lower end at the origin, the handle running up and right,
+// length about 1.05, each corner passed through `map`.
+enum class Tool3D { Axe, Pickaxe, Shovel, Hoe, Sword, Bow, Flint };
+void setBowDraw(float d);  // how far the bow string is pulled (0..1) for the next bow model
+void appendToolModel(Tool3D which, int headTile, int handleTile, float light, const std::function<Vec3(const Vec3&)>& map,
+                     std::vector<Vertex>& out);
 
 }  // namespace vc

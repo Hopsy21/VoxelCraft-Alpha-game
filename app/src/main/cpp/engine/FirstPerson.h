@@ -19,6 +19,7 @@ public:
 
     // `held` is the item in the selected slot right now (AIR for an empty hand).
     void update(float dt, float walkSpeed, bool onGround, bool mining, ItemId held, int slot);
+    void strike() { if (swing_ >= 0.7f) swing_ = 0; }  // a mining hit: restarts a swing that is nearly done
     void swing();  // a punch: restarts only when the previous one is past half way
     void place();  // a block was placed
     void use();    // an item was used (eating, flint and steel)
