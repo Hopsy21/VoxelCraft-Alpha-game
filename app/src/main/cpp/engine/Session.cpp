@@ -12,6 +12,7 @@
 #include <cstdio>
 
 #include "BlockShapes.h"
+#include "Mesher.h"
 #include "Blocks.h"
 #include "Lang.h"
 #include "Mods.h"
@@ -109,6 +110,7 @@ Session::Session(const WorldInfo& info, const PlayerState& player)
     : info_(info),
       state_(player),
       config_(loadGenerator(info.folder)),
+      portalLinks_(loadPortalLinks(info.folder)),
       overworld_(info.seed, Dimension::Overworld, config_),
       nether_(info.seed, Dimension::Nether, config_),
       void_(info.seed, Dimension::Void, config_),
@@ -1795,32 +1797,71 @@ Session::Layout Session::layout() const {
         }
         return l;
     }
-    l.slot = 20;
+    return baseLayout(guiW_, guiH_, settings_, mapBig_);
+}
+
+Session::Layout Session::baseLayout(float guiW, float guiH, const Settings& settings, bool mapBig) {
+    Layout l;
+    l.slot = std::round(20 * settings.layoutScale[3]);
     // Nine hotbar slots plus the "..." inventory button, like Pocket Edition.
-    l.hotbarX = std::floor((guiW_ - l.slot * 10) / 2);
-    l.hotbarY = guiH_ - l.slot - 2;
-    l.buttonSize = std::round(38 * settings_.buttonScale);  // 1.3.0: a little bigger
-    l.jumpX = guiW_ - l.buttonSize - 8;
-    l.jumpY = guiH_ - l.buttonSize - 10;
+    l.hotbarX = std::floor((guiW - l.slot * 10) / 2);
+    l.hotbarY = guiH - l.slot - 2;
+    l.buttonSize = std::round(38 * settings.buttonScale * settings.layoutScale[1]);  // 1.3.0: a little bigger
+    l.jumpX = guiW - l.buttonSize - 8;
+    l.jumpY = guiH - l.buttonSize - 10;
     l.flyDownX = l.jumpX - l.buttonSize - 6;
-    l.pauseSize = 18;
-    l.pauseX = std::floor((guiW_ - l.pauseSize) / 2);  // top centre
-    l.mapSize = settings_.showMap ? (mapBig_ ? 104.0f : 64.0f) : 0.0f;
-    l.mapX = guiW_ - l.mapSize - 4;
+    l.pauseSize = std::round(18 * settings.layoutScale[5]);
+    l.pauseX = std::floor((guiW - l.pauseSize) / 2);  // top centre
+    l.mapSize = settings.showMap ? std::round((mapBig ? 104.0f : 64.0f) * settings.layoutScale[4]) : 0.0f;
+    l.mapX = guiW - l.mapSize - 4;
     l.mapY = 4;
     l.pauseY = 4;
     l.chatX = l.pauseX - l.pauseSize - 6;
     if (kFeatures220) l.cameraX = l.pauseX + l.pauseSize + 6;
-    l.padButton = std::round(33 * settings_.buttonScale);
+    l.padButton = std::round(33 * settings.buttonScale * settings.layoutScale[0]);
     l.padX = 10;
-    l.padY = guiH_ - 3 * l.padButton - 10;
-    if (settings_.lefty) {
+    l.padY = guiH - 3 * l.padButton - 10;
+    if (settings.lefty) {
         // Mirror: jump buttons on the left, D-pad on the right.
-        l.jumpX = guiW_ - l.jumpX - l.buttonSize;
-        l.flyDownX = guiW_ - l.flyDownX - l.buttonSize;
-        l.padX = guiW_ - 3 * l.padButton - 10;
+        l.jumpX = guiW - l.jumpX - l.buttonSize;
+        l.flyDownX = guiW - l.flyDownX - l.buttonSize;
+        l.padX = guiW - 3 * l.padButton - 10;
+    }
+    // Update 4 (test): where the player moved the controls (0 = the old place).
+    {
+        const float offs[6][2] = {{settings.layoutOff[0][0], settings.layoutOff[0][1]}, {settings.layoutOff[1][0], settings.layoutOff[1][1]},
+                                  {settings.layoutOff[2][0], settings.layoutOff[2][1]}, {settings.layoutOff[3][0], settings.layoutOff[3][1]},
+                                  {settings.layoutOff[4][0], settings.layoutOff[4][1]}, {settings.layoutOff[5][0], settings.layoutOff[5][1]}};
+        auto mv = [&](int i, float w, float h, float& x, float& y) {
+            const float nx = x + offs[i][0] * guiW, ny = y + offs[i][1] * guiH;
+            x = std::clamp(nx, 0.0f, std::max(0.0f, guiW - w));
+            y = std::clamp(ny, 0.0f, std::max(0.0f, guiH - h));
+        };
+        mv(0, 3 * l.padButton, 3 * l.padButton, l.padX, l.padY);
+        mv(1, l.buttonSize, l.buttonSize, l.jumpX, l.jumpY);
+        { float fy = l.jumpY; mv(2, l.buttonSize, l.buttonSize, l.flyDownX, fy); }  // fly down keeps its row
+        mv(3, l.slot * 10, l.slot, l.hotbarX, l.hotbarY);
+        if (l.mapSize > 0) mv(4, l.mapSize, l.mapSize, l.mapX, l.mapY);
+        {
+            const float ox = offs[5][0] * guiW, oy = offs[5][1] * guiH;
+            const float left = std::min(l.chatX, l.pauseX), right = (l.cameraX > -500 ? l.cameraX : l.pauseX) + l.pauseSize;
+            const float dx = std::clamp(ox, -left, guiW - right), dy = std::clamp(oy, -l.pauseY, guiH - l.pauseY - l.pauseSize);
+            l.pauseX += dx, l.chatX += dx, l.pauseY += dy;
+            if (l.cameraX > -500) l.cameraX += dx;
+        }
     }
     return l;
+}
+
+void Session::hudRects(float guiW, float guiH, const Settings& settings, bool mapBig, HudRect out[6]) {
+    const Layout l = baseLayout(guiW, guiH, settings, mapBig);
+    out[0] = {l.padX, l.padY, 3 * l.padButton, 3 * l.padButton};
+    out[1] = {l.jumpX, l.jumpY, l.buttonSize, l.buttonSize};
+    out[2] = {l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize};
+    out[3] = {l.hotbarX, l.hotbarY, l.slot * 10, l.slot};
+    out[4] = {l.mapX, l.mapY, std::max(l.mapSize, 40.0f), std::max(l.mapSize, 40.0f)};
+    const float left = std::min(l.chatX, l.pauseX), right = (l.cameraX > -500 ? l.cameraX : l.pauseX) + l.pauseSize;
+    out[5] = {left, l.pauseY, right - left, l.pauseSize};
 }
 
 bool Session::dpadDirection(const Layout& l, float x, float y, int& dx, int& dz) const {
@@ -2732,6 +2773,20 @@ void Session::updateMobs(float dt) {
             sound(Sound::Grunt);
         }
     }
+
+    // 3.0.3: the far side of the tracked portal stays alive - its mobs wander and animate at a low rate,
+    // only near the portal, so a phone carries it easily. Their events stay on the far side.
+    if (pvFar_ && pvAnchor_) {
+        pvFarSimAcc_ += dt;
+        const float step = pvCheap_ ? 0.2f : 0.1f;
+        if (pvFarSimAcc_ >= step) {
+            const float fdt = pvFarSimAcc_;
+            pvFarSimAcc_ = 0;
+            std::vector<MobEvent> farEvents;
+            mobs_.update(*pvFar_, pvFarDimIndex(), pvFarBase_, false, fdt, farEvents, 96.0f);
+        }
+    }
+    tickMobPortals(dt);
 
     // Spawning, once a second.
     if ((spawnTimer_ -= dt) > 0) return;
@@ -4017,6 +4072,26 @@ void Session::updatePortal(float dt) {
         return;
     }
     portalVoid_ = player_.touchesBlock(*world_, VOID_PORTAL);
+    dbgIn_ = portalVoid_ || player_.touchesBlock(*world_, PORTAL);
+    if (dbgLastTravel_ >= 0) dbgLastTravel_ += dt;
+    // 3.0.2 test: with the live view on, the trip happens the moment the body crosses the portal's plane (no 2 s wait,
+    // no cut): the player lands on the far side exactly where the picture showed, with the same direction and speed.
+    if (settings_.portalView && pvDraw_ && pvAnchor_ && pvGenReady_ && pvFar_ && !portalCooldown_ &&
+        pvNearBlock_ && pvFar_ != world_ && player_.touchesBlock(*world_, pvNearBlock_)) {
+        const Vec3 r = player_.pos - pvNearRef_;
+        const float s = r.x * pvAn_[0] + r.z * pvAn_[1];
+        // The jump comes a hand's width BEFORE the eye reaches the plane: right at the plane the camera's near clip cuts the
+        // picture away and the world behind the portal would show for a frame. Before that point both views are the same.
+        constexpr float kLead = 0.3f;
+        if (pvPrevOk_ && ((pvPrevS_ > 0 && s <= 0) || (pvPrevS_ < 0 && s >= 0) || (std::fabs(s) < kLead && std::fabs(s) < std::fabs(pvPrevS_)))) {
+            pvPrevOk_ = false;
+            crossPortalLive(s > 0 || (s == 0 && pvPrevS_ > 0) ? -1 : 1);
+            return;
+        }
+        pvPrevS_ = s, pvPrevOk_ = true;
+    } else {
+        pvPrevOk_ = false;
+    }
     if (!portalVoid_ && !player_.touchesBlock(*world_, PORTAL)) {
         portalTime_ = 0;
         portalCooldown_ = false;
@@ -4024,7 +4099,69 @@ void Session::updatePortal(float dt) {
     }
     if (portalCooldown_) return;
     portalTime_ += dt;
+    travelSeamless = false;
+    if (settings_.immersivePortal && portalTime_ > 0.2f) {
+        // Update 5 (test, setting off by default): get the far side's land ready while the swirl builds up,
+        // so the trip needs no loading screen. Only chunks are made here; the portal itself is built on arrival.
+        // If the land is not ready 3 seconds after the usual delay, the trip goes the old way (loading screen).
+        float factor = 1.0f;
+        World* target = portalTarget(portalVoid_ ? VOID_PORTAL : PORTAL, factor);
+        bool ready = false;
+        if (target) {
+            const int tcx = floorDiv((int)std::floor(player_.pos.x * factor), kChunkSize), tcz = floorDiv((int)std::floor(player_.pos.z * factor), kChunkSize);
+            target->ensureChunksAround(tcx, tcz, 3, 2);
+            ready = true;
+            for (int dx = -2; dx <= 2 && ready; ++dx)
+                for (int dz = -2; dz <= 2 && ready; ++dz)
+                    if (!target->getChunk(tcx + dx, tcz + dz)) ready = false;
+            if (portalTime_ >= kPortalDelay && !ready && portalTime_ < kPortalDelay + 3.0f) return;  // still getting ready
+        }
+        travelSeamless = ready;
+        dbgReady_ = ready;
+    }
     if (portalTime_ >= kPortalDelay) travelThroughPortal();
+}
+
+// 3.0.3: a mob in the portal's opening crosses to the other side the same way the player does (the window
+// transform), keeps its direction, and may not cross again for five seconds. Bosses never cross.
+void Session::tickMobPortals(float dt) {
+    for (auto it = mobPortalCd_.begin(); it != mobPortalCd_.end();) {
+        it->second -= dt;
+        if (it->second <= 0)
+            it = mobPortalCd_.erase(it);
+        else
+            ++it;
+    }
+    if (!pvAnchor_ || !pvFar_ || pvFar_ == world_) return;
+    auto cross = [&](int fromDim, World& fromW, World& toW, const Vec3& baseA, const float* an, const Vec3& baseB, const float* bn, int toDim) {
+        for (Mob& m : mobs_.mobs()) {
+            if (m.dim != fromDim || !m.alive() || mobInfo(m.type).boss || mobPortalCd_.count(m.uid)) continue;
+            const Vec3 r = m.pos - baseA;
+            const float s = r.x * an[0] + r.z * an[1];   // depth into the portal
+            const float along = r.x * an[1] + r.z * an[0];  // across the opening
+            if (std::fabs(s) > 0.6f || std::fabs(along) > 1.6f || std::fabs(r.y) > 2.5f) continue;
+            const int bx_ = (int)std::floor(m.pos.x), by_ = (int)std::floor(m.pos.y), bz_ = (int)std::floor(m.pos.z);
+            if (fromW.getBlock(bx_, by_, bz_) != pvNearBlock_ && fromW.getBlock(bx_, by_ + 1, bz_) != pvNearBlock_ &&
+                fromW.getBlock(bx_, by_ + 2, bz_) != pvNearBlock_)
+                continue;  // not inside the portal column
+            const float side = s >= 0 ? -1.0f : 1.0f;
+            const float ox = side * bn[0], oz = side * bn[1];
+            const float C = an[0] * ox + an[1] * oz, S = an[0] * oz - an[1] * ox;
+            const Vec3 np(baseB.x + r.x * C - r.z * S, baseB.y + r.y, baseB.z + r.x * S + r.z * C);
+            // Only where the land really is: nobody falls into an unmade world.
+            if (!toW.getChunk(floorDiv((int)std::floor(np.x), kChunkSize), floorDiv((int)std::floor(np.z), kChunkSize))) continue;
+            m.pos = np;
+            m.vel = Vec3(m.vel.x * C - m.vel.z * S, m.vel.y, m.vel.x * S + m.vel.z * C);
+            const float hx = std::sin(m.yaw), hz = -std::cos(m.yaw);
+            m.yaw = std::atan2(hx * C - hz * S, -(hx * S + hz * C));
+            m.target = m.pos;
+            m.wandering = false;
+            m.dim = toDim;
+            mobPortalCd_[m.uid] = 5.0f;
+        }
+    };
+    cross(dimIndex(), *world_, *pvFar_, pvNearRef_, pvAn_, pvFarBase_, pvBn_, pvFarDimIndex());
+    cross(pvFarDimIndex(), *pvFar_, *world_, pvFarBase_, pvBn_, pvNearRef_, pvAn_, dimIndex());
 }
 
 void Session::checkAchievements() {
@@ -4088,15 +4225,74 @@ void Session::travelCelestial() {
     travelled = true;
 }
 
-void Session::travelThroughPortal() {
+void Session::crossPortalLive(int side) {
+    ++dbgTravels_;
+    dbgLastTravel_ = 0;
     exitBoat();
-    // One block in the Nether equals eight in the Overworld.
-    // Void portals join the Nether and the Crimson Void block for block.
-    World* target = portalVoid_ ? (world_ == &void_ ? &nether_ : &void_) : (world_ == &overworld_ ? &nether_ : &overworld_);
-    float factor = portalVoid_ ? 1.0f : target == &nether_ ? 1.0f / 8 : 8.0f;
+    World* target = pvFar_;
+    // The same window transform the picture used (portalView), so the first frame after the jump equals the last one.
+    const float bx = side * pvBn_[0], bz = side * pvBn_[1];
+    const float C = pvAn_[0] * bx + pvAn_[1] * bz, S = pvAn_[0] * bz - pvAn_[1] * bx;
+    const Vec3 r = player_.pos - pvNearRef_;
+    const Vec3 np(pvFarBase_.x + r.x * C - r.z * S, pvFarBase_.y + r.y, pvFarBase_.z + r.x * S + r.z * C);
+    const Vec3 v = player_.vel;
+    const float hx = std::sin(player_.yaw), hz = -std::cos(player_.yaw);
+    const float rx = hx * C - hz * S, rz = hx * S + hz * C;
+    target->ensureChunksAround(floorDiv((int)std::floor(np.x), kChunkSize), floorDiv((int)std::floor(np.z), kChunkSize), 3, 64);
+    player_.pos = np;
+    player_.vel = Vec3(v.x * C - v.z * S, v.y, v.x * S + v.z * C);
+    player_.yaw = std::atan2(rx, -rz);
+    player_.fallDistance = 0;
+    world_ = target;
+    target_ = {};
+    breakProgress_ = 0;
+    portalTime_ = 0;
+    portalCooldown_ = true;
+    if (world_ == &nether_) achieve("nether");
+    travelSeamless = true;
+    travelled = true;
+}
+
+namespace {
+bool portalCluster(const World& w, float sx, float sy, float sz, ItemId portalBlock, bool& alongX, Vec3& centre);
+}
+
+void Session::travelThroughPortal() {
+    ++dbgTravels_;
+    dbgLastTravel_ = 0;
+    exitBoat();
+    // Portal links are data since 3.0.3 (PortalLinks; the world keeps its own portals.json): a pack can
+    // re-point, re-scale or switch one off. The built-in links reproduce the classic trips exactly:
+    // one block in the Nether equals eight in the Overworld, the Crimson Void joins block for block.
+    float factor = 1.0f;
+    World* target = portalTarget(portalVoid_ ? VOID_PORTAL : PORTAL, factor);
+    if (!target) {  // a pack pointed this portal at a dimension the engine does not know
+        portalCooldown_ = true;
+        return;
+    }
     int tx = (int)std::floor(player_.pos.x * factor), tz = (int)std::floor(player_.pos.z * factor);
     target->ensureChunksAround(floorDiv(tx, kChunkSize), floorDiv(tz, kChunkSize), 3, 64);
-    player_.pos = findOrBuildPortal(*target, tx, tz, portalVoid_);
+    const Vec3 base = findOrBuildPortal(*target, tx, tz, portalVoid_);
+    // 3.0.3: the window rule for the classic trip too - the same transform the live view and the seamless
+    // trip use: he steps out through the matching face of the far portal, facing the matching way, so what
+    // he saw through the window is where he arrives. Without the pair of clusters the old behaviour stays.
+    const ItemId pb = portalVoid_ ? VOID_PORTAL : PORTAL;
+    bool nearX = true, farX = true;
+    Vec3 nc, fcen;
+    if (portalCluster(*world_, player_.pos.x, player_.pos.y, player_.pos.z, pb, nearX, nc) &&
+        portalCluster(*target, base.x, base.y + 0.5f, base.z, pb, farX, fcen)) {
+        const float an0 = nearX ? 0.0f : 1.0f, an1 = nearX ? 1.0f : 0.0f;
+        const float bn0 = farX ? 0.0f : 1.0f, bn1 = farX ? 1.0f : 0.0f;
+        const Vec3 r = player_.pos - nc;
+        const float side = (r.x * an0 + r.z * an1) >= 0 ? -1.0f : 1.0f;
+        const float bx = side * bn0, bz = side * bn1;
+        const float C = an0 * bx + an1 * bz, S = an0 * bz - an1 * bx;
+        player_.pos = Vec3(fcen.x + r.x * C - r.z * S + bx * 0.8f, fcen.y + r.y, fcen.z + r.x * S + r.z * C + bz * 0.8f);
+        const float hx = std::sin(player_.yaw), hz = -std::cos(player_.yaw);
+        player_.yaw = std::atan2(hx * C - hz * S, -(hx * S + hz * C));
+    } else {
+        player_.pos = base;
+    }
     player_.vel = {};
     player_.fallDistance = 0;
     world_ = target;
@@ -4208,6 +4404,7 @@ void Session::update(float dt, double time, float guiW, float guiH, const Settin
     fov_ = settings.fov;
     sensitivity_ = settings.sensitivity;
     settings_ = settings;
+    if (settings_.portalView) settings_.immersivePortal = true;  // the live view crosses without a loading screen
     player_.autoJump = settings.autoJump;
     // Developer modes (Game passes them only for the developer account).
     // 1.9.5 build 3: honey is sticky underfoot.
@@ -4597,15 +4794,22 @@ void Session::update(float dt, double time, float guiW, float guiH, const Settin
     pcx = floorDiv((int)std::floor(player_.pos.x), kChunkSize);
     pcz = floorDiv((int)std::floor(player_.pos.z), kChunkSize);
     if (kFeatures270) {
-        // 2.7.0: new chunks as long as the frame has time (about 4 ms; 2.5 ms on a weak device), at least one:
-        // the world fills in faster on a good phone and never stutters a weak one. A weak device keeps fewer
-        // chunks in memory.
-        const auto t0 = std::chrono::steady_clock::now();
-        const double budget = settings.perfTier == 1 ? 2.5 : 4.0;
-        for (int k = 0; k < 8; ++k) {
-            if (!world_->ensureChunksAround(pcx, pcz, settings.renderDistance + 1, 1)) break;
-            if (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() > budget) break;
+        // Chunks now come from a worker thread: it makes them in its own copy of the world (same seed and
+        // settings, so the same land) and the frame thread only moves the finished chunks in. One chunk made
+        // here used to cost a whole frame on a weak phone, and the old "as long as the frame has time" loop
+        // overshot its budget with every single chunk. Only the small circle under the player's feet may
+        // still be made on this thread, one at a time, so there is never a hole to stand on.
+        if (!explore_) explore_ = std::make_unique<FarWarm>();
+        if (exploreWorld_ != world_) { explore_->reset(*world_); exploreWorld_ = world_; }
+        if (!pvFar_) {  // a portal warm-up is time-critical; it goes first
+            explore_->request(*world_, pcx, pcz, settings.renderDistance + 1, -1, [](int, int) { return true; });
+            if (explore_->heldChunks() > 400) explore_->reset(*world_);
         }
+        {
+            std::vector<FarWarm::MeshOut> outs;  // meshes stay with the time-boxed updateMeshes
+            explore_->drain(*world_, outs, 0);
+        }
+        world_->ensureChunksAround(pcx, pcz, 1, 1);
         world_->unloadFarChunks(pcx, pcz, settings.renderDistance + (settings.perfTier == 1 ? 2 : 3));
     } else {
         world_->ensureChunksAround(pcx, pcz, settings.renderDistance + 1, 2);
@@ -4652,7 +4856,385 @@ void Session::updateCamera(float dt, bool walking) {
     }
 }
 
+namespace {
+// A lit portal near a spot: its direction (along x, or along z), the middle of its width and its lowest row.
+bool portalCluster(const World& w, float sx, float sy, float sz, ItemId portalBlock, bool& alongX, Vec3& centre) {
+    const int px = (int)std::floor(sx), py = (int)std::floor(sy), pz = (int)std::floor(sz);
+    int bx = 0, by = 0, bz = 0, bestD = 1 << 30;
+    for (int x = px - 4; x <= px + 4; ++x)
+        for (int y = py - 3; y <= py + 4; ++y)
+            for (int z = pz - 4; z <= pz + 4; ++z)
+                if (w.getBlock(x, y, z) == portalBlock) {
+                    const int d = (x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz);
+                    if (d < bestD) bestD = d, bx = x, by = y, bz = z;
+                }
+    if (bestD == (1 << 30)) return false;
+    alongX = w.getBlock(bx + 1, by, bz) == portalBlock || w.getBlock(bx - 1, by, bz) == portalBlock;
+    float sum = 0;
+    int n = 0, minY = by;
+    for (int x = bx - 3; x <= bx + 3; ++x)
+        for (int y = by - 4; y <= by + 4; ++y)
+            for (int z = bz - 3; z <= bz + 3; ++z) {
+                if (w.getBlock(x, y, z) != portalBlock) continue;
+                if (alongX ? z != bz : x != bx) continue;
+                sum += alongX ? x + 0.5f : z + 0.5f;
+                ++n;
+                minY = std::min(minY, y);
+            }
+    const float mid = n ? sum / n : (alongX ? bx + 0.5f : bz + 0.5f);
+    centre = alongX ? Vec3(mid, (float)minY, bz + 0.5f) : Vec3(bx + 0.5f, (float)minY, mid);
+    return true;
+}
+}  // namespace
+
+// Searches the columns x0..x1 (world x) of the box round (px, py, pz) for lit portal blocks: adds their faces to
+// pvAcc_ and remembers the nearest block. The whole box is searched a slab per frame (it was one big search every
+// 12 frames, a stall of its own on a phone).
+void Session::pvScan(int px, int py, int pz, int x0, int x1, int radius) {
+    for (int x = x0; x <= x1; ++x)
+        for (int y = py - 6; y <= py + 8; ++y)
+            for (int z = pz - radius; z <= pz + radius; ++z) {
+                const ItemId pb = world_->getBlock(x, y, z);
+                if (!portalLinks_.isPortalBlock(pb)) continue;  // 3.0.3: any block a pack made a portal
+                const bool alongX = world_->getBlock(x + 1, y, z) == pb || world_->getBlock(x - 1, y, z) == pb;
+                const float fx = (float)x, fy = (float)y, fz = (float)z;
+                float q[4][3];
+                if (alongX) {
+                    const float c[4][3] = {{fx, fy, fz + 0.5f}, {fx + 1, fy, fz + 0.5f}, {fx + 1, fy + 1, fz + 0.5f}, {fx, fy + 1, fz + 0.5f}};
+                    std::copy(&c[0][0], &c[0][0] + 12, &q[0][0]);
+                } else {
+                    const float c[4][3] = {{fx + 0.5f, fy, fz}, {fx + 0.5f, fy, fz + 1}, {fx + 0.5f, fy + 1, fz + 1}, {fx + 0.5f, fy + 1, fz}};
+                    std::copy(&c[0][0], &c[0][0] + 12, &q[0][0]);
+                }
+                for (int i : {0, 1, 2, 0, 2, 3}) pvAcc_.insert(pvAcc_.end(), {q[i][0], q[i][1], q[i][2]});
+                const int d = (x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz);
+                if (d < pvAccBest_) {
+                    pvAccBest_ = d;
+                    pvAccNear_[0] = x, pvAccNear_[1] = y, pvAccNear_[2] = z;
+                    pvAccBlock_ = pb;
+                }
+            }
+}
+
+void Session::pvFloodWindow() {
+    // pvAccNear_/pvAccBlock_ name one lit portal block the sweep just found beside the player: grow the whole
+    // window from it at once (bounded), so the picture is complete without waiting for the sweep's far columns.
+    const ItemId pb = pvAccBlock_;
+    pvAcc_.clear();
+    std::set<std::tuple<int, int, int>> seen;
+    std::vector<std::tuple<int, int, int>> todo;
+    todo.push_back({pvAccNear_[0], pvAccNear_[1], pvAccNear_[2]});
+    while (!todo.empty() && seen.size() < 600) {
+        const auto [x, y, z] = todo.back();
+        todo.pop_back();
+        if (!seen.insert({x, y, z}).second || world_->getBlock(x, y, z) != pb) continue;
+        todo.push_back({x + 1, y, z}), todo.push_back({x - 1, y, z});
+        todo.push_back({x, y + 1, z}), todo.push_back({x, y - 1, z});
+        todo.push_back({x, y, z + 1}), todo.push_back({x, y, z - 1});
+        const bool alongX = world_->getBlock(x + 1, y, z) == pb || world_->getBlock(x - 1, y, z) == pb;
+        const float fx = (float)x, fy = (float)y, fz = (float)z;
+        float q[4][3];
+        if (alongX) {
+            const float c[4][3] = {{fx, fy, fz + 0.5f}, {fx + 1, fy, fz + 0.5f}, {fx + 1, fy + 1, fz + 0.5f}, {fx, fy + 1, fz + 0.5f}};
+            std::copy(&c[0][0], &c[0][0] + 12, &q[0][0]);
+        } else {
+            const float c[4][3] = {{fx + 0.5f, fy, fz}, {fx + 0.5f, fy, fz + 1}, {fx + 0.5f, fy + 1, fz + 1}, {fx + 0.5f, fy + 1, fz}};
+            std::copy(&c[0][0], &c[0][0] + 12, &q[0][0]);
+        }
+        for (int i : {0, 1, 2, 0, 2, 3}) pvAcc_.insert(pvAcc_.end(), {q[i][0], q[i][1], q[i][2]});
+    }
+}
+
+void Session::pvClearFar(Renderer& renderer) {
+    renderer.clearFarMeshes();
+    pvFarDrawn_ = false;
+    pvDraw_ = false;
+}
+
+void Session::forceRemesh(Renderer& renderer) {
+    renderer.clearMeshes();
+    for (auto& [k, c] : world_->chunks()) c->dirty = true;
+    if (pvFar_) {
+        renderer.clearFarMeshes();
+        for (auto& [k, c] : pvFar_->chunks()) c->dirty = true;
+        pvFarDrawn_ = false;
+    }
+}
+
+void Session::afterMeshSwap() {
+    // The renderer just swapped its mesh sets: what was the far side is now the world the player is in, and the world he
+    // left is the far side, with all its meshes ready. Look for the portal he stands in at once (a small box, in one go).
+    float backFactor = 1.0f;
+    World* old = pvNearBlock_ ? portalTarget(pvNearBlock_, backFactor) : nullptr;
+    if (!old) return;  // no link back: nothing to keep warm (a pack can arrange that)
+    pvFar_ = old;
+    pvFarDrawn_ = false;  // the texture still shows the world just left
+    pvAnchor_ = false, pvHave_ = false, pvPrevOk_ = false;
+    pvQuads_.clear();
+    pvAcc_.clear();
+    pvAccBest_ = 1 << 30;
+    pvScanX_ = -1;
+    const int px = (int)std::floor(player_.pos.x), py = (int)std::floor(player_.pos.y), pz = (int)std::floor(player_.pos.z);
+    pvScan(px, py, pz, px - 8, px + 8, 8);
+    pvQuads_.swap(pvAcc_);
+    if (pvAccBest_ != (1 << 30)) {
+        pvNear_[0] = pvAccNear_[0], pvNear_[1] = pvAccNear_[1], pvNear_[2] = pvAccNear_[2];
+        pvNearBlock_ = pvAccBlock_;
+        pvHave_ = true;
+    }
+    pvAcc_.clear();
+    if (!warm_) warm_ = std::make_unique<FarWarm>();
+    warm_->reset(*old);
+}
+
+void Session::noteFrame(float rawDt) {
+    ftNow_ = rawDt * 1000.0f;
+    ftAvg_ += (ftNow_ - ftAvg_) * 0.05f;
+    ftMax_ = std::max(ftMax_, ftNow_);
+    ftWin_ += rawDt;
+    if (ftWin_ >= 2.0f) ftWin_ = 0, ftMaxShown_ = ftMax_, ftMax_ = 0;
+    if (ftSinceStall_ >= 0) ftSinceStall_ += rawDt;
+    // 3.0.3: cheap mode is a manual toggle (a simpler live view, not an off switch). The live view never
+    // switches itself off, however slow the frames get.
+    pvCheap_ = settings_.portalAutoCheap;
+    pvSlowT_ = 0;
+    if (ftNow_ > 50.0f) ++ftStalls_, ftLastStall_ = ftNow_, ftSinceStall_ = 0;
+}
+
+void Session::portalView(Renderer& renderer, const Settings& settings) {
+    // 3.0.3: the picture latches. Once the live view shows, a frame that cannot refresh it (a chunk still
+    // streaming, the scan between sweeps, the portal a step behind) keeps the last picture instead of
+    // blinking back to the plain purple. Only real loss clears it: the toggle off, another world, or the
+    // portal gone for good (about a second and a half of no portal block found).
+    dbgPv_ = 0;
+    // The weak-phone tier no longer blocks it (he switched it on himself): a smaller picture and nearer land instead.
+    const bool weak = settings.perfTier == 1 || pvCheap_;  // 3.0.3: manual cheap mode takes the weak path
+    renderer.setPortalViewDiv(weak ? 3 : 2);
+    renderer.setHidePortals(pvDraw_ ? 18.0f : 0);
+    const bool want = settings.portalView && !portalCelestial_ && portalLinks_.anyFrom(dimKey(world_));
+    dbgTier_ = settings.perfTier;
+    dbgSet_ = settings.portalView;
+    if (!want) {
+        dbgPv_ = !settings.portalView ? 10 : portalCelestial_ ? 12 : 13;
+        if (pvFar_) pvClearFar(renderer);
+        pvDraw_ = false;
+        pvFar_ = nullptr, pvAnchor_ = false, pvHave_ = false, pvGenReady_ = false;
+        pvQuads_.clear();
+        pvScanX_ = -1;
+        return;
+    }
+    // The far world is the one the tracked portal block leads to (registry-driven since 3.0.3). Unknown
+    // until the scan has seen a portal block: no warming and no picture before that.
+    float pvFactor = 1.0f;
+    World* far = pvNearBlock_ ? portalTarget(pvNearBlock_, pvFactor) : nullptr;
+    if (!warm_) warm_ = std::make_unique<FarWarm>();
+    if (far && pvFar_ != far) {
+        pvClearFar(renderer);
+        pvFar_ = far, pvAnchor_ = false, pvHave_ = false, pvGenReady_ = false;
+        pvQuads_.clear();
+        pvScanX_ = -1;
+        pvTick_ = 0;
+        warm_->reset(*far);
+    }
+    if (far && warm_->world() != far) warm_->reset(*far);
+    // Finished work from the worker: made chunks join the far world, finished meshes go to the GPU (one or two a frame).
+    if (far) {
+        std::vector<FarWarm::MeshOut> outs;
+        warm_->drain(*far, outs, weak ? 1 : 2);
+        for (const auto& cc : warm_->changedChunks()) renderer.dropFarMesh(cc.first, cc.second);
+        const auto t0 = std::chrono::steady_clock::now();
+        for (FarWarm::MeshOut& m : outs) {
+            if (!m.ok) continue;
+            renderer.uploadFarMesh(m.cx, m.cz, m.mesh);
+            if (Chunk* c = far->getChunk(m.cx, m.cz)) c->dirty = false;  // this mesh is that chunk's mesh, also after a trip
+        }
+        if (!outs.empty()) ftUploadMs_ = (float)std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        if (warm_->heldChunks() > 260) warm_->reset(*far);  // the worker's copy is big enough: start a fresh one
+    }
+    // Look for lit portal blocks around the player: one slab of the search box a frame.
+    {
+        constexpr int R = 48;  // 3.0.3: the view works from any distance he can see a portal from
+        if (pvScanX_ < 0) {
+            pvScanX_ = 0;
+            pvScanC_[0] = (int)std::floor(player_.pos.x), pvScanC_[1] = (int)std::floor(player_.pos.y), pvScanC_[2] = (int)std::floor(player_.pos.z);
+            pvAcc_.clear();
+            pvAccBest_ = 1 << 30;
+        }
+        // Columns go from the player outwards (0, +1, -1, +2, ...): the portal he stands at is found in the
+        // first frames of a sweep instead of after half of it.
+        const int off = (pvScanX_ + 1) / 2 * ((pvScanX_ & 1) ? 1 : -1);
+        const int x = pvScanC_[0] + off;
+        pvScan(pvScanC_[0], pvScanC_[1], pvScanC_[2], x, x, R);
+        // Fast latch: a portal right beside the player commits the moment its column is scanned (the whole
+        // window, flood-filled), not when the sweep ends. The full sweep still refines it at the end.
+        if (!pvHave_ && pvAccBest_ <= 64) {
+            pvFloodWindow();
+            if (pvAccBlock_ != pvNearBlock_) pvAnchor_ = false, pvFar_ = nullptr;  // a different portal: resolve its far side again
+            pvNear_[0] = pvAccNear_[0], pvNear_[1] = pvAccNear_[1], pvNear_[2] = pvAccNear_[2];
+            pvNearBlock_ = pvAccBlock_;
+            pvHave_ = true;
+            pvGoneFrames_ = 0;
+            pvQuads_.swap(pvAcc_);
+            pvAcc_.clear();
+            pvAccBest_ = 1 << 30;
+        }
+        if (++pvScanX_ > 2 * R) {
+            pvScanX_ = -1;
+            pvQuads_.swap(pvAcc_);
+            pvAcc_.clear();
+            if (pvAccBest_ != (1 << 30) && pvHave_ && portalLinks_.isPortalBlock(world_->getBlock(pvNear_[0], pvNear_[1], pvNear_[2]))) {
+                // Stickiness: keep the block we track while it is still a portal and not clearly further.
+                const int dx = pvNear_[0] - pvScanC_[0], dy = pvNear_[1] - pvScanC_[1], dz = pvNear_[2] - pvScanC_[2];
+                if (dx * dx + dy * dy + dz * dz <= pvAccBest_ + 16) {
+                    pvAccBest_ = dx * dx + dy * dy + dz * dz;
+                    pvAccNear_[0] = pvNear_[0], pvAccNear_[1] = pvNear_[1], pvAccNear_[2] = pvNear_[2];
+                    pvAccBlock_ = pvNearBlock_;
+                }
+            }
+            if (pvAccBest_ != (1 << 30)) {
+                if (!pvHave_ || pvAccNear_[0] != pvNear_[0] || pvAccNear_[1] != pvNear_[1] || pvAccNear_[2] != pvNear_[2]) pvAnchor_ = false;
+                if (pvAccBlock_ != pvNearBlock_) pvAnchor_ = false, pvFar_ = nullptr;  // a different portal: resolve its far side again
+                pvNear_[0] = pvAccNear_[0], pvNear_[1] = pvAccNear_[1], pvNear_[2] = pvAccNear_[2];
+                pvNearBlock_ = pvAccBlock_;
+                pvHave_ = true;
+                pvGoneFrames_ = 0;
+            } else {
+                pvHave_ = false;
+            }
+        }
+    }
+    if (!far || !pvHave_ || pvQuads_.empty()) {
+        dbgPv_ = 1;
+        pvGenReady_ = false;
+        if (pvHave_) pvGoneFrames_ = 0;
+        else if (++pvGoneFrames_ > 90 && pvFar_) {  // really gone, not a sweep gap: let the purple back
+            pvClearFar(renderer);
+            pvFar_ = nullptr, pvAnchor_ = false;
+            pvQuads_.clear();
+        }
+        return;
+    }
+    pvGoneFrames_ = 0;
+    const Vec3 toP = Vec3(pvNear_[0] + 0.5f, pvNear_[1] + 0.5f, pvNear_[2] + 0.5f) - player_.eye();
+    const float dist = std::sqrt(toP.x * toP.x + toP.y * toP.y + toP.z * toP.z);
+    // From here on the far side is made ready in the background (the worker), while the player is still walking up.
+    const float factor = pvFactor;
+    const int tx = (int)std::floor((pvNear_[0] + 0.5f) * factor), tz = (int)std::floor((pvNear_[2] + 0.5f) * factor);
+    const int tcx = floorDiv(tx, kChunkSize), tcz = floorDiv(tz, kChunkSize);
+    auto hasMesh = [&](int cx, int cz) { return renderer.farHasMesh(cx, cz); };
+    if (!pvAnchor_) {
+        // r=3: the circle must cover the whole 5x5 chunk square that portal() waits for (r=2 leaves the
+        // corners out and the warm-up would wait for them forever).
+        warm_->request(*far, tcx, tcz, 3, -1, hasMesh);
+        Vec3 base;
+        if (!warm_->portal(tx, tz, base, pvNearBlock_ == VOID_PORTAL)) {
+            dbgPv_ = 2;
+            pvGenReady_ = false;
+            return;
+        }
+        // The portal the trip arrives at (found or built by the worker; the chunks it changed are in the far world now).
+        pvFarBase_ = base;
+        // The portal is a window: the far camera stands behind the far portal and looks out through it, so what shows
+        // in the frame is the land in front of the far portal (turned 180 degrees about the portal, and by the
+        // difference of the two portals' directions).
+        bool nearX = true, farX = true;
+        Vec3 nc, fcen;
+        if (!portalCluster(*world_, pvNear_[0] + 0.5f, (float)pvNear_[1], pvNear_[2] + 0.5f, pvNearBlock_, nearX, nc)) {
+            dbgPv_ = 5;
+            return;
+        }
+        if (!portalCluster(*far, pvFarBase_.x, pvFarBase_.y + 0.5f, pvFarBase_.z, pvNearBlock_, farX, fcen)) {
+            dbgPv_ = 6;
+            return;
+        }
+        pvAn_[0] = nearX ? 0.0f : 1.0f, pvAn_[1] = nearX ? 1.0f : 0.0f;  // near plane normal (x, z)
+        pvBn_[0] = farX ? 0.0f : 1.0f, pvBn_[1] = farX ? 1.0f : 0.0f;    // far plane normal (x, z)
+        pvNearRef_ = nc;
+        pvFarBase_ = fcen;
+        pvAnchor_ = true;
+    }
+    Player fc = camera_;
+    {
+        const Vec3 r = camera_.pos - pvNearRef_;
+        // From the front of the near portal the far camera looks out of the far portal's front, and the other way round.
+        const float side = (r.x * pvAn_[0] + r.z * pvAn_[1]) >= 0 ? -1.0f : 1.0f;
+        const float bx = side * pvBn_[0], bz = side * pvBn_[1];
+        pvRotC_ = pvAn_[0] * bx + pvAn_[1] * bz;
+        pvRotS_ = pvAn_[0] * bz - pvAn_[1] * bx;
+        fc.pos = Vec3(pvFarBase_.x + r.x * pvRotC_ - r.z * pvRotS_, pvFarBase_.y + r.y, pvFarBase_.z + r.x * pvRotS_ + r.z * pvRotC_);
+        const float hx = std::sin(camera_.yaw), hz = -std::cos(camera_.yaw);
+        const float rx = hx * pvRotC_ - hz * pvRotS_, rz = hx * pvRotS_ + hz * pvRotC_;
+        fc.yaw = std::atan2(rx, -rz);
+    }
+    fc.headInWater = fc.headInLava = fc.headInTar = false;
+    const int fcx = floorDiv((int)std::floor(fc.pos.x), kChunkSize), fcz = floorDiv((int)std::floor(fc.pos.z), kChunkSize);
+    const int bcx = floorDiv((int)std::floor(pvFarBase_.x), kChunkSize), bcz = floorDiv((int)std::floor(pvFarBase_.z), kChunkSize);
+    // Trip range (close): the arrival land and the picture land warm up fully, so the jump is seamless.
+    // Further away only what the picture shows is warmed, a smaller circle - the land streams in.
+    const bool close = dist <= 20.0f;
+    if (close) {
+        warm_->request(*far, bcx, bcz, 3, 1, hasMesh);
+        warm_->request(*far, fcx, fcz, 3, weak ? 2 : 3, hasMesh);
+    } else {
+        warm_->request(*far, fcx, fcz, weak ? 4 : 2, weak ? 3 : 2, hasMesh);  // 3.0.2 test: weak tier saw only 1 chunk of far land (the rest was flat sky); now 3
+    }
+    bool genReady = true;
+    for (int dx = -3; dx <= 3 && genReady; ++dx)
+        for (int dz = -3; dz <= 3 && genReady; ++dz)
+            if (dx * dx + dz * dz <= 9 && (!far->getChunk(bcx + dx, bcz + dz) || !far->getChunk(fcx + dx, fcz + dz))) genReady = false;
+    pvGenReady_ = genReady;  // the trip needs it all; the distant picture does not
+    bool ready = true;
+    for (int dx = -1; dx <= 1; ++dx)
+        for (int dz = -1; dz <= 1; ++dz) ready = ready && renderer.farHasMesh(fcx + dx, fcz + dz) && renderer.farHasMesh(bcx + dx, bcz + dz);
+    if (!renderer.portalViewInit() || (close && (!ready || !genReady))) {
+        dbgPv_ = 3;
+        return;
+    }
+    // No picture when the portal is behind the player; from the front it shows from any distance (3.0.3).
+    const Vec3 fw = camera_.forward();
+    if (dist > 3 && (toP.x * fw.x + toP.y * fw.y + toP.z * fw.z) / std::max(dist, 0.01f) < -0.1f) {
+        dbgPv_ = 7;  // behind
+        return;
+    }
+    // The far pass costs a second world render: at a distance it runs at a lower rate and resolution, and a
+    // frame with no change (camera still, no new meshes) skips it completely and keeps the last picture.
+    // Far mobs and drops: they move, so their presence keeps the frames coming.
+    const int fdi = pvFarDimIndex();
+    bool farLive = false;
+    for (const Mob& m : mobs_.mobs())
+        if (m.dim == fdi && (m.pos - pvFarBase_).length() < 64) { farLive = true; break; }
+    if (!farLive)
+        for (const DroppedItem& d : drops_.drops())
+            if (d.dim == fdi && (d.pos - pvFarBase_).length() < 64) { farLive = true; break; }
+    const int rate = weak ? (close ? 2 : 4) : (close ? 1 : dist > 40 ? 3 : 2);
+    const bool dirty = farLive || renderer.farDirty() || std::fabs(fc.pos.x - pvLastFc_.x) > 0.001f || std::fabs(fc.pos.y - pvLastFc_.y) > 0.001f ||
+                       std::fabs(fc.pos.z - pvLastFc_.z) > 0.001f || std::fabs(fc.yaw - pvLastYaw_) > 0.001f || (pvFrameNo_ % 30) == 0;
+    if (dirty && (!pvFarDrawn_ || (pvFrameNo_ % rate) == 0)) {
+        // 3.0.3: clip at the far portal's plane, so whatever angle he looks from, the blocks between the
+        // far camera and the far portal (the frame, the wall the portal sits in) never leak into the view.
+        const float cn = (fc.pos.x - pvFarBase_.x) * pvBn_[0] + (fc.pos.z - pvFarBase_.z) * pvBn_[1];
+        const float sg = cn >= 0 ? 1.0f : -1.0f;
+        const float snx = pvBn_[0] * sg, snz = pvBn_[1] * sg;
+        const float pw = -(snx * (pvFarBase_.x + snx * 0.05f) + snz * (pvFarBase_.z + snz * 0.05f));
+        renderer.setFarClipPlane(snx, 0.0f, snz, pw);
+        renderer.setPortalViewDiv(weak ? (close ? 3 : 4) : (close ? 2 : 3));
+        // The far side's mobs and dropped items show in the picture, animated like the near ones.
+        mobs_.buildVertices(fdi, clock_, pvFarEntVerts_);
+        drops_.buildVertices(fdi, clock_, pvFarDropVerts_);
+        pvFarEntVerts_.insert(pvFarEntVerts_.end(), pvFarDropVerts_.begin(), pvFarDropVerts_.end());
+        renderer.drawFarView(fc, far->dimension(), std::min(settings.renderDistance, weak ? 3 : 4) * (float)kChunkSize, settings.fov,
+                             &pvFarEntVerts_);
+        pvLastFc_ = fc.pos, pvLastYaw_ = fc.yaw;
+        pvFarDrawn_ = true;
+    }
+    ++pvFrameNo_;
+    renderer.setHidePortals(18.0f);
+    pvDraw_ = true;
+    dbgPv_ = 4;
+}
+
 void Session::render(Renderer& renderer, Ui& ui, const Settings& settings, bool hud) {
+    g_meshSolidLeaves = settings.fastLeaves;
     renderer.dropUnloadedMeshes(*world_);
     renderer.setMeshFocus(player_.pos.x, player_.pos.z);
     if (kFeatures270) {
@@ -4752,8 +5334,10 @@ void Session::render(Renderer& renderer, Ui& ui, const Settings& settings, bool 
     // 1.5.7: a torch in either hand lights up the dark around the player.
     const bool torchInHand = state_.inventory.slots[state_.selectedSlot].id == TORCH || state_.offhand.id == TORCH;
     renderer.setHandLight(player_.eye() - Vec3(0, 0.4f, 0), torchInHand ? 0.95f : 0.0f);
+    portalView(renderer, settings);
     renderer.drawWorld(camera_, world_->dimension(), target_, breakProgress_, settings.renderDistance * (float)kChunkSize,
                        settings.fov);
+    if (pvDraw_) renderer.drawPortalQuads(pvQuads_);
     if (particles_.count()) {
         Vec3 f = camera_.forward();
         Vec3 right = cross(f, {0, 1, 0}).normalized();
@@ -5370,7 +5954,7 @@ void Session::drawHud(Ui& ui) const {
     Layout l = layout();
     const float W = guiW_, H = guiH_;
 
-    if (portalTime_ > 0) ui.fill(0, 0, W, H, {0.45f, 0.1f, 0.75f, std::min(portalTime_ / kPortalDelay, 1.0f) * 0.75f});
+    if (portalTime_ > 0 && !pvDraw_) ui.fill(0, 0, W, H, {0.45f, 0.1f, 0.75f, std::min(portalTime_ / kPortalDelay, 1.0f) * 0.75f});
     if (state_.inventory.slots[state_.selectedSlot].id == BOSS_COMPASS) {
         // The arena compass: an arrow towards the nearest arena whose boss still lives.
         const float cx = W / 2, cy = 52, r = 13;

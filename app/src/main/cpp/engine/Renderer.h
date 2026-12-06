@@ -92,14 +92,42 @@ public:
     // 1.5.7: a torch in the player's hand lights the world around `pos` (strength 0 = none).
     void setHandLight(const Vec3& pos, float strength) { handLight_ = pos; handLightStrength_ = strength; }
 
+    // Portal view (test): the other dimension seen live inside a lit portal. A second set of meshes for the far
+    // world, drawn into a half-size off-screen picture that the portal faces then show. Everything here is optional:
+    // when portalViewInit() is false (no framebuffer, shader failed) the caller keeps the purple portal.
+    bool portalViewInit();
+    void setPortalViewDiv(int d) { pvDiv_ = d < 1 ? 1 : d; }  // the picture is 1/d of the screen size
+    // A mesh the warm-up thread built for the far world (see FarWarm.h): only the GPU upload happens here.
+    void uploadFarMesh(int cx, int cz, const ChunkMesh& mesh);
+    // After a trip: the far meshes become the meshes of the world the player is in, and the other way round, so the
+    // new surroundings are on screen on the first frame and the old ones are ready for the view back.
+    void swapMeshSets() { std::swap(meshes_, meshes2_); }
+    bool hasMesh(int cx, int cz) const { return meshes_.count(((int64_t)cx << 32) | (uint32_t)cz) > 0; }
+    // While the live view shows the other world in the portals, the purple blocks within this distance (0: none are
+    // hidden) of the player are not drawn: the picture is in their place, and from inside a block they would fill the screen.
+    void setHidePortals(float distance) { hidePortalDist_ = distance; }
+    void clearFarMeshes();
+    void dropFarMesh(int cx, int cz);
+    int farMeshCount() const { return (int)meshes2_.size(); }
+    // 3.0.3: set when far meshes changed since the last drawFarView, so unchanged frames can skip the far pass.
+    bool farDirty() const { return farDirty_; }
+    // 3.0.3: the far pass clips at the far portal's plane (world space, normal toward the camera side).
+    void setFarClipPlane(float nx, float ny, float nz, float w) { farClipOn_ = true; farClip_[0] = nx; farClip_[1] = ny; farClip_[2] = nz; farClip_[3] = w; }
+    void clearFarClipPlane() { farClipOn_ = false; }
+    bool farHasMesh(int cx, int cz) const { return meshes2_.count(((int64_t)cx << 32) | (uint32_t)cz) > 0; }
+    // extraVerts: the far side's mobs and dropped items, drawn with the far camera (3.0.3).
+    void drawFarView(const Player& camera, Dimension dim, float renderDistance, float fovDegrees, const std::vector<Vertex>* extraVerts = nullptr);
+    // Triangles (3 floats per vertex) of the portal faces, drawn after drawWorld with the far picture on them.
+    void drawPortalQuads(const std::vector<float>& xyz);
+
     int width() const { return width_; }
     int height() const { return height_; }
 
 private:
     float meshFocusX_ = 0, meshFocusZ_ = 0;
     struct GpuMesh {
-        GLuint vao[2] = {}, vbo[2] = {};
-        GLsizei count[2] = {};
+        GLuint vao[3] = {}, vbo[3] = {};
+        GLsizei count[3] = {};  // 0 solid, 1 see-through, 2 portal blocks
     };
     void uploadPart(GpuMesh& m, int part, const std::vector<Vertex>& verts);
     void freeMesh(GpuMesh& m);
@@ -140,6 +168,17 @@ private:
     GLuint uiVao_ = 0, uiVbo_ = 0, lineVao_ = 0, lineVbo_ = 0;
     std::unordered_map<int64_t, GpuMesh> meshes_;
     ChunkMesh scratch_;
+    std::unordered_map<int64_t, GpuMesh> meshes2_;
+    std::unordered_map<int64_t, GpuMesh>* meshSrc_ = &meshes_;
+    bool farPass_ = false;
+    bool farDirty_ = true;
+    bool farClipOn_ = false;
+    float farClip_[4] = {};
+    float hidePortalDist_ = 0;
+    GLuint pvFbo_ = 0, pvTex_ = 0, pvDepth_ = 0, pvProg_ = 0, pvVao_ = 0, pvVbo_ = 0;
+    int pvW_ = 0, pvH_ = 0, pvDiv_ = 2;
+    bool pvOk_ = false, pvTried_ = false;
+    GLint pvMvp_ = -1, pvScreen_ = -1, pvTexU_ = -1;
 };
 
 }  // namespace vc

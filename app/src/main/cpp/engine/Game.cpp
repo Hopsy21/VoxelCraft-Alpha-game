@@ -9,6 +9,7 @@
 #include <sstream>
 #include <cmath>
 #include <cctype>
+#include <set>
 #include <ctime>
 #include <random>
 
@@ -25,6 +26,7 @@
 #include "Achievements.h"
 #include "Commands.h"
 #include "Developer.h"
+#include "Build.h"
 #include "ItemModel.h"
 #include "Lang.h"
 #include "Rewards.h"
@@ -198,6 +200,11 @@ void Game::onAppPause() {
 }
 
 bool Game::onBack() {
+    if (layoutEdit_) {  // update 4 (test): Back closes the layout editor first
+        layoutEdit_ = false;
+        saveSettings(settingsPath_, settings_);
+        return true;
+    }
     if (typing()) {  // build 6: back closes the input bar without sending
         typingId_ = -1;
         if (onHideKeyboard) onHideKeyboard();
@@ -501,6 +508,8 @@ void Game::rebuildFromPacks() {
             if (!theme::applyTheme(ts.str(), &terr)) packWarnings_.push_back(d + "/theme/theme.json: " + terr);
         }
     }
+    theme::captureBase();  // update 2: the menu colour is laid over the pack's colours
+    theme::applyTint(settings_.uiTint);
     setRecipes(packs_.buildRecipes(&packWarnings_));
     packs_.buildConfig(&packWarnings_);  // only to report problems; worlds snapshot it when created
     packSelected_ = std::clamp(packSelected_, 0, std::max(0, (int)packList_.size() - 1));
@@ -727,6 +736,7 @@ Settings Game::playSettings() const {
         s.clouds = false;
         s.shadows = s.waves = false;
         s.fallingLeaves = false;
+        s.fastLeaves = true;
         s.graphics = GraphicsMode::Classic;
     }
     if (kFeatures270 && !saverActive()) {
@@ -999,7 +1009,9 @@ void Game::updateMenuBackground(float dt) {
 void Game::frame(double time) {
     if (!hasSurface_) return;
     float dt = lastTime_ > 0 ? (float)std::min(time - lastTime_, 0.1) : 0.016f;
+    const double rawDt = lastTime_ > 0 ? time - lastTime_ : 0.016;
     lastTime_ = now_ = time;
+    if (session_ && rawDt > 0) session_->noteFrame((float)std::min(rawDt, 2.0));
     {
         const Settings eff = playSettings();
         if (shadersDirty_ || eff.graphics != appliedGraphics_) applyShaders();
@@ -1048,10 +1060,12 @@ void Game::frame(double time) {
         languageSent_ = true;
     }
     updateMusic(dt);
+    theme::applyTint(settings_.uiTint);  // cheap when unchanged
     if (font_.tinyCaps() != (kFeatures220 && !kClassicEdition && settings_.tinyCaps) ||
-        font_.voxel() != (!kClassicEdition && settings_.voxelFont)) {  // 2.2.0 preview: the letters; 3.0.2: Voxel
+        font_.voxel() != (!kClassicEdition && settings_.voxelFont) || font_.variant() != settings_.fontVariant) {  // 2.2.0 preview: the letters; 3.0.2: Voxel
         font_.setTinyCaps(kFeatures220 && !kClassicEdition && settings_.tinyCaps);
         font_.setVoxel(!kClassicEdition && settings_.voxelFont);
+        font_.setVariant(settings_.fontVariant);
         renderer_.setGuiTexture(font_.rgba(), Font::kTexW, Font::kTexH);
     }
     // 2.2.0 preview: the prismatide pillars shimmer slowly through cyan, violet and pink.
@@ -1124,6 +1138,11 @@ void Game::frame(double time) {
             if (id == PromptBugText) {
                 if (!bugTitle_.empty()) openBugReport(bugTitle_, text);
                 bugTitle_.clear();
+                continue;
+            }
+            if (id == PromptCreativeSearch) {
+                creativeSearch_ = text.substr(0, 40);
+                creativeScroll_ = 0;
                 continue;
             }
             if (id == PromptWorldName) newWorldName_ = text.substr(0, 40);
@@ -1401,7 +1420,36 @@ void Game::frame(double time) {
                 // 1.7.0: the name of the place the portal really leads to (the Crimson Void used
                 // to be announced as the Overworld).
                 const Dimension d = session_->currentWorld().dimension();
-                startLoading(d == Dimension::Nether && session_->oldMode() ? (kClassicEdition ? "Vstup do Corneru" : "Vstup do Netheru")
+                bool seamless = false;
+                if (((settings_.immersivePortal && settings_.perfTier != 1) || settings_.portalView) && !kClassicEdition && session_->travelSeamless) {
+                    World& w = session_->currentWorld();
+                    const Vec3 pp = session_->player().pos;
+                    const int pcx = floorDiv((int)std::floor(pp.x), kChunkSize), pcz = floorDiv((int)std::floor(pp.z), kChunkSize);
+                    if (settings_.portalView && meshedWorld_ != &w && session_->canAdoptFar(&w) && renderer_.farMeshCount() > 0) {
+                        // Live portal view: the far side was made and meshed in the background while he walked up. Its meshes
+                        // simply become the meshes of this world (and the old ones the far side's): no clearing, no rebuilding.
+                        renderer_.swapMeshSets();
+                        for (auto& [k, c] : w.chunks()) c->dirty = !renderer_.hasMesh(c->cx, c->cz);
+                        meshedWorld_ = &w;
+                        session_->afterMeshSwap();
+                        seamless = true;
+                        for (int dx = -1; dx <= 1; ++dx)
+                            for (int dz = -1; dz <= 1; ++dz)
+                                if (!w.getChunk(pcx + dx, pcz + dz) || !renderer_.hasMesh(pcx + dx, pcz + dz)) seamless = false;
+                    } else {
+                        // Update 5 (test): no loading screen when the far side is ready; otherwise the old way.
+                        drawWorldOnce(w);
+                        w.ensureChunksAround(pcx, pcz, 2, 25);
+                        for (int i = 0; i < 6; ++i) renderer_.updateMeshes(w, 8);
+                        seamless = true;
+                        for (int dx = -1; dx <= 1; ++dx)
+                            for (int dz = -1; dz <= 1; ++dz) {
+                                Chunk* c = w.getChunk(pcx + dx, pcz + dz);
+                                if (!c || c->dirty) seamless = false;
+                            }
+                    }
+                }
+                if (!seamless) startLoading(d == Dimension::Nether && session_->oldMode() ? (kClassicEdition ? "Vstup do Corneru" : "Vstup do Netheru")
                              : d == Dimension::Nether   ? "Vstup do dimenze úhelného kamene"
                              : d == Dimension::Void   ? "Vstup do Karmínové prázdnoty"
                              : d == Dimension::Celestial ? "Vstup do Nebeské říše"
@@ -1511,6 +1559,30 @@ void Game::frame(double time) {
         typingBar();
     }
 
+    if (creativeDrag_ != AIR && creativeDragLive_) {
+        drawStack(creativeDragX_ - 10, creativeDragY_ - 10, {creativeDrag_, 1, 0});
+    }
+    creativeDragLive_ = false;
+    if (ghostValid_) {
+        drawStack(ghostX_ - 10, ghostY_ - 10, ghostStack_);
+        ghostValid_ = false;
+    }
+    // Dragged out of the window: it falls into the world (test).
+    if (session_ && (dragRef_.valid() || creativeDrag_ != AIR) && ui_.dropOutside()) {
+        if (creativeDrag_ != AIR) {
+            session_->throwItem({creativeDrag_, (uint8_t)maxStack(creativeDrag_), 0});
+        } else if (ItemStack* from = stackAt(dragRef_)) {
+            if (!from->empty()) {
+                ItemStack thrown = *from;
+                thrown.count = (uint8_t)std::clamp(dragAmt_, 1, (int)from->count);
+                from->count = (uint8_t)(from->count - thrown.count);
+                if (from->count == 0) *from = {};
+                session_->throwItem(thrown);
+            }
+        }
+        held_ = {};
+    }
+    if (!ui_.anyDragging()) dragRef_ = {}, creativeDrag_ = AIR, holdRef_ = {};
     if (splash) splashScreen(dt);  // fading out over the title
     renderer_.drawUi(ui_.list(), W, H);
     ui_.endFrame();
@@ -2977,6 +3049,7 @@ void Game::openDevMap(int map) {
     devMapSpawn(map, sx, sz);
     config.spawnX = sx, config.spawnZ = sz;
     saveGenerator(wi.folder, config);
+    savePortalLinks(wi.folder, packs_.buildPortalLinks(&packWarnings_));
     startSession(wi, PlayerState{});
 }
 
@@ -3168,6 +3241,7 @@ void Game::createWorldScreen() {
             else toast_ = tr("Pro tuto předvolbu se v tomto seedu nic nenašlo"), toastUntil_ = now_ + 4;
         }
         saveGenerator(wi.folder, config);
+        savePortalLinks(wi.folder, packs_.buildPortalLinks(&packWarnings_));
         startSession(wi, PlayerState{});
         return;
     }
@@ -3231,8 +3305,90 @@ void Game::confirmDeleteScreen() {
     if (ui_.button(px + 16 + bw, py + ph - 30, bw, 22, "Zrušit", true, true)) setScreen(Screen::WorldList);
 }
 
+// Update 4 (test): drag the touch controls where you want them. Saved as fractions of the screen.
+void Game::layoutEditor() {
+    const float W = ui_.width(), H = ui_.height();
+    ui_.fill(0, 0, W, H, Color{0.05f, 0.07f, 0.06f, 1});
+    ui_.textCentered(W / 2, H / 2 - 30, "Táhni ovládací prvky na místo", kTextBright, 1);
+    ui_.textCentered(W / 2, H / 2 - 18, "Hotovo uloží, Obnovit vrátí původní rozložení", kTextDim, 1);
+    Session::HudRect r[6];
+    Session::hudRects(W, H, settings_, false, r);
+    static const char* names[6] = {"Pohyb", "Skok", "Dolů", "Hotbar", "Mapa", "Tlačítka"};
+    static const Color cols[6] = {{0.3f, 0.6f, 0.9f, 0.55f}, {0.9f, 0.6f, 0.2f, 0.55f}, {0.9f, 0.4f, 0.4f, 0.55f},
+                                  {0.5f, 0.8f, 0.4f, 0.55f}, {0.7f, 0.5f, 0.9f, 0.55f}, {0.9f, 0.9f, 0.4f, 0.55f}};
+    // Update 6: two fingers change the size of the selected control.
+    float pd = 0;
+    const bool pinching = layoutSel_ >= 0 && ui_.twoFingers(pd);
+    if (pinching) {
+        const int g = layoutSel_;
+        if (pinchDist0_ <= 0) pinchDist0_ = std::max(pd, 1.0f), pinchScale0_ = settings_.layoutScale[g];
+        const float ns = std::clamp(pinchScale0_ * pd / pinchDist0_, 0.6f, 1.6f);
+        settings_.layoutScale[g] = ns;
+        if (g == 1 || g == 2) settings_.layoutScale[1] = settings_.layoutScale[2] = ns;  // jump and fly down share a size
+        layoutDrag_ = -1;
+        Session::hudRects(W, H, settings_, false, r);
+    } else {
+        pinchDist0_ = 0;
+    }
+    if (layoutDrag_ < 0 && !pinching) {
+        for (int i = 5; i >= 0; --i) {
+            float px, py;
+            if (ui_.dragFrom(r[i].x, r[i].y, r[i].w, r[i].h, px, py)) {
+                layoutDrag_ = i;
+                layoutSel_ = i;
+                layoutBox_[0] = r[i].x, layoutBox_[1] = r[i].y, layoutBox_[2] = r[i].w, layoutBox_[3] = r[i].h;
+                break;
+            }
+        }
+    }
+    if (layoutDrag_ >= 0) {
+        if (ui_.anyDragging()) {
+            const float dx = ui_.dragX(layoutBox_[0], layoutBox_[1], layoutBox_[2], layoutBox_[3]);
+            const float dy = ui_.dragY(layoutBox_[0], layoutBox_[1], layoutBox_[2], layoutBox_[3]);
+            settings_.layoutOff[layoutDrag_][0] = std::clamp(settings_.layoutOff[layoutDrag_][0] + dx / W, -1.0f, 1.0f);
+            settings_.layoutOff[layoutDrag_][1] = std::clamp(settings_.layoutOff[layoutDrag_][1] + dy / H, -1.0f, 1.0f);
+            Session::hudRects(W, H, settings_, false, r);
+        } else {
+            layoutDrag_ = -1;
+        }
+    }
+    for (int i = 0; i < 6; ++i) {
+        if (ui_.tapped(r[i].x, r[i].y, r[i].w, r[i].h)) layoutSel_ = i;
+        ui_.fill(r[i].x, r[i].y, r[i].w, r[i].h, cols[i]);
+        ui_.textCentered(r[i].x + r[i].w / 2, r[i].y + r[i].h / 2 - 4, names[i], kTextBright, 1);
+        if (i == layoutSel_) {
+            const Color wh{1, 1, 1, 0.9f};
+            ui_.fill(r[i].x - 1, r[i].y - 1, r[i].w + 2, 1, wh);
+            ui_.fill(r[i].x - 1, r[i].y + r[i].h, r[i].w + 2, 1, wh);
+            ui_.fill(r[i].x - 1, r[i].y - 1, 1, r[i].h + 2, wh);
+            ui_.fill(r[i].x + r[i].w, r[i].y - 1, 1, r[i].h + 2, wh);
+        }
+    }
+    // Update 6: the size of the selected control: a slider (or pinch with two fingers), live, 60 % to 160 %.
+    if (layoutSel_ >= 0) {
+        const int g = layoutSel_;
+        float v = (settings_.layoutScale[g] - 0.6f) / 1.0f;
+        const std::string lab = std::string(tr(names[g])) + ": " + std::to_string((int)std::round(settings_.layoutScale[g] * 100)) + " %";
+        if (ui_.slider(W / 2 - 100, H / 2 + 28, 200, 18, lab, v)) {
+            settings_.layoutScale[g] = std::clamp(0.6f + v, 0.6f, 1.6f);
+            if (g == 1 || g == 2) settings_.layoutScale[1] = settings_.layoutScale[2] = settings_.layoutScale[g];
+        }
+    } else {
+        ui_.textCentered(W / 2, H / 2 + 33, "Ťukni na prvek a změň jeho velikost", kTextDim, 1);
+    }
+    if (ui_.button(W / 2 - 70, H / 2 + 4, 66, 18, "Obnovit")) {
+        for (auto& o : settings_.layoutOff) o[0] = o[1] = 0;
+        for (float& sc : settings_.layoutScale) sc = 1;
+    }
+    if (ui_.button(W / 2 + 4, H / 2 + 4, 66, 18, "Hotovo", true, true)) {
+        layoutEdit_ = false;
+        saveSettings(settingsPath_, settings_);
+    }
+}
+
 void Game::settingsScreen() {
     if (kClassicEdition) return oldPauseScreen();  // Classic 0.0.3: the short settings of 0.3
+    if (layoutEdit_) return layoutEditor();
     float x, y, w, h;
     menuWindow(x, y, w, h, true);
     // 1.5.7: graphics and shaders have a tab of their own, shown after Video.
@@ -3249,7 +3405,14 @@ void Game::settingsScreen() {
     const char* titles[] = {"Nastavení dotyku", "Nastavení videa", "Zvuk", "Profil", "Globální zdroje", "Grafika a shadery", "Zobrazení a HUD"};
     ui_.text(px + 8, y + 7, titles[settingsTab_], kTitle, 1, false);
 
-    float ry = y + 22;
+    // 3.0.2 test: the rows scroll (drag them) when they do not fit above Back, so none go off a small screen.
+    const float viewTop = y + 22, viewBot = y + h - 30;
+    if (settingsLastTab_ != settingsTab_) settingsScroll_ = 0, settingsLastTab_ = settingsTab_;
+    settingsScroll_ -= ui_.dragY(px, viewTop, pw, viewBot - viewTop);
+    settingsScroll_ = std::clamp(settingsScroll_, 0.0f, std::max(0.0f, settingsContent_ - (viewBot - viewTop)));
+    float ry = viewTop - settingsScroll_;
+    const float rowsStart = ry;
+    ui_.setClipY(viewTop, viewBot);
     // The video tab has the most rows; they are a little tighter there.
     // 1.8.0: the graphics tab's seven rows shrink to fit above the version line and Back.
     const float rowH = settingsTab_ == 1 ? 23 : settingsTab_ == 5 ? std::clamp(std::floor((h - 54) / 6), 21.0f, 26.0f) : 22, cx = px + pw - 8;
@@ -3285,6 +3448,9 @@ void Game::settingsScreen() {
         check("Automatický skok", "Vyskočí na schod sám", settings_.autoJump);
         check("Vibrace při rozbití", "", settings_.vibrate);
         check("Pro leváky", "D-pad vpravo, skok vlevo", settings_.lefty);
+        row("Rozložení ovládání", "Přesuň tlačítka, hotbar a mapu");
+        if (ui_.button(cx - 100, ry + 2, 100, 18, "Upravit")) layoutEdit_ = true;
+        endRow();
         v = (settings_.buttonScale - 0.6f) / 1.0f;
         if (slider("Velikost tlačítek", std::to_string((int)std::round(settings_.buttonScale * 100)) + " %", v))
             settings_.buttonScale = 0.6f + v;
@@ -3309,10 +3475,31 @@ void Game::settingsScreen() {
         if (ui_.dropdown(cx - 100, ry + 2, 100, 18, cams[settings_.cameraMode])) settings_.cameraMode = (settings_.cameraMode + 1) % 3;
         endRow();
         check("Pohupování kamery", "", settings_.viewBobbing);
+        {
+            row("Barva menu", "Zelená, modrá, fialová, červená, oranžová, šedá, černá");
+            const char* tn[] = {"Zelená", "Modrá", "Fialová", "Červená", "Oranžová", "Šedá", "Černá"};
+            if (ui_.dropdown(cx - 100, ry + 2, 100, 18, tn[settings_.uiTint])) settings_.uiTint = (settings_.uiTint + 1) % 6;
+            endRow();
+            row("Rozložení ovládání", "Přesuň tlačítka, hotbar a mapu");
+            if (ui_.button(cx - 100, ry + 2, 100, 18, "Upravit")) layoutEdit_ = true;
+            endRow();
+            row("Styl písma", "Tučné, kurzíva nebo tenké");
+            const char* fv[] = {"Normální", "Tučné", "Kurzíva", "Tenké"};
+            if (ui_.dropdown(cx - 100, ry + 2, 100, 18, fv[settings_.fontVariant])) settings_.fontVariant = (settings_.fontVariant + 1) % 4;
+            endRow();
+        }
     } else if (settingsTab_ == 6) {
         check("Mapa", "Vpravo nahoře, ťuknutím se zvětší", settings_.showMap);
         check("Skrýt GUI", "Jen svět, třeba na snímky", settings_.hideGui);
+        // 3.0.3 test: one switch for the live portal view - the simple picture for weak devices and the
+        // seamless trip come with it by themselves, and the debug lines are gone from player builds.
+        if (!kClassicEdition) check("Živý pohled portálem (zkušební)", "Druhý svět je vidět v portálu a cesta je plynulá", settings_.portalView);
         check("Padající listí", "Ze stromů se snáší listí", settings_.fallingLeaves);
+        {
+            const bool was = settings_.fastLeaves;
+            check("Rychlé listí", "Plné koruny stromů, plynulejší na slabších zařízeních", settings_.fastLeaves);
+            if (settings_.fastLeaves != was && session_) session_->forceRemesh(renderer_);
+        }
         if (!kClassicEdition) check("Písmo Voxel", "Čitelné pixelové písmo s malými písmeny", settings_.voxelFont);
         if (kFeatures220 && !settings_.voxelFont) check("Písmo Tiny Caps", "Nové písmo z balíčku Specific txt", settings_.tinyCaps);
     } else if (settingsTab_ == 5) {
@@ -3461,10 +3648,17 @@ void Game::settingsScreen() {
         endRow();
     }
 
-    if (ry <= y + h - 26) {
+    settingsContent_ = ry - rowsStart + 4;
+    ui_.clearClipY();
+    if (settingsContent_ > viewBot - viewTop) {  // a thin bar on the right: there is more
+        const float barH = std::max(12.0f, (viewBot - viewTop) * (viewBot - viewTop) / settingsContent_);
+        const float barY = viewTop + (viewBot - viewTop - barH) * settingsScroll_ / std::max(1.0f, settingsContent_ - (viewBot - viewTop));
+        ui_.fill(px + pw - 3, barY, 2, barH, {0.8f, 0.8f, 0.8f, 0.55f});
+    }
+    {
         // 2.5.0: report a bug: a short title, then the description; it opens as a new GitHub issue.
         const float bw = std::max(90.0f, ui_.textWidth(tr("Nahlásit chybu")) + 12);
-        ui_.text(px + 8, y + h - 18, std::string(kVersion), kTextDim, 1, false, pw - 100 - bw);
+        ui_.text(px + 8, y + h - 18, std::string(kVersion) + " · " + VC_BUILD_TAG, kTextDim, 1, false, pw - 100 - bw);
         if (ui_.button(px + pw - 72 - bw, y + h - 26, bw, 20, "Nahlásit chybu") && onTextPrompt)
             onTextPrompt(PromptBugTitle, tr("Co nefunguje? (krátce)"), "");
     }
@@ -5213,11 +5407,70 @@ void Game::drawStack(float x, float y, const ItemStack& s) {
     }
 }
 
+int Game::holdAmount(float seconds, int count) {
+    // Smooth and precise: starts at 1 and speeds up the longer the finger stays down.
+    const float t = std::max(0.0f, seconds - 0.3f);
+    return std::clamp(1 + (int)(t * 4 + t * t * 5), 1, std::max(1, count));
+}
+
 void Game::slot(float x, float y, SlotRef ref) {
     ItemStack* s = stackAt(ref);
     ui_.slotFrame(x, y, kSlot, held_.valid() && held_ == ref);
     if (s) drawStack(x, y, *s);
-    if (ui_.tapped(x, y, kSlot, kSlot)) tapSlot(ref);
+    const bool pickable = s && !s->empty() && ref.area != SlotArea::Result && ref.area != SlotArea::FurnaceOutput;
+    // Hold-to-pick (test): keep a finger on a stack and the amount grows; a count shows while holding.
+    if (pickable && !held_.valid() && s->count > 1) {
+        const float hs = ui_.holdSeconds(x, y, kSlot, kSlot);
+        if (hs > 0.3f) {
+            holdRef_ = ref, holdAmt_ = holdAmount(hs, s->count);
+            const std::string n = std::to_string(holdAmt_) + "/" + std::to_string((int)s->count);
+            const float bw = ui_.textWidth(n) + 6;
+            ui_.fill(x + kSlot / 2 - bw / 2, y - 12, bw, 11, {0, 0, 0, 0.85f});
+            ui_.text(x + kSlot / 2 - bw / 2 + 3, y - 11, n, {1, 1, 0.3f, 1}, 1, false);
+        }
+    }
+    // Update 3 (test): drag an item from one slot to another. The same rules as tap, then tap (tapSlot does the move).
+    float dpx = 0, dpy = 0;
+    if (pickable && ui_.dragFrom(x, y, kSlot, kSlot, dpx, dpy)) {
+        if (!(dragRef_ == ref)) dragAmt_ = holdRef_ == ref && holdAmt_ > 0 ? std::min(holdAmt_, (int)s->count) : s->count;
+        dragRef_ = ref, ghostStack_ = *s, ghostStack_.count = (uint8_t)dragAmt_, ghostX_ = dpx, ghostY_ = dpy, ghostValid_ = true;
+    }
+    if (dragRef_.valid() && !(dragRef_ == ref) && ui_.dropIn(x, y, kSlot, kSlot)) {
+        if (ItemStack* from = stackAt(dragRef_)) {
+            if (!from->empty()) {
+                held_ = dragRef_;
+                heldAmount_ = std::clamp(dragAmt_, 1, (int)from->count);
+                tapSlot(ref);
+            }
+        }
+        held_ = {};
+        dragRef_ = {};
+        holdRef_ = {};
+    }
+    // A creative item dropped on a slot.
+    if (creativeDrag_ != AIR && ref.area != SlotArea::Result && ref.area != SlotArea::FurnaceOutput && ui_.dropIn(x, y, kSlot, kSlot)) {
+        creativeDropOn(ref);
+    }
+    const float tapSec = ui_.tapSeconds(x, y, kSlot, kSlot);
+    if (ui_.tapped(x, y, kSlot, kSlot)) {
+        // A tap after a long hold picks exactly the amount the hold reached; then tap the target slot.
+        const bool wasHeld = held_.valid();
+        tapSlot(ref);
+        if (!wasHeld && pickable && held_ == ref && tapSec > 0.3f && s->count > 1) heldAmount_ = holdAmount(tapSec, s->count);
+        holdRef_ = {};
+    }
+}
+
+void Game::creativeDropOn(SlotRef ref) {
+    // Creative: an item dragged from the catalogue lands in the slot (a full stack; armour only in its own slot).
+    ItemId id = creativeDrag_;
+    if (id == AIR) return;
+    ItemStack st{id, (uint8_t)maxStack(id), 0};
+    if (ItemStack* t = stackAt(ref)) {
+        if (ref.area == SlotArea::Armor && armorPiece(id) != ref.index) return;
+        *t = st;
+        creativeDrag_ = AIR;
+    }
 }
 
 void Game::tapSlot(SlotRef ref) {
@@ -6294,6 +6547,7 @@ void Game::creativeInventoryScreen() {
         if (a.empty()) ui_.tile(sideX + 2, sy + 2, kSlot - 4, T_FIRST_ARMOR + i, {1, 1, 1, 0.35f});
         drawStack(sideX, sy, a);
         ItemStack& h = inv.slots[selected];
+        if (creativeDrag_ != AIR && ui_.dropIn(sideX, sy, kSlot, kSlot)) creativeDropOn({SlotArea::Armor, i});
         if (ui_.tapped(sideX, sy, kSlot, kSlot) && (h.empty() || armorPiece(h.id) == i)) std::swap(a, h);
     }
     ui_.frame(figX, figY, figW, figH, kField, kSeparator);
@@ -6304,9 +6558,68 @@ void Game::creativeInventoryScreen() {
         ui_.slotFrame(ox, oy, kSlot, false);
         if (o.empty()) ui_.tile(ox + 2, oy + 2, kSlot - 4, T_SHIELD, {1, 1, 1, 0.35f});
         drawStack(ox, oy, o);
+        if (creativeDrag_ != AIR && ui_.dropIn(ox, oy, kSlot, kSlot)) creativeDropOn({SlotArea::Offhand, 0});
         if (ui_.tapped(ox, oy, kSlot, kSlot)) std::swap(o, inv.slots[selected]);
         ui_.text(figX + 2, oy + 6, "Ruka", kTextDim, 1, false, figW - 2);
     }
+    // 3.0.3: the search looks through every category at once (variants unfolded), by the item's name
+    // in the game's language and in Czech, ignoring ASCII case. Half-typed words still match: every typed
+    // word must appear in the name (any order), and a small typo survives (a letter off, two for long words).
+    if (!creativeSearch_.empty() && creativeSearchBuilt_ != creativeSearch_) {
+        creativeSearchBuilt_ = creativeSearch_;
+        creativeSearchItems_.clear();
+        auto lower = [](std::string s) {
+            for (char& c : s) c = (char)std::tolower((unsigned char)c);
+            return s;
+        };
+        const std::string needle = lower(creativeSearch_);
+        std::vector<std::string> words;
+        std::istringstream ws(needle);
+        for (std::string w; ws >> w;) words.push_back(w);
+        // Edit distance from a typed word to a piece of the name, with free start and end: the word can sit
+        // anywhere in the name and be off by a letter or two. Short words stay exact (too many chance hits).
+        auto fuzzyHas = [](const std::string& name, const std::string& w) {
+            if (w.size() < 4) return false;
+            const int slack = w.size() >= 7 ? 2 : 1;
+            const int n = (int)name.size(), m = (int)w.size();
+            std::vector<int> prev(m + 1), cur(m + 1);
+            for (int j = 0; j <= m; ++j) prev[j] = j;
+            int best = m;
+            for (int i = 1; i <= n; ++i) {
+                cur[0] = 0;  // the match may start anywhere in the name
+                for (int j = 1; j <= m; ++j)
+                    cur[j] = std::min({prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (name[(size_t)i - 1] == w[(size_t)j - 1] ? 0 : 1)});
+                best = std::min(best, cur[m]);
+                prev.swap(cur);
+            }
+            return best <= slack;
+        };
+        std::vector<std::pair<int, ItemId>> hits;
+        std::set<ItemId> seen;
+        for (const Tab& t : tabs)
+            for (ItemId id : *t.items) {
+                if (!seen.insert(id).second) continue;
+                int rank = -1;
+                for (const std::string nm : {lower(itemName(id)), lower(tr(itemName(id)))}) {
+                    if (nm.find(needle) != std::string::npos) {
+                        rank = std::max(rank, 2);  // the whole phrase, as typed
+                        continue;
+                    }
+                    bool all = true, fuzz = !words.empty();
+                    for (const std::string& w : words) {
+                        const bool has = nm.find(w) != std::string::npos;
+                        all = all && has;
+                        fuzz = fuzz && (has || fuzzyHas(nm, w));
+                    }
+                    if (all) rank = std::max(rank, 2);       // every word present, any order
+                    else if (fuzz) rank = std::max(rank, 1); // some word only with a small typo
+                }
+                if (rank > 0) hits.push_back({-rank, id});
+            }
+        std::sort(hits.begin(), hits.end());  // exact matches first
+        for (const auto& h : hits) creativeSearchItems_.push_back(h.second);
+    }
+    const bool searching = !creativeSearch_.empty();
     // The catalogue: the category (variants folded into their group), or one open group.
     const std::vector<ItemId>& all = *tabs[(size_t)creativeTab_].items;
     std::vector<ItemId> items;
@@ -6328,17 +6641,31 @@ void Game::creativeInventoryScreen() {
             items.push_back(id), folded.push_back(false);
         }
     }
+    if (searching) {
+        items = creativeSearchItems_;
+        folded.assign(items.size(), false);
+    }
     const float gx = px + tabW + 14;
     float gy = py + 20;
-    ui_.text(gx, py + 6, creativeGroup_.empty() ? tabs[(size_t)creativeTab_].name : creativeGroup_.c_str(), kTextBright, 1, false,
-             sideX - gx - 60);
-    if (!creativeGroup_.empty() && ui_.button(sideX - 58, py + 3, 50, 14, "Zpět")) {
+    ui_.text(gx, py + 6, searching ? creativeSearch_.c_str() : creativeGroup_.empty() ? tabs[(size_t)creativeTab_].name : creativeGroup_.c_str(),
+             kTextBright, 1, false, sideX - gx - 60);
+    // 3.0.3: Hledat asks for a name (the on-screen keyboard) and filters; Smazat clears the filter.
+    if (ui_.button(sideX - 58, py + 3, 52, 14, tr(searching ? "Smazat" : "Hledat"))) {
+        if (searching) {
+            creativeSearch_.clear();
+            creativeScroll_ = 0;
+        } else {
+            beginTyping(PromptCreativeSearch, tr("Hledat v kreativu"), "", false);
+        }
+    }
+    if (!searching && !creativeGroup_.empty() && ui_.button(sideX - 116, py + 3, 52, 14, "Zpět")) {
         creativeGroup_.clear();
         creativeScroll_ = 0;
     }
+    if (searching && items.empty()) ui_.text(gx, gy + 8, tr("Nic nenalezeno"), kTextDim, 1, false, sideX - gx);
     const float gridH = visRows * kSlot;
     const int rows = ((int)items.size() + cols - 1) / cols;
-    creativeScroll_ -= ui_.dragY(gx, gy, cols * kSlot, gridH);
+    if (creativeDrag_ == AIR) creativeScroll_ -= ui_.dragY(gx, gy, cols * kSlot, gridH);
     creativeScroll_ = std::clamp(creativeScroll_, 0.0f, std::max(0.0f, rows * kSlot - gridH));
     for (int i = 0; i < (int)items.size(); ++i) {
         float x = gx + (i % cols) * kSlot, y = gy + (i / cols) * kSlot - creativeScroll_;
@@ -6358,6 +6685,17 @@ void Game::creativeInventoryScreen() {
             continue;
         }
         if (ui_.held(x, y, kSlot, kSlot)) creativeHint_ = itemName(id);
+        {
+            // Test: press and drag sideways (or hold a moment, then drag) to carry the item to a hotbar, armour or hand slot,
+            // or out of the window to drop it into the world. Dragging up and down still scrolls.
+            float cdx = 0, cdy = 0;
+            const bool hold = ui_.holdSeconds(x, y, kSlot, kSlot) > 0.25f;
+            if (ui_.dragFrom(x, y, kSlot, kSlot, cdx, cdy) && (creativeDrag_ == id || std::fabs(cdx - (x + kSlot / 2)) > std::fabs(cdy - (y + kSlot / 2)) || creativeHold_ == id)) {
+                creativeDrag_ = id, creativeDragX_ = cdx, creativeDragY_ = cdy, creativeDragLive_ = true;
+            }
+            if (hold) creativeHold_ = id;
+            else if (ui_.holdSeconds(x, y, kSlot, kSlot) < 0 && !ui_.anyDragging()) creativeHold_ = AIR;
+        }
         if (ui_.tapped(x, y, kSlot, kSlot)) {
             // A full stack into the selected hotbar slot.
             inv.slots[selected] = {id, (uint8_t)maxStack(id), 0};
@@ -6371,6 +6709,7 @@ void Game::creativeInventoryScreen() {
         float x = gx + i * kSlot;
         ui_.slotFrame(x, hy, kSlot, i == selected);
         drawStack(x, hy, inv.slots[i]);
+        if (creativeDrag_ != AIR && ui_.dropIn(x, hy, kSlot, kSlot)) creativeDropOn({SlotArea::Inventory, i}), selected = i;
         if (ui_.tapped(x, hy, kSlot, kSlot)) selected = i;
     }
     if (ui_.button(sideX, hy, sideW, kSlot, "Vyprázdnit", !inv.slots[selected].empty()))

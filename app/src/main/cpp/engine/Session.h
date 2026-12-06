@@ -12,6 +12,7 @@
 #include "Mobs.h"
 #include "Trees.h"
 #include "Drops.h"
+#include "FarWarm.h"
 #include "FirstPerson.h"
 #include "Loot.h"
 #include "Items.h"
@@ -19,6 +20,7 @@
 #include "Particles.h"
 #include "Player.h"
 #include "Renderer.h"
+#include "PortalLinks.h"
 #include "Save.h"
 #include "Sky.h"
 #include "Structure.h"
@@ -53,6 +55,9 @@ public:
     void update(float dt, double time, float guiW, float guiH, const Settings& settings);
     // Draws the world and (optionally) the HUD.
     void render(Renderer& renderer, Ui& ui, const Settings& settings, bool hud);
+    void forceRemesh(Renderer& renderer);  // 3.0.3: every loaded chunk meshed again (the leaf style changed)
+    void tickMobPortals(float dt);         // 3.0.3: mobs walk through the tracked portal, both ways
+    int pvFarDimIndex() const { return pvFar_ == &nether_ ? 1 : pvFar_ == &void_ ? 2 : pvFar_ == &celestial_ ? 3 : 0; }
 
     World& currentWorld() { return *world_; }
     const WorldInfo& info() const { return info_; }
@@ -140,7 +145,13 @@ public:
     bool cutterWood = false;     // ... the wood cutter
     bool wantsFurnace = false;   // tapped a furnace, see openFurnace
     bool wantsChest = false;     // tapped a chest, see openChest
+    bool travelSeamless = false;  // update 5 (test): the far side was ready, so no loading screen is needed
     bool travelled = false;      // went through a portal (the game shows the loading screen)
+    // Portal view: after a trip the renderer swapped its two mesh sets; the session turns the far side round to match.
+    bool canAdoptFar(const World* now) const { return warm_ && pvFar_ == now && pvGenReady_; }
+    void afterMeshSwap();
+    // Frame time readout (portal debug): the game tells how long each frame really took.
+    void noteFrame(float rawDt);
     bool musicOff = false;       // 2.6.0: /music off: no songs in the world until /music on
     int wantsTrade = -1;         // a villager was tapped: index into mobs() for the trading screen
     // 1.5.7 book and quill: the books of this world (the item's `damage` is the number).
@@ -169,6 +180,23 @@ public:
     void setFurnace(const FurnaceKey& key, const Furnace& f) { furnaces_[key] = f; }
     Vec3 spawnPoint() const { return state_.spawn; }
     int dimIndex() const { return world_ == &nether_ ? 1 : world_ == &void_ ? 2 : world_ == &celestial_ ? 3 : 0; }
+    // 3.0.3: dimension keys used by portal links ("overworld" is anything not recognised).
+    std::string dimKey(const World* w) const {
+        return w == &nether_ ? "nether" : w == &void_ ? "void" : w == &celestial_ ? "celestial" : "overworld";
+    }
+    World* worldForKey(const std::string& k) {
+        if (k == "nether") return &nether_;
+        if (k == "void") return &void_;
+        if (k == "celestial") return &celestial_;
+        return k == "overworld" ? &overworld_ : nullptr;  // a mod dimension the engine does not know yet
+    }
+    // Where a portal block leads from the current dimension (registry-driven since 3.0.3); nullptr = no
+    // link. factor: multiply x,z by this to get the coordinates on the far side.
+    World* portalTarget(ItemId portalBlock, float& factor) {
+        factor = 1.0f;
+        const PortalLink* l = portalLinks_.find(portalBlock, dimKey(world_), factor);
+        return l ? worldForKey(PortalLinks::otherEnd(*l, dimKey(world_))) : nullptr;
+    }
     World& worldAt(int dim) { return dim == 1 ? nether_ : dim == 2 ? void_ : dim == 3 ? celestial_ : overworld_; }
     // Opens the chest at the key; a structure chest is filled with its loot the first time.
     void openChestAt(const FurnaceKey& key);
@@ -260,6 +288,12 @@ public:
     bool undoStructure();
     bool canUndoStructure() const;
 
+public:
+    // Update 4 (test): the six movable groups of the touch HUD as rectangles (pad, jump, fly down, hotbar, map, top
+    // buttons), for the layout editor. Same maths as the game uses.
+    struct HudRect { float x, y, w, h; };
+    static void hudRects(float guiW, float guiH, const Settings& settings, bool mapBig, HudRect out[6]);
+
 private:
     struct Touch {
         int id = -1;
@@ -281,6 +315,7 @@ private:
     bool dpadDirection(const Layout& l, float x, float y, int& dx, int& dz) const;
 
     Layout layout() const;
+    static Layout baseLayout(float guiW, float guiH, const Settings& settings, bool mapBig);
     Touch* findTouch(int id);
     Vec3 rayThroughScreen(float sx, float sy) const;
     RayHit pick(float sx, float sy) const;
@@ -309,6 +344,7 @@ public:
 private:
     void addExhaustion(float amount) { exhaustion_ += amount; }
     void updatePortal(float dt);
+    void crossPortalLive(int side);  // 3.0.2 test: step through the live view with no timer and no cut
     void travelThroughPortal();
     void findSpawn();
     void drawHud(Ui& ui) const;
@@ -326,6 +362,7 @@ private:
     PlayerState state_;
     std::vector<BlockEdit> edits_[4];
     GenConfig config_;  // must come before the worlds that copy it
+    PortalLinks portalLinks_;  // 3.0.3: the world's own copy (portals.json), built-in links for old saves
     World overworld_, nether_, void_, celestial_;  // 1.7.0: the Celestial Reach is dimension 3
     World* world_;
     Player player_;
@@ -582,6 +619,49 @@ private:
     double lastJumpTap_ = -1;
     float portalTime_ = 0;
     bool portalCooldown_ = false;
+    // Portal view (test): the other world live inside a lit portal.
+    void portalView(Renderer& renderer, const Settings& settings);
+    std::vector<float> pvQuads_;
+    World* pvFar_ = nullptr;
+    bool pvAnchor_ = false, pvDraw_ = false;
+    Vec3 pvFarBase_, pvNearRef_;
+    float pvRotC_ = 1, pvRotS_ = 0, pvAn_[2] = {0, 1}, pvBn_[2] = {0, 1};
+    int pvTick_ = 0, pvNear_[3] = {0, 0, 0};
+    float pvPrevS_ = 0;
+    bool pvPrevOk_ = false;
+    bool pvHave_ = false;
+    // The far side is made ready by a worker thread (FarWarm.h); the frame thread only moves things in and out.
+    std::unique_ptr<FarWarm> warm_;
+    // The same kind of worker makes the chunks round the player while exploring, so walking never waits
+    // for generateChunk on the frame thread. Paused while a portal warm-up runs (one busy worker at a time).
+    std::unique_ptr<FarWarm> explore_;
+    World* exploreWorld_ = nullptr;  // which world explore_ holds its copy of
+    bool pvGenReady_ = false;                    // the land round the arrival and the far camera is all there
+    int pvScanX_ = -1, pvScanC_[3] = {0, 0, 0};  // the search for portal blocks goes a slab per frame
+    std::vector<float> pvAcc_;
+    int pvAccBest_ = 1 << 30, pvAccNear_[3] = {0, 0, 0};
+    ItemId pvNearBlock_ = 0, pvAccBlock_ = 0;  // 3.0.3: which portal block the live view is tracking
+    // 3.0.3: the far pass skips frames - rate by distance, and whole frames with no change at all.
+    int pvFrameNo_ = 0;
+    int pvGoneFrames_ = 0;  // 3.0.3: sweeps in a row with no portal block found (the picture outlives gaps)
+    bool pvFarDrawn_ = false;
+    std::vector<Vertex> pvFarEntVerts_, pvFarDropVerts_;  // 3.0.3: the far side's mobs and drops in the picture
+    float pvFarSimAcc_ = 0;                               // 3.0.3: the far side's mobs tick at a low rate
+    std::unordered_map<uint32_t, float> mobPortalCd_;     // 3.0.3: one crossing every few seconds per mob
+    Vec3 pvLastFc_{};
+    float pvLastYaw_ = -999.0f;
+    void pvScan(int px, int py, int pz, int x0, int x1, int radius);
+    void pvFloodWindow();  // grow the whole portal window from the one block the sweep found beside the player
+    void pvClearFar(Renderer& renderer);
+    // Frame time numbers for the debug lines.
+    float ftNow_ = 0, ftAvg_ = 16, ftMax_ = 0, ftMaxShown_ = 0, ftWin_ = 0, ftLastStall_ = 0, ftSinceStall_ = -1, ftRenderMs_ = 0, ftUploadMs_ = 0;
+    int ftStalls_ = 0;
+    float pvSlowT_ = 0;
+    bool pvCheap_ = false;  // the frame time stayed bad with the live view on, and the setting allows the cheap mode
+    int dbgTier_ = 0, dbgSet_ = 0;
+    int dbgPv_ = 0;  // debug line: 0 off, 1 no portal near, 2 waiting for chunks, 3 meshing, 4 showing
+    int dbgIn_ = 0, dbgReady_ = -1, dbgTravels_ = 0, dbgNear_ = 0;  // portal debug line (test builds)
+    float dbgLastTravel_ = -1;
     bool portalVoid_ = false;
     bool portalCelestial_ = false;  // 1.7.0: standing in a Celestial portal
     Vec3 celestialReturn_{};        // where in the Crimson Void the player stepped into the Celestial Reach

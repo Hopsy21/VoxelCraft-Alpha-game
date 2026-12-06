@@ -1,4 +1,5 @@
 #include "Ui.h"
+#include <chrono>
 
 #include <cctype>
 
@@ -18,24 +19,32 @@ namespace vc {
 namespace {
 constexpr float kAtlasTile = kTileUv;
 constexpr float kDragThreshold = 6;
+double nowSeconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 }  // namespace
 
 void Ui::begin(float width, float height) {
+    clearClipY();
     w_ = width;
     h_ = height;
     list_.verts.clear();
     list_.runs.clear();
+    bigRects_.clear();
 }
 
 void Ui::endFrame() {
     taps_.clear();
+    drops_.clear();
     for (Pointer& p : pointers_) p.frameDy = p.frameDx = 0;
 }
 
 void Ui::touchDown(int id, float x, float y) {
     for (Pointer& p : pointers_)
         if (p.id < 0) {
-            p = {id, x, y, x, y, 0, false};
+            p = Pointer();
+            p.id = id, p.x = x, p.y = y, p.startX = x, p.startY = y;
+            p.t0 = nowSeconds();
             return;
         }
 }
@@ -54,7 +63,12 @@ void Ui::touchMove(int id, float x, float y) {
 void Ui::touchUp(int id, float x, float y) {
     for (Pointer& p : pointers_)
         if (p.id == id) {
-            if (!p.moved) taps_.push_back({p.startX, p.startY, x, y});
+            if (!p.moved) {
+                Tap t{p.startX, p.startY, x, y};
+                t.dur = (float)(nowSeconds() - p.t0);
+                taps_.push_back(t);
+            }
+            else drops_.push_back({p.startX, p.startY, x, y});
             p.id = -1;
         }
 }
@@ -62,9 +76,13 @@ void Ui::touchUp(int id, float x, float y) {
 void Ui::cancelTouches() {
     for (Pointer& p : pointers_) p.id = -1;
     taps_.clear();
+    drops_.clear();
 }
 
 void Ui::addTri(UiTex tex, const UiVert& a, const UiVert& b, const UiVert& c) {
+    if (clipTop_ > -1e8f || clipBot_ < 1e8f)
+        for (const UiVert* v : {&a, &b, &c})
+            if (v->y < clipTop_ || v->y > clipBot_) return;
     if (list_.runs.empty() || list_.runs.back().first != tex) list_.runs.push_back({tex, 0});
     list_.verts.insert(list_.verts.end(), {a, b, c});
     list_.runs.back().second += 3;
@@ -212,6 +230,7 @@ void Ui::bevel(float x, float y, float w, float h, Color face, Color light, Colo
 }
 
 void Ui::panel(float x, float y, float w, float h) {
+    noteRect(x, y, w, h);
     if (preAlpha) {
         // The light grey window of 0.3.
         fill(x, y, w, h, {0, 0, 0, 1});
@@ -245,6 +264,12 @@ bool Ui::tapped(float x, float y, float w, float h) {
     return false;
 }
 
+float Ui::holdSeconds(float x, float y, float w, float h) const {
+    for (const Pointer& p : pointers_)
+        if (p.id >= 0 && !p.moved && inside(p.startX, p.startY, x, y, w, h)) return (float)(nowSeconds() - p.t0);
+    return -1;
+}
+
 bool Ui::held(float x, float y, float w, float h) const {
     for (const Pointer& p : pointers_)
         if (p.id >= 0 && inside(p.startX, p.startY, x, y, w, h) && inside(p.x, p.y, x, y, w, h)) return true;
@@ -266,6 +291,7 @@ float Ui::dragY(float x, float y, float w, float h) const {
 }
 
 void Ui::frame(float x, float y, float w, float h, Color face, Color border) {
+    noteRect(x, y, w, h);
     if (preAlpha) {
         // Square corners, a black edge, and the dark menus see-through over the world.
         fill(x, y, w, h, {0, 0, 0, std::max(0.6f, face.a)});
@@ -571,6 +597,50 @@ bool theme::applyTheme(const std::string& json, std::string* error) {
         t.color->a = std::clamp((float)v[3].num(t.color->a), 0.0f, 1.0f);
     }
     return true;
+}
+
+namespace {
+Color* const kTintColors[] = {&theme::kBackdrop, &theme::kPanel, &theme::kPanelInner, &theme::kBorder, &theme::kBorderDark,
+                              &theme::kButton, &theme::kButtonDown, &theme::kGreen, &theme::kGreenDown, &theme::kGreenBorder,
+                              &theme::kAccent, &theme::kSeparator, &theme::kField};
+constexpr int kTintN = sizeof(kTintColors) / sizeof(kTintColors[0]);
+Color gTintBase[kTintN];
+bool gTintHave = false;
+int gTintApplied = -1;
+}  // namespace
+
+void theme::captureBase() {
+    for (int i = 0; i < kTintN; ++i) gTintBase[i] = *kTintColors[i];
+    gTintHave = true;
+    gTintApplied = -1;
+}
+
+void theme::applyTint(int preset) {
+    if (!gTintHave) captureBase();
+    preset = std::clamp(preset, 0, 6);
+    if (preset == gTintApplied) return;
+    gTintApplied = preset;
+    static const float kHue[7] = {0, 210, 275, 355, 25, 0, 0};  // the target hue in degrees
+    for (int i = 0; i < kTintN; ++i) {
+        Color c = gTintBase[i];
+        if (preset != 0) {
+            const float mx = std::max({c.r, c.g, c.b}), mn = std::min({c.r, c.g, c.b}), v = preset == 6 ? mx * 0.3f : mx;
+            float sat = mx > 0 ? (mx - mn) / mx : 0;
+            if (preset == 5) sat *= 0.12f;
+            if (preset == 6) sat = 0;
+            float h = kHue[preset] / 60.0f;
+            const float f = h - std::floor(h), p = v * (1 - sat), q = v * (1 - sat * f), t = v * (1 - sat * (1 - f));
+            switch ((int)std::floor(h) % 6) {
+                case 0: c.r = v, c.g = t, c.b = p; break;
+                case 1: c.r = q, c.g = v, c.b = p; break;
+                case 2: c.r = p, c.g = v, c.b = t; break;
+                case 3: c.r = p, c.g = q, c.b = v; break;
+                case 4: c.r = t, c.g = p, c.b = v; break;
+                default: c.r = v, c.g = p, c.b = q; break;
+            }
+        }
+        *kTintColors[i] = c;
+    }
 }
 
 std::string theme::themeJson() {

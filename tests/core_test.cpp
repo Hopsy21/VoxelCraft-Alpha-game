@@ -214,7 +214,17 @@ static int testTexturePacks() {
 
     // 3) Missing directory: plain fallback.
     a = loadTexturePack((root / "nothing").string(), fallback, fbSize);
-    CHECK(a.tilesFromPack == 0 && a.size == 16 * kAtlasCols && std::memcmp(a.rgba.data(), fallback.data(), fallback.size()) == 0);
+    CHECK(a.tilesFromPack == 0 && a.size == 16 * kAtlasCols);
+    {   // Equal to the fallback except the solid leaf tiles, which are always derived (fast leaves).
+        bool same = true;
+        for (int t = 0; t < T_COUNT; ++t) {
+            if (t >= T_LEAVES_SOLID && t < T_LEAVES_SOLID + 10) continue;
+            for (int y = 0; y < 16; ++y)
+                for (int x = 0; x < 16; ++x)
+                    if (std::memcmp(atlasPixel(a, t, x, y), &fallback[(((size_t)(t / kAtlasCols) * 16 + y) * a.size + (t % kAtlasCols) * 16 + x) * 4], 4)) same = false;
+        }
+        CHECK(same);
+    }
     fs::remove_all(root);
     return 0;
 }
@@ -647,7 +657,7 @@ static int testJsonAndPacks() {
     auto list = pm.list();
     CHECK(list.size() == 2 && list[0].builtin && list[0].enabled && list[0].name == "VoxelCraft Default" &&
           list[1].name == "Pre-Alpha Style" && !list[1].enabled && list[1].style == "pre_alpha");
-    CHECK(pm.files("default").size() == (kFeatures250 ? 31u : 30u) + (kFeatures260 ? 1u : 0u) + (kFeatures270 ? 1u : 0u) + (kFeatures280 ? 3u : 0u) && pm.files("default")[0] == "manifest.json");
+    CHECK(pm.files("default").size() == (kFeatures250 ? 31u : 30u) + (kFeatures260 ? 1u : 0u) + (kFeatures270 ? 1u : 0u) + (kFeatures280 ? 3u : 0u) + 1u && pm.files("default")[0] == "manifest.json");
     if (kFeatures280) {
         // 2.8.0: the Cornerstone Dimension's file (with its biomes) instead of nether.json; the game's own resources.
         const auto df = pm.files("default");
@@ -2611,7 +2621,7 @@ static int testUpdate11() {
     // The Crimson Void: three lands, eye trees, and the boss arena.
     {
         World v(4242, Dimension::Void, config);
-        int seen[3] = {};
+        int seen[8] = {};
         for (int x = -2000; x <= 2000; x += 50)
             for (int z = -2000; z <= 2000; z += 50) ++seen[(int)v.voidBiomeAt(x, z)];
         std::printf("void biomes: purple %d crimson %d lava %d\n", seen[0], seen[1], seen[2]);
@@ -3463,6 +3473,21 @@ static int testUpdate14() {
                 for (const VcPart& part : fm->parts) legs += part.swing != 0;
                 CHECK(fm && fm->animated && legs == 4);
             }
+            {
+                // 2.8.0: a Wavefront .obj block model (one texture, groups as parts, obj v flips to the atlas' top-left).
+                std::ofstream(root / "vcm/models/lamp.obj") <<
+                    "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\n"
+                    "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+                    "g shade\nf 1/1 2/2 3/3 4/4\n";
+                std::ofstream(root / "vcm/content.json") << R"({"namespace": "vcm", "blocks": [{"id": "lamp2", "texture": "lamp.png", "model": "lamp.obj"}]})";
+                std::vector<std::string> w3;
+                mods.load({(root / "vcm").string()}, (root / "mod_ids.txt").string(), &w3);
+                const ModBlock* ob = mods.block(itemFromKey("vcm:lamp2"));
+                CHECK(w3.empty() && ob && ob->model >= 0);
+                const VcModel* om = mods.model(ob->model);
+                CHECK(om && om->parts.size() == 1 && om->parts[0].name == "shade" && om->parts[0].tris.size() == 30);
+                CHECK(om && std::abs(om->parts[0].tris[4] - 1.0f) < 1e-6f && std::abs(om->parts[0].tris[29]) < 1e-6f);
+            }
         }
         {
             // 2.8.0 preview: every creature is a GLB file (assets/vc/models/mobs), read into the atlas, animated.
@@ -3730,7 +3755,11 @@ static int testUpdate14() {
         run(1);
         CHECK(!s->stats().hasShowcase);  // not without the addon
         settings.addonAnniversary = true;
-        run(1);
+        // Chunks come from a worker thread (3.0.3): give it real time to deliver the site's land.
+        for (int i = 0; i < 300 && !s->stats().hasShowcase; ++i) {
+            run(1 / 30.0f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
         const PlayerState& st = s->stats();
         CHECK(st.hasShowcase);
         World& w = s->currentWorld();

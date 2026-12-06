@@ -250,6 +250,15 @@ bool Renderer::init() {
 
 void Renderer::shutdown() {
     clearMeshes();
+    clearFarMeshes();
+    if (pvFbo_) glDeleteFramebuffers(1, &pvFbo_);
+    if (pvTex_) glDeleteTextures(1, &pvTex_);
+    if (pvDepth_) glDeleteRenderbuffers(1, &pvDepth_);
+    if (pvVao_) glDeleteVertexArrays(1, &pvVao_);
+    if (pvVbo_) glDeleteBuffers(1, &pvVbo_);
+    pvFbo_ = pvTex_ = pvDepth_ = pvVao_ = pvVbo_ = pvProg_ = 0;
+    pvOk_ = pvTried_ = false;
+    pvW_ = pvH_ = 0;
     if (atlas_) glDeleteTextures(1, &atlas_);
     if (shadowTex_) glDeleteTextures(1, &shadowTex_);
     if (shadowFbo_) glDeleteFramebuffers(1, &shadowFbo_);
@@ -324,7 +333,7 @@ void Renderer::uploadPart(GpuMesh& m, int part, const std::vector<Vertex>& verts
 }
 
 void Renderer::freeMesh(GpuMesh& m) {
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < 3; ++i) {
         if (m.vao[i]) glDeleteVertexArrays(1, &m.vao[i]);
         if (m.vbo[i]) glDeleteBuffers(1, &m.vbo[i]);
     }
@@ -354,6 +363,7 @@ int Renderer::updateMeshes(World& world, int budget) {
         GpuMesh& m = meshes_[key];
         uploadPart(m, 0, scratch_.opaque);
         uploadPart(m, 1, scratch_.translucent);
+        uploadPart(m, 2, scratch_.portal);
         chunk->dirty = false;
         ++built;
     }
@@ -573,6 +583,17 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
 
     Vec3 eye = player.eye(), fwd = player.forward();
     Mat4 proj = Mat4::perspective(fovDegrees * kPi / 180.0f, (float)width_ / height_, 0.05f, renderDistance + 32);
+    if (farPass_ && farClipOn_) {
+        // The clip plane into eye space, with the same basis lookDir uses below.
+        Vec3 f = fwd.normalized();
+        Vec3 sd = cross(f, {0, 1, 0}).normalized();
+        Vec3 u = cross(sd, f);
+        const float ex = farClip_[0] * sd.x + farClip_[1] * sd.y + farClip_[2] * sd.z;
+        const float ey = farClip_[0] * u.x + farClip_[1] * u.y + farClip_[2] * u.z;
+        const float ez = -(farClip_[0] * f.x + farClip_[1] * f.y + farClip_[2] * f.z);
+        const float ew = farClip_[3] + farClip_[0] * eye.x + farClip_[1] * eye.y + farClip_[2] * eye.z;
+        proj = Mat4::obliqueNear(proj, ex, ey, ez, ew);
+    }
     Mat4 mvp = proj * Mat4::lookDir(eye, fwd, {0, 1, 0});
     lastMvp_ = mvp;
 
@@ -580,7 +601,7 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
     shaderTime_ += 1.0f / 60;
     // 1.9.5: wind makes it stronger; a strong wind sways leaves even in Classic graphics.
     const float wave = std::max(enhanced_ && waves_ ? 1.0f : 0.0f, wind_ > 0.45f ? wind_ : 0.0f) * (1 + wind_ * 2.2f);
-    const bool shadows = enhanced_ && shadows_ && shadowProg_ && dim == Dimension::Overworld && sunStrength_ > 0.02f &&
+    const bool shadows = !farPass_ && enhanced_ && shadows_ && shadowProg_ && dim == Dimension::Overworld && sunStrength_ > 0.02f &&
                          !player.headInWater && !player.headInLava && !player.headInTar;
     Mat4 lightMvp = Mat4::identity();
     if (shadows) {
@@ -631,8 +652,10 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
     }
 
     std::vector<const GpuMesh*> visible;
-    visible.reserve(meshes_.size());
-    for (auto& [key, m] : meshes_) {
+    std::vector<float> visibleHoriz;
+    visible.reserve(meshSrc_->size());
+    visibleHoriz.reserve(meshSrc_->size());
+    for (auto& [key, m] : *meshSrc_) {
         int cx = (int)(key >> 32), cz = (int32_t)(uint32_t)key;
         Vec3 center(cx * kChunkSize + 8.0f, eye.y, cz * kChunkSize + 8.0f);
         Vec3 rel = center - eye;
@@ -641,6 +664,7 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
         // Cheap culling: skip chunks clearly behind the camera.
         if (horiz > 24 && dot(rel, Vec3(fwd.x, 0, fwd.z)) < -12) continue;
         visible.push_back(&m);
+        visibleHoriz.push_back(horiz);
     }
 
     glUniform1f(uAlpha_, 1.0f);
@@ -670,6 +694,16 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
             glBindVertexArray(m->vao[1]);
             glDrawArrays(GL_TRIANGLES, 0, m->count[1]);
         }
+    if (!farPass_) {
+        // The portal blocks (the far side's own are never drawn in the picture: the camera stands in one).
+        const float hide = hidePortalDist_;
+        for (size_t i = 0; i < visible.size(); ++i) {
+            const GpuMesh* m = visible[i];
+            if (!m->count[2] || (hide > 0 && visibleHoriz[i] <= hide)) continue;
+            glBindVertexArray(m->vao[2]);
+            glDrawArrays(GL_TRIANGLES, 0, m->count[2]);
+        }
+    }
     glEnable(GL_CULL_FACE);
     glDepthMask(GL_TRUE);
 
@@ -712,6 +746,128 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
     }
     glDisable(GL_BLEND);
     glBindVertexArray(0);
+}
+
+// ---- Portal view (test) ----
+bool Renderer::portalViewInit() {
+    const int w = std::max(64, width_ / pvDiv_), h = std::max(64, height_ / pvDiv_);
+    if (pvOk_ && pvW_ == w && pvH_ == h) return true;
+    if (pvTried_ && !pvOk_ && pvW_ == w && pvH_ == h) return false;
+    pvTried_ = true;
+    pvOk_ = false;
+    pvW_ = w, pvH_ = h;
+    if (pvFbo_) glDeleteFramebuffers(1, &pvFbo_);
+    if (pvTex_) glDeleteTextures(1, &pvTex_);
+    if (pvDepth_) glDeleteRenderbuffers(1, &pvDepth_);
+    pvFbo_ = pvTex_ = pvDepth_ = 0;
+    glGenTextures(1, &pvTex_);
+    glBindTexture(GL_TEXTURE_2D, pvTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenRenderbuffers(1, &pvDepth_);
+    glBindRenderbuffer(GL_RENDERBUFFER, pvDepth_);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, w, h);
+    glGenFramebuffers(1, &pvFbo_);
+    glBindFramebuffer(GL_FRAMEBUFFER, pvFbo_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pvTex_, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, pvDepth_);
+    const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    if (!complete) {
+        LOGE("portal view: framebuffer incomplete");
+        return false;
+    }
+    if (!pvProg_) {
+        static const char* vs = R"(#version 300 es
+layout(location = 0) in vec3 aPos;
+uniform mat4 uMvp;
+void main() { gl_Position = uMvp * vec4(aPos, 1.0); }
+)";
+        static const char* fs = R"(#version 300 es
+precision mediump float;
+uniform sampler2D uTex;
+uniform vec2 uScreen;
+out vec4 oColor;
+void main() { oColor = vec4(texture(uTex, gl_FragCoord.xy / uScreen).rgb, 1.0); }
+)";
+        pvProg_ = link(vs, fs);
+        if (!pvProg_) return false;
+        pvMvp_ = glGetUniformLocation(pvProg_, "uMvp");
+        pvScreen_ = glGetUniformLocation(pvProg_, "uScreen");
+        pvTexU_ = glGetUniformLocation(pvProg_, "uTex");
+        glGenVertexArrays(1, &pvVao_);
+        glGenBuffers(1, &pvVbo_);
+        glBindVertexArray(pvVao_);
+        glBindBuffer(GL_ARRAY_BUFFER, pvVbo_);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
+        glBindVertexArray(0);
+    }
+    pvOk_ = true;
+    return true;
+}
+
+void Renderer::uploadFarMesh(int cx, int cz, const ChunkMesh& mesh) {
+    farDirty_ = true;
+    GpuMesh& m = meshes2_[((int64_t)cx << 32) | (uint32_t)cz];
+    uploadPart(m, 0, mesh.opaque);
+    uploadPart(m, 1, mesh.translucent);
+    uploadPart(m, 2, mesh.portal);
+    glBindVertexArray(0);
+}
+
+void Renderer::dropFarMesh(int cx, int cz) {
+    auto it = meshes2_.find(((int64_t)cx << 32) | (uint32_t)cz);
+    if (it == meshes2_.end()) return;
+    farDirty_ = true;
+    freeMesh(it->second);
+    meshes2_.erase(it);
+}
+
+void Renderer::clearFarMeshes() {
+    for (auto& [k, m] : meshes2_) freeMesh(m);
+    meshes2_.clear();
+    farDirty_ = true;
+}
+
+void Renderer::drawFarView(const Player& camera, Dimension dim, float renderDistance, float fovDegrees, const std::vector<Vertex>* extraVerts) {
+    if (!portalViewInit()) return;
+    glBindFramebuffer(GL_FRAMEBUFFER, pvFbo_);
+    glViewport(0, 0, pvW_, pvH_);
+    farPass_ = true;
+    meshSrc_ = &meshes2_;
+    drawWorld(camera, dim, RayHit{}, 0, renderDistance, fovDegrees);
+    if (extraVerts && !extraVerts->empty()) drawParticles(*extraVerts);  // 3.0.3: far mobs and items, still in the far frame
+    farPass_ = false;
+    meshSrc_ = &meshes_;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, width_, height_);
+    farDirty_ = false;
+}
+
+void Renderer::drawPortalQuads(const std::vector<float>& xyz) {
+    if (!pvOk_ || !pvProg_ || xyz.size() < 9) return;
+    glUseProgram(pvProg_);
+    glUniformMatrix4fv(pvMvp_, 1, GL_FALSE, lastMvp_.m);
+    glUniform2f(pvScreen_, (float)width_, (float)height_);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, pvTex_);
+    glUniform1i(pvTexU_, 0);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-1, -1);
+    glBindVertexArray(pvVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, pvVbo_);
+    glBufferData(GL_ARRAY_BUFFER, xyz.size() * sizeof(float), xyz.data(), GL_STREAM_DRAW);
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(xyz.size() / 3));
+    glBindVertexArray(0);
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glEnable(GL_CULL_FACE);
+    glBindTexture(GL_TEXTURE_2D, atlas_);
 }
 
 void Renderer::setFogColors(const float sky[3], const float nether[3]) {

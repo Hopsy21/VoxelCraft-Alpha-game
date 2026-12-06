@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -62,6 +64,10 @@ inline Color kGold{0.85f, 0.65f, 0.25f, 1};
 // game's own); applyTheme sets them, themeJson writes them.
 bool applyTheme(const std::string& json, std::string* error = nullptr);
 std::string themeJson();
+// Update 2 (test): the player's menu colour. captureBase() remembers the current (pack) colours; applyTint(0..6)
+// sets them again from that base: 0 as is, 1 blue, 2 purple, 3 red, 4 orange, 5 grey, 6 black.
+void captureBase();
+void applyTint(int preset);
 }  // namespace theme
 
 struct UiVert {
@@ -93,6 +99,54 @@ public:
     void touchDown(int id, float x, float y);
     void touchMove(int id, float x, float y);
     void touchUp(int id, float x, float y);
+    // Update 3 (test): dragging. dragFrom: a finger that started inside the box has moved (px,py = where it is now).
+    // dropIn: a finger that moved was lifted inside the box this frame (taken once). anyDragging: a moved finger is down.
+    bool dragFrom(float x, float y, float w, float h, float& px, float& py) const {
+        for (const Pointer& p : pointers_)
+            if (p.id >= 0 && p.moved && inside(p.startX, p.startY, x, y, w, h)) { px = p.x, py = p.y; return true; }
+        return false;
+    }
+    bool dropIn(float x, float y, float w, float h) {
+        for (Tap& t : drops_)
+            if (!t.consumed && inside(t.x, t.y, x, y, w, h)) { t.consumed = true; return true; }
+        return false;
+    }
+    // Hold-to-pick (test): seconds a finger that started inside the box has been down without moving (-1 if none).
+    float holdSeconds(float x, float y, float w, float h) const;
+    // Seconds the finger of a finished, unconsumed tap inside the box was down (-1 if none). Does not consume.
+    float tapSeconds(float x, float y, float w, float h) const {
+        for (const Tap& t : taps_)
+            if (!t.consumed && inside(t.sx, t.sy, x, y, w, h) && inside(t.x, t.y, x, y, w, h)) return t.dur;
+        return -1;
+    }
+    // A moved finger was lifted this frame outside every big window drawn this frame (taken once): the drop goes to the world.
+    bool dropOutside() {
+        for (Tap& t : drops_) {
+            if (t.consumed) continue;
+            bool in = false;
+            for (const auto& r : bigRects_) in = in || inside(t.x, t.y, r[0], r[1], r[2], r[3]);
+            if (!in) { t.consumed = true; return true; }
+        }
+        return false;
+    }
+    // Pinch: distance between the fingers when exactly two are down (false otherwise).
+    bool twoFingers(float& dist) const {
+        int n = 0;
+        float x[2] = {}, y[2] = {};
+        for (const Pointer& p : pointers_)
+            if (p.id >= 0) {
+                if (n < 2) x[n] = p.x, y[n] = p.y;
+                ++n;
+            }
+        if (n != 2) return false;
+        dist = std::hypot(x[0] - x[1], y[0] - y[1]);
+        return true;
+    }
+    bool anyDragging() const {
+        for (const Pointer& p : pointers_)
+            if (p.id >= 0 && p.moved) return true;
+        return false;
+    }
     void cancelTouches();
 
     // Drawing
@@ -150,6 +204,10 @@ public:
     float dragX(float x, float y, float w, float h) const;  // 1.5.7: the same sideways
     // For a dialog over a screen: hold this frame's taps back while the screen under it is
     // drawn, then give them back for the dialog's own buttons.
+    // 3.0.2 test: widgets whose rectangle is not fully inside [top, bottom] are not drawn and take no touch
+    // (a scrolling list built from ordinary widgets).
+    void setClipY(float top, float bottom) { clipTop_ = top, clipBot_ = bottom; }
+    void clearClipY() { clipTop_ = -1e9f, clipBot_ = 1e9f; }
     void holdTaps(bool hold) {
         if (hold) heldTaps_.swap(taps_);
         else taps_.swap(heldTaps_), heldTaps_.clear();
@@ -160,12 +218,17 @@ private:
         int id = -1;
         float x = 0, y = 0, startX = 0, startY = 0, frameDy = 0, frameDx = 0;
         bool moved = false;
+        double t0 = 0;
     };
     struct Tap {
         float sx, sy, x, y;
         bool consumed = false;
+        float dur = 0;
     };
-    static bool inside(float px, float py, float x, float y, float w, float h) {
+    std::vector<std::array<float, 4>> bigRects_;
+    void noteRect(float x, float y, float w, float h) { if (w >= 100 && h >= 70) bigRects_.push_back({x, y, w, h}); }
+    bool inside(float px, float py, float x, float y, float w, float h) const {
+        if (y < clipTop_ || y + h > clipBot_) return false;
         return px >= x && py >= y && px < x + w && py < y + h;
     }
     void addTri(UiTex tex, const UiVert& a, const UiVert& b, const UiVert& c);
@@ -173,9 +236,10 @@ private:
 
     const Font& font_;
     float w_ = 1, h_ = 1;
+    float clipTop_ = -1e9f, clipBot_ = 1e9f;
     UiList list_;
     Pointer pointers_[10];
-    std::vector<Tap> taps_, heldTaps_;
+    std::vector<Tap> taps_, heldTaps_, drops_;
 };
 
 }  // namespace vc

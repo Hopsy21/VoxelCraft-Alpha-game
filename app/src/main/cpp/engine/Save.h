@@ -136,6 +136,17 @@ struct Settings {
     bool fallingLeaves = true;  // 1.9.0 build 2: leaves drift down from the trees
     int classicFog = 1;         // Classic 0.0.3: 0 none, 1 normal, 2 far haze
     bool showFps = false;       // Classic 0.0.3: FPS and position in the corner
+    // update 4 (test): where the player moved the touch controls: pad, jump, fly-down, hotbar, map, top buttons.
+    // Fractions of the screen width and height; all 0 = the old layout.
+    float layoutOff[6][2] = {};
+    float layoutScale[6] = {1, 1, 1, 1, 1, 1};  // update 6 (test): size of each control group (0.6 .. 1.6)
+    bool portalView = false;       // test: the other world seen live inside a lit portal (default off)
+    bool portalAutoCheap = false;  // test: switch the live portal view off by itself when the frame time stays bad
+    bool portalDebug = false;      // test builds: a line on screen showing the portal state
+    bool fastLeaves = true;        // 3.0.3: solid tree crowns - much less to draw on weaker devices
+    bool immersivePortal = false;  // update 5 (test, default OFF): travel through portals without the loading screen
+    int uiTint = 0;             // update 2 (test): menu colour 0 default, 1 blue, 2 purple, 3 red, 4 orange, 5 grey
+    int fontVariant = 0;        // update 1 (test): 0 normal, 1 bold, 2 italic, 3 thin
     bool voxelFont = true;      // 3.0.2: the readable "Voxel" pixel letters (over Tiny Caps)
     bool tinyCaps = true;       // 2.2.0 preview: the Tiny Caps letters (preview edition only)
     Season season = Season::None;
@@ -160,6 +171,11 @@ struct FurnaceKey {
 // The generator settings a world was created with (generator.json).
 bool saveGenerator(const std::string& folder, const GenConfig& config);
 GenConfig loadGenerator(const std::string& folder);  // defaults for worlds made before 0.5
+
+// The portal links a world was created with (portals.json, 3.0.3).
+class PortalLinks;
+bool savePortalLinks(const std::string& folder, const PortalLinks& links);
+PortalLinks loadPortalLinks(const std::string& folder);  // built-in links for worlds made before 3.0.3
 
 bool saveFurnaces(const std::string& folder, const std::map<FurnaceKey, Furnace>& furnaces);
 // Chests use the same key (dimension and position) and 27 slots each.

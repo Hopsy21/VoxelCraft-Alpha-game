@@ -1,4 +1,5 @@
 #include "Save.h"
+#include "PortalLinks.h"
 
 #include <algorithm>
 #include <chrono>
@@ -255,6 +256,20 @@ bool saveGenerator(const std::string& folder, const GenConfig& config) {
     return writeFileAtomic(folder + "/generator.json", config.toJson().dump() + "\n");
 }
 
+bool savePortalLinks(const std::string& folder, const PortalLinks& links) {
+    return writeFileAtomic(folder + "/portals.json", links.dump());
+}
+
+PortalLinks loadPortalLinks(const std::string& folder) {
+    std::ifstream in(folder + "/portals.json");
+    if (!in) return PortalLinks::builtins();
+    std::stringstream ss;
+    ss << in.rdbuf();
+    PortalLinks r;
+    if (!r.parse(ss.str(), nullptr)) return PortalLinks::builtins();  // a broken file can never lock a world
+    return r;
+}
+
 GenConfig loadGenerator(const std::string& folder) {
     std::ifstream in(folder + "/generator.json");
     if (!in) return GenConfig::defaults();
@@ -380,6 +395,23 @@ Settings loadSettings(const std::string& path) {
     s.fallingLeaves = flag("fallingLeaves", true);
     s.tinyCaps = flag("tinyCaps", true);
     s.voxelFont = flag("voxelFont", true);
+    for (int i = 0; i < 6; ++i)
+        for (int a = 0; a < 2; ++a)
+            s.layoutOff[i][a] = std::clamp(num(kv, ("layoutOff" + std::to_string(i) + (a ? "Y" : "X")).c_str(), 0.0f), -1.0f, 1.0f);
+    for (int i = 0; i < 6; ++i) s.layoutScale[i] = std::clamp(num(kv, ("layoutScale" + std::to_string(i)).c_str(), 1.0f), 0.6f, 1.6f);
+    s.immersivePortal = flag("immersivePortal", false);
+    s.portalDebug = flag("portalDebug", false);
+    s.portalAutoCheap = flag("portalAutoCheap", false);
+    // 3.0.3 (settingsRev 1): the debug line starts off and cheap mode is a manual toggle - the live view
+    // never switches itself off. One-time flip, afterwards the player's own choices are kept.
+    s.fastLeaves = flag("fastLeaves", true);
+    const int settingsRev = (int)num(kv, "settingsRev", 0);
+    if (settingsRev < 1) s.portalDebug = s.portalAutoCheap = false;
+    if (settingsRev < 2) s.fastLeaves = s.perfTier >= 1;  // weaker devices start with the lighter crowns; full devices keep fancy leaves
+    if (settingsRev < 3) s.portalDebug = false;  // the debug lines are gone from player builds for good
+    s.portalView = flag("portalView", false);
+    s.uiTint = std::clamp((int)num(kv, "uiTint", 0.0f), 0, 6);
+    s.fontVariant = std::clamp((int)num(kv, "fontVariant", 0.0f), 0, 3);
     s.showFps = flag("showFps", false);
     s.classicFog = std::clamp((int)num(kv, "classicFog", 1), 0, 2);
     s.tutorialStep = (int)num(kv, "tutorialStep", 0);
@@ -399,7 +431,11 @@ void saveSettings(const std::string& path, const Settings& s) {
       << "\ndevGodMode=" << s.devGodMode << "\ndevFly=" << s.devFly << "\ndevInstantMine=" << s.devInstantMine
       << "\ndevDebug=" << s.devDebug << "\ndevNoclip=" << s.devNoclip << "\ndevSpeed=" << s.devSpeed
       << "\nexpDayNight=" << s.expDayNight << "\nexpFastFurnace=" << s.expFastFurnace << "\nexpOreMap=" << s.expOreMap << "\nexpFastGrowth=" << s.expFastGrowth << "\nexpLowGravity=" << s.expLowGravity
-      << "\nexpBigBoom=" << s.expBigBoom << "\ncalmMode=" << s.calmMode << "\nseasonalEvents=" << s.seasonalEvents << "\nseasonLook=" << s.seasonLook << "\nfallingLeaves=" << s.fallingLeaves << "\ntinyCaps=" << s.tinyCaps << "\nvoxelFont=" << s.voxelFont << "\nshowFps=" << s.showFps << "\nclassicFog=" << s.classicFog << "\ntutorialStep=" << s.tutorialStep << "\nmpPvp=" << s.mpPvp << "\nmpProtectSpawn=" << s.mpProtectSpawn
+      << "\nexpBigBoom=" << s.expBigBoom << "\nlayoutOff0X=" << s.layoutOff[0][0] << "\nlayoutOff0Y=" << s.layoutOff[0][1] << "\nlayoutOff1X=" << s.layoutOff[1][0]
+      << "\nlayoutOff1Y=" << s.layoutOff[1][1] << "\nlayoutOff2X=" << s.layoutOff[2][0] << "\nlayoutOff2Y=" << s.layoutOff[2][1]
+      << "\nlayoutOff3X=" << s.layoutOff[3][0] << "\nlayoutOff3Y=" << s.layoutOff[3][1] << "\nlayoutOff4X=" << s.layoutOff[4][0]
+      << "\nlayoutOff4Y=" << s.layoutOff[4][1] << "\nlayoutOff5X=" << s.layoutOff[5][0] << "\nlayoutOff5Y=" << s.layoutOff[5][1]
+      << "\nimmersivePortal=" << s.immersivePortal << "\nportalDebug=" << s.portalDebug << "\nportalAutoCheap=" << s.portalAutoCheap << "\nportalView=" << s.portalView << "\nlayoutScale0=" << s.layoutScale[0] << "\nlayoutScale1=" << s.layoutScale[1] << "\nlayoutScale2=" << s.layoutScale[2] << "\nlayoutScale3=" << s.layoutScale[3] << "\nlayoutScale4=" << s.layoutScale[4] << "\nlayoutScale5=" << s.layoutScale[5] << "\nuiTint=" << s.uiTint << "\nfontVariant=" << s.fontVariant << "\ncalmMode=" << s.calmMode << "\nseasonalEvents=" << s.seasonalEvents << "\nseasonLook=" << s.seasonLook << "\nfallingLeaves=" << s.fallingLeaves << "\ntinyCaps=" << s.tinyCaps << "\nvoxelFont=" << s.voxelFont << "\nshowFps=" << s.showFps << "\nclassicFog=" << s.classicFog << "\ntutorialStep=" << s.tutorialStep << "\nmpPvp=" << s.mpPvp << "\nmpProtectSpawn=" << s.mpProtectSpawn << "\nfastLeaves=" << s.fastLeaves << "\nsettingsRev=3"
       << "\n";
     writeFileAtomic(path, o.str());
 }

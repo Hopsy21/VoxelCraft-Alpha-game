@@ -171,7 +171,8 @@ private:
                     PromptStructureImported = 9, PromptDevName = 10, PromptDevPassword = 11, PromptMusicEnded = 12,
                     PromptJoinAddress = 13, PromptChat = 14, PromptCode = 15, PromptPublicIp = 16, PromptWorldImported = 17,
                     PromptShaderPackName = 18, PromptWaypoint = 19, PromptBookPage = 20, PromptBookTitle = 21,
-                    PromptBlockText = 22, PromptBugTitle = 23, PromptBugText = 24, PromptCreatorName = 25, PromptAddonName = 26, PromptAddonText = 27, PromptShaderName = 28, PromptTesterCode = 29 };  // 2.5.0: the bug report  // 1.9.5 build 3: command and structure blocks
+                    PromptBlockText = 22, PromptBugTitle = 23, PromptBugText = 24, PromptCreatorName = 25, PromptAddonName = 26, PromptAddonText = 27, PromptShaderName = 28, PromptTesterCode = 29,
+                    PromptCreativeSearch = 30 };  // 3.0.3  // 2.5.0: the bug report  // 1.9.5 build 3: command and structure blocks
 
     void setScreen(Screen s);
     Settings playSettings() const;  // settings_ without developer options for normal players
@@ -466,10 +467,31 @@ private:
     int packSelected_ = 0;
     std::string filesPack_;
     float listScroll_ = 0;
+    float settingsScroll_ = 0, settingsContent_ = 0;  // the settings panels scroll when the rows do not fit
+    int settingsLastTab_ = -1;
     std::string editorPack_, editorPath_, editorText_, editorStatus_;
     bool editorValid_ = true, editorSaved_ = true;
     float editorScroll_ = 0;
     SlotRef held_;  // slot picked up for moving (tap one slot, then another)
+    bool layoutEdit_ = false;  // update 4 (test): the touch controls editor is open
+    int layoutDrag_ = -1;
+    int layoutSel_ = -1;               // update 6: the control whose size the slider and pinch change
+    float pinchDist0_ = 0, pinchScale0_ = 1;
+    float layoutBox_[4] = {};
+    void layoutEditor();
+    SlotRef dragRef_;  // update 3 (test): the slot a finger is dragging an item from
+    ItemStack ghostStack_;
+    float ghostX_ = 0, ghostY_ = 0;
+    bool ghostValid_ = false;
+    SlotRef holdRef_;          // hold-to-pick (test): the slot a finger is holding down
+    int holdAmt_ = 0;          // how many that hold has picked so far
+    int dragAmt_ = 0;          // how many a drag from a slot carries
+    ItemId creativeHold_ = AIR;
+    ItemId creativeDrag_ = AIR;  // a catalogue item being dragged in the creative screen
+    float creativeDragX_ = 0, creativeDragY_ = 0;
+    bool creativeDragLive_ = false;
+    static int holdAmount(float seconds, int count);
+    void creativeDropOn(SlotRef ref);
     int heldAmount_ = 0;  // how many of the held stack move with the next tap (split stacks)
     std::string slotHint_;
     void selectionPanel(float x, float y, float w, float h);
@@ -523,6 +545,9 @@ private:
     Screen devReturn_ = Screen::Settings;
     uint32_t splashSeed_ = 12345;
     float creativeScroll_ = 0;
+    // 3.0.3: the search: a query, the matching items (all categories), and the query the list is built for.
+    std::string creativeSearch_, creativeSearchBuilt_;
+    std::vector<ItemId> creativeSearchItems_;
     std::string creativeGroup_;  // 1.5.9: the open group of variants (empty: the whole category)
     std::string creativeHint_;
 
