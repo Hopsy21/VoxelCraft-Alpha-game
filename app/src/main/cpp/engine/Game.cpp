@@ -38,6 +38,8 @@
 
 #include "Mobs.h"
 
+#include "LogoImage.inc"
+
 namespace vc {
 bool validTesterCode(std::string code);
 std::string newTesterCode();
@@ -141,6 +143,7 @@ bool Game::onSurfaceCreated() {
     hasSurface_ = true;
     loadTextures();
     renderer_.setGuiTexture(font_.rgba(), Font::kTexW, Font::kTexH);
+    logoUploaded_ = false;  // a new GL context: the title logo is uploaded again when the title opens
     loadSkins();  // uploads the skin atlas and the worn skin
     meshedWorld_ = nullptr;  // GPU meshes were lost together with the old context
     for (Multiplayer::Player& p : lan_.players()) p.skinDirty = true;
@@ -2279,27 +2282,20 @@ void Game::titleScreen() {
         // splash hovering up and down beside it.
         const float bob = std::round((float)std::sin(now_ * 1.6) * 2);
         const float logoY = std::floor(H * 0.07f) + bob;
-        const Color outline{0.06f, 0.13f, 0.08f, 1}, cream{0.96f, 0.88f, 0.66f, 1};
-        for (int ox = -2; ox <= 2; ox += 2)
-            for (int oy = -2; oy <= 2; oy += 2)
-                if (ox || oy) ui_.textCentered(W / 2 + ox, logoY + oy, "VOXELCRAFT", outline, 4);
-        ui_.textCentered(W / 2 + 4, logoY + 5, "VOXELCRAFT", {0, 0, 0, 0.4f}, 4);
-        ui_.textCentered(W / 2, logoY, "VOXELCRAFT", cream, 4);
-        // The shine: one letter at a time lights up gold, left to right, every few seconds.
-        {
-            const std::string logo = "VOXELCRAFT";
-            const float lw = ui_.textWidth(logo, 4), lx = W / 2 - lw / 2;
-            const int lit = (int)std::fmod(now_ * 6, 30.0);
-            if (lit < (int)logo.size()) {
-                const float off = ui_.textWidth(logo.substr(0, (size_t)lit), 4);
-                ui_.text(lx + off, logoY, logo.substr((size_t)lit, 1), {1.0f, 0.95f, 0.55f, 1}, 4, false);
-            }
+        const Color cream{0.96f, 0.88f, 0.66f, 1};
+        // The title is a picture now (the mossy VoxelCraft logo). It is as wide as fits (at most 300 units), its height
+        // follows the picture, and it ends above "VOXEL SURVIVAL" so nothing overlaps.
+        const float lw = std::floor(std::min(300.0f, W - 24)), lh = std::floor(lw * kLogoH / kLogoW);
+        if (!logoUploaded_) {
+            renderer_.setLogoTexture(std::vector<uint8_t>(kLogoRgba, kLogoRgba + sizeof(kLogoRgba)), kLogoW, kLogoH);
+            logoUploaded_ = true;
         }
+        ui_.image(TexLogo, std::floor(W / 2 - lw / 2), logoY + std::floor((40 - lh) / 2), lw, lh, 0, 0, 1, 1);
         ui_.textCentered(W / 2, logoY + 44, "VOXEL SURVIVAL", cream, 1.5f);
         ui_.textCentered(W / 2, logoY + 58, "BY VOXELSOFTWORKS", Color{0.9f, 0.75f, 0.35f, 1}, 1);
         const float lift = (float)std::sin(now_ * 2.2) * 3, pulse = 1 + 0.05f * (float)std::sin(now_ * 4.4);
         const std::string splash = kSplashes[splash_ % kSplashCount];
-        const float logoRight = W / 2 + ui_.textWidth("VOXELCRAFT", 4) / 2;
+        const float logoRight = W / 2 + std::floor(std::min(300.0f, W - 24)) / 2;
         ui_.text(std::floor(logoRight - ui_.textWidth(splash, pulse) * 0.55f), std::floor(logoY + 33 + lift), splash, {1, 1, 0.4f, 1}, pulse, true);
     } else {
     // 1.7.0 preview UI: the logo in cream with a dark outline, the subtitle and the splash

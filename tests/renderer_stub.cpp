@@ -12,7 +12,8 @@ int atlasSize = 0, guiW_px = 0, guiH_px = 0;
 std::vector<uint8_t> skins, playerSkin;
 int skinsW = 0, skinsH = 0, modelVertices = 0, particleVertices = 0, remoteModels = 0;
 std::vector<Vertex> handSkin, handAtlas;
-std::vector<uint8_t> map;
+std::vector<uint8_t> map, logo;
+int logoW = 0, logoH = 0;
 int mapW = 64, mapH = 64;
 }  // namespace capture
 
@@ -68,6 +69,11 @@ void Renderer::setMapTexture(const std::vector<uint8_t>& rgba, int width, int he
     capture::map = rgba;
     capture::mapW = width;
     capture::mapH = height;
+}
+void Renderer::setLogoTexture(const std::vector<uint8_t>& rgba, int width, int height) {
+    capture::logo = rgba;
+    capture::logoW = width;
+    capture::logoH = height;
 }
 void Renderer::drawParticles(const std::vector<Vertex>& verts) { capture::particleVertices = (int)verts.size(); }
 void Renderer::drawFirstPerson(const std::vector<Vertex>& skinVerts, const std::vector<Vertex>& atlasVerts) {

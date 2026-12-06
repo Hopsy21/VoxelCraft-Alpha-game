@@ -16,7 +16,7 @@ struct Color {
     float r = 1, g = 1, b = 1, a = 1;
 };
 
-enum UiTex { TexNone = 0, TexAtlas = 1, TexGui = 2, TexSkins = 3, TexMap = 4 };
+enum UiTex { TexNone = 0, TexAtlas = 1, TexGui = 2, TexSkins = 3, TexMap = 4, TexLogo = 5 };
 
 // Colours of the retro menu theme (dark wood panels, moss green highlights).
 namespace theme {

@@ -41,9 +41,9 @@ std::vector<uint8_t> rasterize(int scale) {
             else { p[0] = 0.32f; p[1] = 0.55f; p[2] = 0.2f; }
         }
     auto sample = [&](int tex, float u, float v, float out[4]) {
-        const std::vector<uint8_t>& t = tex == TexAtlas ? capture::atlas : tex == TexSkins ? capture::skins : tex == TexMap ? capture::map : capture::gui;
-        int tw = tex == TexAtlas ? capture::atlasSize : tex == TexSkins ? capture::skinsW : tex == TexMap ? capture::mapW : capture::guiW_px;
-        int th = tex == TexAtlas ? capture::atlasSize : tex == TexSkins ? capture::skinsH : tex == TexMap ? capture::mapH : capture::guiH_px;
+        const std::vector<uint8_t>& t = tex == TexAtlas ? capture::atlas : tex == TexSkins ? capture::skins : tex == TexMap ? capture::map : tex == TexLogo ? capture::logo : capture::gui;
+        int tw = tex == TexAtlas ? capture::atlasSize : tex == TexSkins ? capture::skinsW : tex == TexMap ? capture::mapW : tex == TexLogo ? capture::logoW : capture::guiW_px;
+        int th = tex == TexAtlas ? capture::atlasSize : tex == TexSkins ? capture::skinsH : tex == TexMap ? capture::mapH : tex == TexLogo ? capture::logoH : capture::guiH_px;
         if (t.size() < (size_t)tw * th * 4) {
             out[0] = out[1] = out[2] = out[3] = 0;
             return;
