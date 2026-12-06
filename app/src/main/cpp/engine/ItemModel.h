@@ -24,7 +24,8 @@ void appendItemModel(int tile, float light, float depth, const std::function<Vec
 // Same placement as appendItemModel: the handle's lower end at the origin, the handle running up and right,
 // length about 1.05, each corner passed through `map`.
 enum class Tool3D { Axe, Pickaxe, Shovel, Hoe, Sword, Bow, Flint };
-void setToolHoldAngle(float rad, float roll = -100.0f);  // third person: handle tilt above the forward axis (0 = first-person pose)
+void setToolHoldAngle(float rad, float roll = -100.0f);
+void setToolGrip(float x, float z);  // third person: this model point (x across, z along the handle) sits in the fist (0, 0 = the handle end)  // third person: handle tilt above the forward axis (0 = first-person pose)
 void setBowArrow(bool on);  // show an arrow nocked on the string while the bow is drawn
 void setBowDraw(float d);  // how far the bow string is pulled (0..1) for the next bow model
 void appendToolModel(Tool3D which, int headTile, int handleTile, float light, const std::function<Vec3(const Vec3&)>& map,

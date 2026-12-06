@@ -300,15 +300,19 @@ std::vector<Vertex> buildPlayerExtras(const PlayerPose& pose) {
                     setToolHoldAngle(0.62f, 3.14159265f);
 #endif
                     setBowDraw(pose.bow);
+                    setToolGrip(0.17f + 0.05f * pose.bow, 0.5f);  // the thick middle of the stave sits in the fist
                     setBowArrow(pose.bowArrow);
-                } else
+                } else {
                     setToolHoldAngle(0);
+                    setToolGrip(0, 0);
+                }
                 appendToolModel(m3, headTile, handleTile, 0.95f, [&](const Vec3& q) {
                     const Vec3 d = q * size;
                     Vec3 p(hand.x + d.z, hand.y + d.y, hand.z - d.x);
                     return modelToWorld(pose, p, {6, 22, 0}, ra, rightArmRoll(pose));
                 }, out);
                 setToolHoldAngle(0);
+                setToolGrip(0, 0);
             } else
             appendItemModel(tileFor(pose.held, F_SOUTH), 0.95f, 1 / 16.0f, [&](const Vec3& q) {
                 // Sprite x runs forward (-z), sprite y up, its thickness across the hand (x).

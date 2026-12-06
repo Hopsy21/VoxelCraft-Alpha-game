@@ -123,6 +123,7 @@ namespace {
 float g_bowDraw = 0;
 bool g_bowArrow = false;
 float g_holdRoll = -100;  // > -50: the roll about the handle in third person (the bow turns its belly forward)
+float g_gripX = 0, g_gripZ = 0;
 float g_holdAngle = 0;  // > 0: tilt of the handle above the forward axis (third person), else the first-person pose
 // A box along a line in the model's x/z plane, y is thickness (corners ordered like taperBox).
 void hexa(std::vector<float>& o, const float P[8][3]) {
@@ -161,6 +162,7 @@ void seg(std::vector<float>& o, float x0, float z0, float x1, float z1, float w,
 
 void setBowDraw(float d) { g_bowDraw = d; }
 void setBowArrow(bool on) { g_bowArrow = on; }
+void setToolGrip(float x, float z) { g_gripX = x, g_gripZ = z; }
 void setToolHoldAngle(float rad, float roll) { g_holdAngle = rad, g_holdRoll = roll; }
 
 void appendToolModel(Tool3D which, int headTile, int handleTile, float light, const std::function<Vec3(const Vec3&)>& map,
@@ -190,7 +192,7 @@ void appendToolModel(Tool3D which, int headTile, int handleTile, float light, co
         const float pv = (tile / kAtlasCols) * kTileUv + (py + 0.5f) * kTileUv / 16;
         for (int i = 0; i < count; ++i) {
             const float* a = v + (idx ? idx[i] : i) * 8;
-            const Vec3 m = map(local(a[0], a[1], a[2]));
+            const Vec3 m = map(local(a[0] - g_gripX, a[1], a[2] - g_gripZ));
             const float tone = idx ? 1.0f : a[6];
             out.push_back({m.x, m.y, m.z, pu, pv, shadeOf(a[3], a[4], a[5]) * tone * light});
         }
