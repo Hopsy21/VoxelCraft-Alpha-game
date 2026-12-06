@@ -790,7 +790,7 @@ bool Session::useBucket(ItemStack& held) {
     // Water is invisible to the normal crosshair ray, so march along the view.
     const Vec3 eye = camera_.eye(), dir = camera_.forward();
     if (held.id == BUCKET) {
-        for (float t = 0.5f; t < Player::kReach + cameraDistance_; t += 0.1f) {
+        for (float t = 0.5f; t < Player::kBlockReach + cameraDistance_; t += 0.1f) {
             Vec3 p = eye + dir * t;
             int x = (int)std::floor(p.x), y = (int)std::floor(p.y), z = (int)std::floor(p.z);
             ItemId b = w.getBlock(x, y, z);
@@ -813,7 +813,7 @@ bool Session::useBucket(ItemStack& held) {
         }
         return false;
     }
-    RayHit hit = raycast(w, eye, dir, Player::kReach + cameraDistance_);
+    RayHit hit = raycast(w, eye, dir, Player::kBlockReach + cameraDistance_);
     if (!hit.hit) return false;
     int x = hit.x + hit.nx, y = hit.y + hit.ny, z = hit.z + hit.nz;
     ItemId there = w.getBlock(x, y, z);
@@ -3048,7 +3048,7 @@ void Session::exitBoat() {
 }
 
 RayHit Session::pick(float sx, float sy) const {
-    return raycast(*world_, camera_.eye(), rayThroughScreen(sx, sy), Player::kReach + cameraDistance_);
+    return raycast(*world_, camera_.eye(), rayThroughScreen(sx, sy), Player::kBlockReach + cameraDistance_);
 }
 
 // ---------------------------------------------------------------- blocks
@@ -5030,7 +5030,7 @@ void Session::portalView(Renderer& renderer, const Settings& settings) {
     // The weak-phone tier no longer blocks it (he switched it on himself): a smaller picture and nearer land instead.
     const bool weak = settings.perfTier == 1 || pvCheap_;  // 3.0.3: manual cheap mode takes the weak path
     renderer.setPortalViewDiv(weak ? 3 : 2);
-    renderer.setHidePortals(pvDraw_ ? 18.0f : 0);
+    renderer.setHidePortals(0);  // 3.0.2 test: the live window is off, the portals show their normal swirl
     const bool want = settings.portalView && !portalCelestial_ && portalLinks_.anyFrom(dimKey(world_));
     dbgTier_ = settings.perfTier;
     dbgSet_ = settings.portalView;
@@ -5239,16 +5239,12 @@ void Session::portalView(Renderer& renderer, const Settings& settings) {
         renderer.setFarClipPlane(snx, 0.0f, snz, pw);
         renderer.setPortalViewDiv(weak ? (close ? 3 : 4) : (close ? 2 : 3));
         // The far side's mobs and dropped items show in the picture, animated like the near ones.
-        mobs_.buildVertices(fdi, clock_, pvFarEntVerts_);
-        drops_.buildVertices(fdi, clock_, pvFarDropVerts_);
-        pvFarEntVerts_.insert(pvFarEntVerts_.end(), pvFarDropVerts_.begin(), pvFarDropVerts_.end());
-        renderer.drawFarView(fc, far->dimension(), std::min(settings.renderDistance, weak ? 3 : 4) * (float)kChunkSize, settings.fov,
-                             &pvFarEntVerts_);
+        // 3.0.2 test: the far picture itself is not drawn any more (live window removed); the step bookkeeping stays.
         pvLastFc_ = fc.pos, pvLastYaw_ = fc.yaw;
         pvFarDrawn_ = true;
     }
     ++pvFrameNo_;
-    renderer.setHidePortals(18.0f);
+    renderer.setHidePortals(0);
     pvDraw_ = true;
     dbgPv_ = 4;
 }
@@ -5357,7 +5353,8 @@ void Session::render(Renderer& renderer, Ui& ui, const Settings& settings, bool 
     portalView(renderer, settings);
     renderer.drawWorld(camera_, world_->dimension(), target_, breakProgress_, settings.renderDistance * (float)kChunkSize,
                        settings.fov);
-    if (pvDraw_) renderer.drawPortalQuads(pvQuads_);
+    // 3.0.2 test: the live window picture is no longer drawn on the portal faces (the normal portal blocks show). The
+    // tracking and the far-land warm-up stay as they were, so the trip itself is unchanged.
     if (particles_.count()) {
         Vec3 f = camera_.forward();
         Vec3 right = cross(f, {0, 1, 0}).normalized();

@@ -153,7 +153,7 @@ private:
 
     int width_ = 1, height_ = 1;
     int atlasSize_ = 0;
-    GLuint worldProg_ = 0, uiProg_ = 0, atlas_ = 0, gui_ = 0, skin_ = 0, skinAtlas_ = 0, map_ = 0;
+    GLuint worldProg_ = 0, uiProg_ = 0, atlas_ = 0, gui_ = 0, skin_ = 0, skinAtlas_ = 0, map_ = 0, crackTex_ = 0;
     GLuint remoteSkins_[kRemoteSkins] = {};
     GLuint modelVao_ = 0, modelVbo_ = 0;
     Mat4 lastMvp_;

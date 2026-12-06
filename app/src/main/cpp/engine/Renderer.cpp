@@ -267,6 +267,8 @@ void Renderer::shutdown() {
     if (skin_) glDeleteTextures(1, &skin_);
     if (skinAtlas_) glDeleteTextures(1, &skinAtlas_);
     if (map_) glDeleteTextures(1, &map_);
+    if (crackTex_) glDeleteTextures(1, &crackTex_);
+    crackTex_ = 0;
     for (GLuint& t : remoteSkins_) {
         if (t) glDeleteTextures(1, &t);
         t = 0;
@@ -555,6 +557,74 @@ void Renderer::drawShadowMap(const Mat4& lightMvp, const Vec3& centre, float wav
     glViewport(0, 0, width_, height_);
 }
 
+namespace {
+// 3.0.2 test: the block-breaking crack pictures, style C (dark cracks with a light edge, chips falling out at the end).
+// Ten stages side by side in a 160 x 16 strip, drawn by code, transparent except for the cracks.
+std::vector<uint8_t> buildCrackStrip() {
+    const int W = 160, H = 16;
+    std::vector<uint8_t> img((size_t)W * H * 4, 0);
+    uint32_t rng = 20260612u;
+    auto rnd = [&](int n) { rng = rng * 1664525u + 1013904223u; return (int)((rng >> 16) % (uint32_t)n); };
+    struct Px { int x, y, birth; };
+    std::vector<Px> pts;
+    auto walk = [&](int x, int y, int dx, int dy, int len, int birth0) {
+        for (int i = 0; i < len; ++i) {
+            pts.push_back({x, y, birth0 + i});
+            const int r = rnd(6);
+            if (r == 0) dx = std::max(-1, std::min(1, dx + (rnd(2) ? 1 : -1)));
+            if (r == 1) dy = std::max(-1, std::min(1, dy + (rnd(2) ? 1 : -1)));
+            if (dx == 0 && dy == 0) dx = 1;
+            // one step along x or y, so the crack stays a connected line of pixels
+            if (rnd(2)) x += dx; else y += dy;
+            if (x < 0 || x > 15 || y < 0 || y > 15) break;
+        }
+    };
+    walk(8, 8, 1, 1, 34, 0);
+    walk(8, 8, -1, -1, 26, 0);
+    walk(pts[10].x, pts[10].y, 1, -1, 14, 10);
+    walk(pts[22].x, pts[22].y, -1, 1, 12, 22);
+    walk(pts[40].x, pts[40].y, 1, 1, 10, 6);
+    std::vector<int> dark((size_t)16 * 16, 99);
+    for (int stage = 0; stage < 10; ++stage) {
+        const int reveal = (stage + 1) * 4;  // crack pixels with birth < reveal show
+        auto put = [&](int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+            if (x < 0 || x > 15 || y < 0 || y > 15) return;
+            uint8_t* p = &img[((size_t)y * W + stage * 16 + x) * 4];
+            p[0] = r, p[1] = g, p[2] = b, p[3] = a;
+        };
+        std::vector<char> on(256, 0);
+        for (const Px& p : pts)
+            if (p.birth < reveal) on[p.y * 16 + p.x] = 1;
+        // light edge below and to the right of the crack: it looks like a cut with depth
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x)
+                if (on[y * 16 + x]) {
+                    if (x < 15 && !on[y * 16 + x + 1]) put(x + 1, y, 255, 255, 255, 70);
+                    if (y < 15 && !on[(y + 1) * 16 + x]) put(x, y + 1, 255, 255, 255, 70);
+                }
+        // chips: from stage 7 on, little pieces next to the crack are gone (dark) with a light rim
+        if (stage >= 6) {
+            const int chips = (stage - 5) * 2;
+            int seed = 7;
+            for (int c = 0; c < chips; ++c) {
+                seed = seed * 31 + 11;
+                const Px& base = pts[(size_t)((seed & 0x7fff) % pts.size())];
+                if (base.birth >= reveal) continue;
+                const int cx = base.x + ((seed >> 3) & 1 ? 1 : -1), cy = base.y + ((seed >> 4) & 1 ? 1 : -1);
+                for (int oy = 0; oy < 2; ++oy)
+                    for (int ox = 0; ox < 2; ++ox)
+                        if (cx + ox >= 0 && cx + ox < 15 && cy + oy >= 0 && cy + oy < 15 && !on[(cy + oy) * 16 + cx + ox]) put(cx + ox, cy + oy, 10, 10, 10, 170);
+                put(cx + 2, cy, 255, 255, 255, 60);
+            }
+        }
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x)
+                if (on[y * 16 + x]) put(x, y, 18, 18, 18, 235);
+    }
+    return img;
+}
+}  // namespace
+
 void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& selection, float breakProgress,
                          float renderDistance, float fovDegrees) {
     // Under water the fog turns blue and much denser; the Nether has thick red haze.
@@ -727,17 +797,31 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
         glDrawArrays(GL_LINES, 0, 24);
 
         if (breakProgress > 0) {
-            // Mining feedback: the block gets darker as it cracks.
+            // Mining feedback: cracks that grow in ten stages on every face of the block (style C), and a faint darkening.
+            if (!crackTex_) {
+                const std::vector<uint8_t> strip = buildCrackStrip();
+                uploadNearest(crackTex_, strip, 160, 16);
+            }
             const int faces[6][4] = {{4, 7, 6, 5}, {0, 1, 2, 3}, {0, 4, 5, 1}, {3, 2, 6, 7}, {1, 5, 6, 2}, {0, 3, 7, 4}};
+            const int stage = std::max(0, std::min(9, (int)(breakProgress * 10.0f)));
+            const float u0 = stage / 10.0f, u1 = (stage + 1) / 10.0f;
+            const float uv[4][2] = {{u0, 1}, {u1, 1}, {u1, 0}, {u0, 0}};
             UiVertex tris[36];
             int n = 0;
-            float a = 0.15f + 0.55f * breakProgress;
             for (auto& f : faces)
-                for (int idx : {f[0], f[1], f[2], f[0], f[2], f[3]})
-                    tris[n++] = {c[idx][0], c[idx][1], c[idx][2], 0, 0, 0, 0, 0, a};
+                for (int k : {0, 1, 2, 0, 2, 3})
+                    tris[n++] = {c[f[k]][0], c[f[k]][1], c[f[k]][2], uv[k][0], uv[k][1], 1, 1, 1, 1};
             glEnable(GL_POLYGON_OFFSET_FILL);
             glPolygonOffset(-1, -1);
             glDisable(GL_CULL_FACE);
+            glUniform1i(uUiUseTex_, 0);
+            UiVertex dim6[36];
+            for (int i = 0; i < 36; ++i) dim6[i] = {tris[i].x, tris[i].y, tris[i].z, 0, 0, 0, 0, 0, 0.05f + 0.12f * breakProgress};
+            glBufferData(GL_ARRAY_BUFFER, sizeof dim6, dim6, GL_STREAM_DRAW);
+            glDrawArrays(GL_TRIANGLES, 0, 36);
+            glUniform1i(uUiUseTex_, 1);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, crackTex_);
             glBufferData(GL_ARRAY_BUFFER, sizeof tris, tris, GL_STREAM_DRAW);
             glDrawArrays(GL_TRIANGLES, 0, 36);
             glEnable(GL_CULL_FACE);
