@@ -103,6 +103,21 @@ float rightArmAngle(const PlayerPose& pose) {
     // 2.5.0: waving hello: the arm straight up; swimming: a slow breaststroke ahead.
     if (pose.wave >= 0) return 2.9f;
     if (pose.swim > 0.5f) return 2.6f + 0.5f * std::sin(pose.time * 3.0f);
+    // A held tool, bow or flint: the arm is raised forward with the handle in the fist, and a strike lifts the whole arm
+    // up and brings it down in front (the tool follows the arm rigidly), like the third-person hold in Minecraft.
+    {
+        Tool3D m3;
+        int h1, h2;
+        if (pose.held && toolModelFor(pose.held, m3, h1, h2)) {
+            const float rest = 0.95f - pose.swing * 0.25f;
+            if (pose.attack >= 1) return pose.place < 1 ? rest + std::sin(pose.place * 3.14159265f) * 0.4f : rest;
+            const float t = pose.attack;
+            auto ease = [](float x) { x = std::min(1.0f, std::max(0.0f, x)); return x * x * (3 - 2 * x); };
+            if (t < 0.25f) return rest + (2.3f - rest) * ease(t / 0.25f);   // wind-up: arm up
+            if (t < 0.55f) return 2.3f + (0.2f - 2.3f) * ease((t - 0.25f) / 0.30f);  // the blow: down in front
+            return 0.2f + (rest - 0.2f) * ease((t - 0.55f) / 0.45f);        // back to the hold
+        }
+    }
     // Positive angles swing the arm forward (towards -Z, where the model looks).
     float a = -pose.swing;
     if (pose.attack < 1) a += std::sin(std::sqrt(pose.attack) * 3.14159265f) * 1.5f;
@@ -261,7 +276,7 @@ std::vector<Vertex> buildPlayerExtras(const PlayerPose& pose) {
             int headTile = 0, handleTile = 0;
             if (toolModelFor(pose.held, m3, headTile, handleTile)) {
                 // 3D tool, bow or flint: the same model and angle as in first person, handle in the fist.
-                setToolHoldAngle(0.5f);
+                setToolHoldAngle(0.12f);
                 appendToolModel(m3, headTile, handleTile, 0.95f, [&](const Vec3& q) {
                     const Vec3 d = q * size;
                     Vec3 p(hand.x + d.z, hand.y + d.y, hand.z - d.x);
