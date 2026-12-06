@@ -27,6 +27,31 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 3.x: add-ons from VC Addon Studio, file managers and chats ("Open with" / "Share"). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="application/x-vcaddon" />
+                <data android:mimeType="application/x-mcaddon" />
+                <data android:mimeType="application/x-mcpack" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="file" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.vcaddon" />
+                <data android:pathPattern=".*\\..*\\.vcaddon" />
+                <data android:pathPattern=".*\\.mcaddon" />
+                <data android:pathPattern=".*\\.mcpack" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

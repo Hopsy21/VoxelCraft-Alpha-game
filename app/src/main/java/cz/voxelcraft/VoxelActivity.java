@@ -685,9 +685,54 @@ public class VoxelActivity extends NativeActivity {
         }
     }
 
+    // 3.x: an add-on opened from another app ("Open with VoxelCraft" / Share): installed like Mods > Import.
+    private Uri pendingAddon;
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        takeAddon(intent);
+    }
+
+    private void takeAddon(Intent intent) {
+        if (intent == null) return;
+        Uri uri = null;
+        if (Intent.ACTION_VIEW.equals(intent.getAction())) uri = intent.getData();
+        else if (Intent.ACTION_SEND.equals(intent.getAction())) uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (uri == null) return;
+        intent.setAction(Intent.ACTION_MAIN);  // only once, also after rotation
+        pendingAddon = uri;
+    }
+
+    private void installPendingAddon() {
+        final Uri uri = pendingAddon;
+        if (uri == null) return;
+        pendingAddon = null;
+        // Give the native side a moment to start before it hears about the new pack.
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> new Thread(() -> {
+            String message;
+            try {
+                String id = installModPack(uri);
+                try {
+                    sendText(RESULT_PACK_IMPORTED, id);
+                } catch (UnsatisfiedLinkError e) {
+                    // the native library is not loaded yet: the pack is in place and is found on the next start
+                }
+                message = str(R.string.modpack_imported);
+            } catch (IOException | RuntimeException e) {
+                message = str(R.string.pack_error, e.getMessage());
+            }
+            final String text = message;
+            runOnUiThread(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
+        }, "addon-open").start(), 1500);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        if (pendingAddon == null) takeAddon(getIntent());
+        installPendingAddon();
         if (music != null && musicVolume > 0) music.start();
         registerReceiver(batteryReceiver, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     }
