@@ -122,6 +122,7 @@ void taperBox(std::vector<float>& o, float z0, float hx0, float hy0, float z1, f
 namespace {
 float g_bowDraw = 0;
 bool g_bowArrow = false;
+float g_holdRoll = -100;  // > -50: the roll about the handle in third person (the bow turns its belly forward)
 float g_holdAngle = 0;  // > 0: tilt of the handle above the forward axis (third person), else the first-person pose
 // A box along a line in the model's x/z plane, y is thickness (corners ordered like taperBox).
 void hexa(std::vector<float>& o, const float P[8][3]) {
@@ -160,7 +161,7 @@ void seg(std::vector<float>& o, float x0, float z0, float x1, float z1, float w,
 
 void setBowDraw(float d) { g_bowDraw = d; }
 void setBowArrow(bool on) { g_bowArrow = on; }
-void setToolHoldAngle(float rad) { g_holdAngle = rad; }
+void setToolHoldAngle(float rad, float roll) { g_holdAngle = rad, g_holdRoll = roll; }
 
 void appendToolModel(Tool3D which, int headTile, int handleTile, float light, const std::function<Vec3(const Vec3&)>& map,
                      std::vector<Vertex>& out) {
@@ -169,7 +170,7 @@ void appendToolModel(Tool3D which, int headTile, int handleTile, float light, co
     // The axe is held more upright and rolled about its handle so the blade points forward and away
     // from the player (the head is seen at an angle, like a real axe held out), not flat to the view.
     const bool axe = true;  // every tool is held like the axe: steeper, rolled so the head faces forward
-    const float angle = g_holdAngle > 0 ? g_holdAngle : axe ? 1.0f : 0.78539816f, roll = axe ? -0.96f : 0.0f, len = axe ? 1.0f : 1.05f;
+    const float angle = g_holdAngle > 0 ? g_holdAngle : axe ? 1.0f : 0.78539816f, roll = g_holdRoll > -50 ? g_holdRoll : axe ? -0.96f : 0.0f, len = axe ? 1.0f : 1.05f;
     const float ca = std::cos(angle), sa = std::sin(angle), cr = std::cos(roll), sr = std::sin(roll);
     auto local = [&](float x, float y, float z) {
         const float xr = x * cr - y * sr, yr = x * sr + y * cr;

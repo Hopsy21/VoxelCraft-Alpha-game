@@ -25,6 +25,7 @@ struct PlayerPose {
     // 2.2.0 preview: livelier animations.
     bool lively = false;     // arms sway apart a little and breathe, the body bobs while walking
     float time = 0;          // seconds, for the idle breathing
+    bool bowArrow = false;   // an arrow is nocked on the string while the bow is drawn
     float bow = 0;           // 0..1 drawing the bow: both arms up, the right one pulling the string
     // 2.5.0 preview build 5: the body follows what the player does.
     float crouch = 0;        // 0..1 crouched: the upper body leans forward, the model sinks a little

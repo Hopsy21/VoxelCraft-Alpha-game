@@ -39,6 +39,8 @@ public:
         Vec3 pos, target;
         float yaw = 0, pitch = 0, targetYaw = 0, phase = 0, swing = 0;
         float attack = 1, place = 1;
+        float bow = 0;          // how far the bow is drawn (0 = not drawing)
+        bool bowArrow = false;  // an arrow is nocked
         ItemId held = 0, armor[4] = {};
         bool riding = false;
         bool posed = false;  // got at least one pose

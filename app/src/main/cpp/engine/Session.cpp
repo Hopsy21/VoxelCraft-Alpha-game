@@ -2085,7 +2085,10 @@ void Session::touchUp(int id, float x, float y, double time) {
         case Touch::Look:
             if (state_.inventory.slots[state_.selectedSlot].id == BOW) {
                 // Hold to draw the bow, let go to shoot where the finger points.
-                if (bowCharge_ >= 0.15f) shootArrow(rayThroughScreen(x, y), bowCharge_);
+                if (bowCharge_ >= 0.15f) {
+                    shootArrow(rayThroughScreen(x, y), bowCharge_);
+                    bowReleaseFrom_ = bowCharge_, bowRelease_ = 0.18f;
+                }
                 bowCharge_ = 0;
                 break;
             }
@@ -3795,6 +3798,7 @@ void Session::breakBlock(const RayHit& hit) {
 }
 
 void Session::updateMining(float dt, double time) {
+    bowRelease_ = std::max(0.0f, bowRelease_ - dt);
     if (state_.inventory.slots[state_.selectedSlot].id == BOW) {
         // Drawing the bow while a finger rests on the world (it takes a second to draw fully).
         bool holding = false;
@@ -5555,7 +5559,12 @@ PlayerPose Session::pose() const {
         // 2.2.0 preview: the arms breathe, the body dips as the legs stride apart, a bow is drawn.
         pose.lively = true;
         pose.time = clock_;
-        pose.bow = pose.held == BOW ? bowCharge_ : 0;
+        {
+            bool haveArrow = !survival();
+            for (const ItemStack& st : state_.inventory.slots) haveArrow |= st.id == ARROW && st.count > 0;
+            pose.bow = pose.held == BOW ? (bowCharge_ > 0 ? bowCharge_ : bowReleaseFrom_ * bowRelease_ / 0.18f) : 0;
+            pose.bowArrow = pose.held == BOW && bowCharge_ > 0.04f && haveArrow;
+        }
         if (!pose.riding) pose.feet.y -= std::fabs(std::sin(pose.swing)) * 0.06f;
     }
     return pose;

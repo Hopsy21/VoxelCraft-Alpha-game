@@ -37,6 +37,8 @@ public:
     std::vector<uint8_t> bytes();
     // False once a read ran past the end (all later reads return zeros).
     bool ok() const { return ok_; }
+    // True when nothing is left to read (fields added later at the end of a packet are optional).
+    bool atEnd() const { return pos_ >= d_.size(); }
 
 private:
     bool need(size_t n);

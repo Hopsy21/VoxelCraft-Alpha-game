@@ -539,6 +539,7 @@ private:
     std::vector<Vertex> tntVerts_, arrowVerts_;
     std::vector<Arrow> arrows_;
     float bowCharge_ = 0, forcedBow_ = -1;
+    float bowRelease_ = 0, bowReleaseFrom_ = 0;  // after a shot the drawn string snaps back over a moment (third person)
     void updateArrows(float dt);
     // 1.5.0: fireballs spat by Huskings.
     struct Fireball {

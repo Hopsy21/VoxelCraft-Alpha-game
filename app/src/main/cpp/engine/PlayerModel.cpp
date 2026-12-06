@@ -291,11 +291,18 @@ std::vector<Vertex> buildPlayerExtras(const PlayerPose& pose) {
             int headTile = 0, handleTile = 0;
             if (toolModelFor(pose.held, m3, headTile, handleTile)) {
                 // 3D tool, bow or flint: the same model and angle as in first person, handle in the fist.
+                // Tools and flint sit in the hand exactly as in first person (same tilt and roll). The bow is held out
+                // upright instead: the belly curves away from the player and the string is on the player's side.
+                if (pose.held == BOW) {
 #if TP_STYLE == 0
-                setToolHoldAngle(pose.held == BOW ? 0.17f : 0.585f);  // relative to the arm: the handle ends up 45 degrees up
+                    setToolHoldAngle(0.17f, 3.14159265f);
 #else
-                setToolHoldAngle(0.12f);
+                    setToolHoldAngle(0.62f, 3.14159265f);
 #endif
+                    setBowDraw(pose.bow);
+                    setBowArrow(pose.bowArrow);
+                } else
+                    setToolHoldAngle(0);
                 appendToolModel(m3, headTile, handleTile, 0.95f, [&](const Vec3& q) {
                     const Vec3 d = q * size;
                     Vec3 p(hand.x + d.z, hand.y + d.y, hand.z - d.x);
