@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "third_party/stb/stb_image.h"  // implementation lives in TexturePack.cpp
 #include "VcBuiltin.h"
 #include "VcData.h"
 #include "Voice.h"
@@ -141,6 +142,7 @@ bool Game::onSurfaceCreated() {
     hasSurface_ = true;
     loadTextures();
     renderer_.setGuiTexture(font_.rgba(), Font::kTexW, Font::kTexH);
+    uploadTitleLogo();
     loadSkins();  // uploads the skin atlas and the worn skin
     meshedWorld_ = nullptr;  // GPU meshes were lost together with the old context
     for (Multiplayer::Player& p : lan_.players()) p.skinDirty = true;
@@ -2177,6 +2179,18 @@ std::vector<std::string> Game::wrapText(const std::string& source, float width) 
     return lines;
 }
 
+// 3.1.0: the title logo "Dark deepstone" (logo 6) is a picture; decoded once per GL context.
+#include "TitleLogo.inc"
+void Game::uploadTitleLogo() {
+    int w = 0, h = 0, n = 0;
+    stbi_uc* px = stbi_load_from_memory(kTitleLogoPng, (int)sizeof(kTitleLogoPng), &w, &h, &n, 4);
+    if (!px) return;
+    std::vector<uint8_t> rgba(px, px + (size_t)w * h * 4);
+    stbi_image_free(px);
+    logoW_ = w, logoH_ = h;
+    renderer_.setLogoTexture(rgba, w, h);
+}
+
 void Game::menuWindow(float& x, float& y, float& w, float& h, bool logo) {
     const float W = ui_.width(), H = ui_.height();
     ui_.fill(0, 0, W, H, {0, 0, 0, 0.35f});
@@ -2279,24 +2293,16 @@ void Game::titleScreen() {
         // splash hovering up and down beside it.
         const float bob = std::round((float)std::sin(now_ * 1.6) * 2);
         const float logoY = std::floor(H * 0.07f) + bob;
-        const Color outline{0.06f, 0.13f, 0.08f, 1}, cream{0.96f, 0.88f, 0.66f, 1};
-        for (int ox = -2; ox <= 2; ox += 2)
-            for (int oy = -2; oy <= 2; oy += 2)
-                if (ox || oy) ui_.textCentered(W / 2 + ox, logoY + oy, "VOXELCRAFT", outline, 4);
-        ui_.textCentered(W / 2 + 4, logoY + 5, "VOXELCRAFT", {0, 0, 0, 0.4f}, 4);
-        ui_.textCentered(W / 2, logoY, "VOXELCRAFT", cream, 4);
-        // The shine: one letter at a time lights up gold, left to right, every few seconds.
-        {
-            const std::string logo = "VOXELCRAFT";
-            const float lw = ui_.textWidth(logo, 4), lx = W / 2 - lw / 2;
-            const int lit = (int)std::fmod(now_ * 6, 30.0);
-            if (lit < (int)logo.size()) {
-                const float off = ui_.textWidth(logo.substr(0, (size_t)lit), 4);
-                ui_.text(lx + off, logoY, logo.substr((size_t)lit, 1), {1.0f, 0.95f, 0.55f, 1}, 4, false);
-            }
+        const Color cream{0.96f, 0.88f, 0.66f, 1};
+        // 3.1.0: the stone-and-moss picture logo (logo 6), whole pixels so it stays sharp.
+        if (logoW_ > 0) {
+            const float lw = std::floor(std::min(W * 0.62f, 380.0f)), lh = std::floor(lw * logoH_ / logoW_);
+            ui_.image(TexLogo, std::floor(W / 2 - lw / 2), logoY, lw, lh, 0, 0, 1, 1);
+            ui_.textCentered(W / 2, logoY + lh + 4, "BY VOXELSOFTWORKS", Color{1.0f, 0.82f, 0.3f, 1}, 1);
+        } else {
+            ui_.textCentered(W / 2, logoY, "VOXELCRAFT", cream, 4);
+            ui_.textCentered(W / 2, logoY + 44, "BY VOXELSOFTWORKS", Color{0.9f, 0.75f, 0.35f, 1}, 1);
         }
-        ui_.textCentered(W / 2, logoY + 44, "VOXEL SURVIVAL", cream, 1.5f);
-        ui_.textCentered(W / 2, logoY + 58, "BY VOXELSOFTWORKS", Color{0.9f, 0.75f, 0.35f, 1}, 1);
         const float lift = (float)std::sin(now_ * 2.2) * 3, pulse = 1 + 0.05f * (float)std::sin(now_ * 4.4);
         const std::string splash = kSplashes[splash_ % kSplashCount];
         const float logoRight = W / 2 + ui_.textWidth("VOXELCRAFT", 4) / 2;
@@ -3393,16 +3399,17 @@ void Game::settingsScreen() {
     menuWindow(x, y, w, h, true);
     // 1.5.7: graphics and shaders have a tab of their own, shown after Video.
     // 2.2.0: "Display" (HUD, map, letters) has a tab of its own so no list runs over Back.
-    const char* tabs[] = {"Dotyk", "Video", "Zvuk", "Profil", "Globální zdroje", "Grafika", "Zobrazení"};
-    const int order[] = {0, 1, 5, 6, 2, 3, 4};
+    // 3.1.0: "Testing new features" gathers the trial switches that crowded Video and Display.
+    const char* tabs[] = {"Dotyk", "Video", "Zvuk", "Profil", "Globální zdroje", "Grafika", "Zobrazení", "Testování novinek"};
+    const int order[] = {0, 1, 5, 6, 7, 2, 3, 4};
     const float tabW = std::min(150.0f, std::floor(w * 0.3f));
-    const float tabStep = std::min(26.0f, std::floor((h - 4) / 7));
-    for (int i = 0; i < 7; ++i)
+    const float tabStep = std::min(26.0f, std::floor((h - 4) / 8));
+    for (int i = 0; i < 8; ++i)
         if (ui_.button(x, y + i * tabStep, tabW, tabStep - 4, tabs[order[i]], true, settingsTab_ == order[i])) settingsTab_ = order[i];
 
     float px = x + tabW + 8, pw = w - tabW - 8;
     ui_.frame(px, y, pw, h - 4, kPanelInner, kSeparator);
-    const char* titles[] = {"Nastavení dotyku", "Nastavení videa", "Zvuk", "Profil", "Globální zdroje", "Grafika a shadery", "Zobrazení a HUD"};
+    const char* titles[] = {"Nastavení dotyku", "Nastavení videa", "Zvuk", "Profil", "Globální zdroje", "Grafika a shadery", "Zobrazení a HUD", "Testování nových funkcí"};
     ui_.text(px + 8, y + 7, titles[settingsTab_], kTitle, 1, false);
 
     // 3.0.2 test: the rows scroll (drag them) when they do not fit above Back, so none go off a small screen.
@@ -3475,31 +3482,31 @@ void Game::settingsScreen() {
         if (ui_.dropdown(cx - 100, ry + 2, 100, 18, cams[settings_.cameraMode])) settings_.cameraMode = (settings_.cameraMode + 1) % 3;
         endRow();
         check("Pohupování kamery", "", settings_.viewBobbing);
-        {
-            row("Barva menu", "Zelená, modrá, fialová, červená, oranžová, šedá, černá");
-            const char* tn[] = {"Zelená", "Modrá", "Fialová", "Červená", "Oranžová", "Šedá", "Černá"};
-            if (ui_.dropdown(cx - 100, ry + 2, 100, 18, tn[settings_.uiTint])) settings_.uiTint = (settings_.uiTint + 1) % 6;
-            endRow();
-            row("Rozložení ovládání", "Přesuň tlačítka, hotbar a mapu");
-            if (ui_.button(cx - 100, ry + 2, 100, 18, "Upravit")) layoutEdit_ = true;
-            endRow();
-            row("Styl písma", "Tučné, kurzíva nebo tenké");
-            const char* fv[] = {"Normální", "Tučné", "Kurzíva", "Tenké"};
-            if (ui_.dropdown(cx - 100, ry + 2, 100, 18, fv[settings_.fontVariant])) settings_.fontVariant = (settings_.fontVariant + 1) % 4;
-            endRow();
-        }
-    } else if (settingsTab_ == 6) {
-        check("Mapa", "Vpravo nahoře, ťuknutím se zvětší", settings_.showMap);
-        check("Skrýt GUI", "Jen svět, třeba na snímky", settings_.hideGui);
-        // 3.0.3 test: one switch for the live portal view - the simple picture for weak devices and the
-        // seamless trip come with it by themselves, and the debug lines are gone from player builds.
-        if (!kClassicEdition) check("Živý pohled portálem (zkušební)", "Druhý svět je vidět v portálu a cesta je plynulá", settings_.portalView);
-        check("Padající listí", "Ze stromů se snáší listí", settings_.fallingLeaves);
+    } else if (settingsTab_ == 7) {
+        ui_.text(px + 8, ry + 4, tr("Zkušební funkce - mohou se ještě měnit."), kTextDim, 1, false, pw - 16);
+        ry += 16;
+        if (!kClassicEdition) check("Živý pohled portálem", "Druhý svět je vidět v portálu a cesta je plynulá", settings_.portalView);
         {
             const bool was = settings_.fastLeaves;
             check("Rychlé listí", "Plné koruny stromů, plynulejší na slabších zařízeních", settings_.fastLeaves);
             if (settings_.fastLeaves != was && session_) session_->forceRemesh(renderer_);
         }
+        row("Barva menu", "Zelená, modrá, fialová, červená, oranžová, šedá, černá");
+        {
+            const char* tn[] = {"Zelená", "Modrá", "Fialová", "Červená", "Oranžová", "Šedá", "Černá"};
+            if (ui_.dropdown(cx - 100, ry + 2, 100, 18, tn[settings_.uiTint])) settings_.uiTint = (settings_.uiTint + 1) % 7;
+        }
+        endRow();
+        row("Styl písma", "Tučné, kurzíva nebo tenké");
+        {
+            const char* fv[] = {"Normální", "Tučné", "Kurzíva", "Tenké"};
+            if (ui_.dropdown(cx - 100, ry + 2, 100, 18, fv[settings_.fontVariant])) settings_.fontVariant = (settings_.fontVariant + 1) % 4;
+        }
+        endRow();
+    } else if (settingsTab_ == 6) {
+        check("Mapa", "Vpravo nahoře, ťuknutím se zvětší", settings_.showMap);
+        check("Skrýt GUI", "Jen svět, třeba na snímky", settings_.hideGui);
+        check("Padající listí", "Ze stromů se snáší listí", settings_.fallingLeaves);
         if (!kClassicEdition) check("Písmo Voxel", "Čitelné pixelové písmo s malými písmeny", settings_.voxelFont);
         if (kFeatures220 && !settings_.voxelFont) check("Písmo Tiny Caps", "Nové písmo z balíčku Specific txt", settings_.tinyCaps);
     } else if (settingsTab_ == 5) {

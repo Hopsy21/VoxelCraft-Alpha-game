@@ -15,5 +15,7 @@ extern std::vector<uint8_t> skins, playerSkin;
 extern int skinsW, skinsH, modelVertices, particleVertices, remoteModels;
 extern std::vector<Vertex> handSkin, handAtlas;
 extern std::vector<uint8_t> map;  // map image (minimap or a paper sheet)
+extern std::vector<uint8_t> logo;  // the title logo picture
+extern int logoW, logoH;
 extern int mapW, mapH;  // last first-person hand
 }  // namespace vc::capture

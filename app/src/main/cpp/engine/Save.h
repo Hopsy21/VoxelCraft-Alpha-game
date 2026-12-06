@@ -147,7 +147,7 @@ struct Settings {
     bool immersivePortal = false;  // update 5 (test, default OFF): travel through portals without the loading screen
     int uiTint = 0;             // update 2 (test): menu colour 0 default, 1 blue, 2 purple, 3 red, 4 orange, 5 grey
     int fontVariant = 0;        // update 1 (test): 0 normal, 1 bold, 2 italic, 3 thin
-    bool voxelFont = true;      // 3.0.2: the readable "Voxel" pixel letters (over Tiny Caps)
+    bool voxelFont = false;     // 3.0.2 (off again in 3.1.0: the 3.0.0 letters are back by default): the readable "Voxel" pixel letters (over Tiny Caps)
     bool tinyCaps = true;       // 2.2.0 preview: the Tiny Caps letters (preview edition only)
     Season season = Season::None;
 };

@@ -267,13 +267,14 @@ void Renderer::shutdown() {
     if (skin_) glDeleteTextures(1, &skin_);
     if (skinAtlas_) glDeleteTextures(1, &skinAtlas_);
     if (map_) glDeleteTextures(1, &map_);
+    if (logo_) glDeleteTextures(1, &logo_);
     for (GLuint& t : remoteSkins_) {
         if (t) glDeleteTextures(1, &t);
         t = 0;
     }
     if (modelVao_) glDeleteVertexArrays(1, &modelVao_);
     if (modelVbo_) glDeleteBuffers(1, &modelVbo_);
-    skin_ = skinAtlas_ = map_ = modelVao_ = modelVbo_ = 0;
+    skin_ = skinAtlas_ = map_ = logo_ = modelVao_ = modelVbo_ = 0;
     if (worldProg_) glDeleteProgram(worldProg_);
     if (uiProg_) glDeleteProgram(uiProg_);
     glDeleteVertexArrays(1, &uiVao_);
@@ -417,6 +418,10 @@ void Renderer::setSkinAtlas(const std::vector<uint8_t>& rgba, int width, int hei
 
 void Renderer::setMapTexture(const std::vector<uint8_t>& rgba, int width, int height) {
     uploadNearest(map_, rgba, width, height);
+}
+
+void Renderer::setLogoTexture(const std::vector<uint8_t>& rgba, int width, int height) {
+    uploadNearest(logo_, rgba, width, height);
 }
 
 void Renderer::setRemoteSkin(int slot, const std::vector<uint8_t>& rgba) {
@@ -898,7 +903,7 @@ void Renderer::drawUi(const UiList& list, float guiWidth, float guiHeight) {
     int first = 0;
     for (auto [tex, count] : list.runs) {
         glUniform1i(uUiUseTex_, tex != TexNone);
-        if (tex != TexNone) glBindTexture(GL_TEXTURE_2D, tex == TexAtlas ? atlas_ : tex == TexSkins ? skinAtlas_ : tex == TexMap ? map_ : gui_);
+        if (tex != TexNone) glBindTexture(GL_TEXTURE_2D, tex == TexAtlas ? atlas_ : tex == TexSkins ? skinAtlas_ : tex == TexMap ? map_ : tex == TexLogo ? logo_ : gui_);
         glDrawArrays(GL_TRIANGLES, first, count);
         first += count;
     }

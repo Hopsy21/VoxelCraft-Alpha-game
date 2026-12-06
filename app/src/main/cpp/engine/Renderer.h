@@ -38,6 +38,8 @@ public:
     void setSkinAtlas(const std::vector<uint8_t>& rgba, int width, int height);
     // The minimap image (UiTex TexMap).
     void setMapTexture(const std::vector<uint8_t>& rgba, int width, int height);
+    // 3.1.0: the title logo picture (UiTex TexLogo).
+    void setLogoTexture(const std::vector<uint8_t>& rgba, int width, int height);
     // Skins of other players in a LAN game, slots 0..kRemoteSkins-1.
     static constexpr int kRemoteSkins = 8;
     void setRemoteSkin(int slot, const std::vector<uint8_t>& rgba);
@@ -153,7 +155,7 @@ private:
 
     int width_ = 1, height_ = 1;
     int atlasSize_ = 0;
-    GLuint worldProg_ = 0, uiProg_ = 0, atlas_ = 0, gui_ = 0, skin_ = 0, skinAtlas_ = 0, map_ = 0;
+    GLuint worldProg_ = 0, uiProg_ = 0, atlas_ = 0, gui_ = 0, skin_ = 0, skinAtlas_ = 0, map_ = 0, logo_ = 0;
     GLuint remoteSkins_[kRemoteSkins] = {};
     GLuint modelVao_ = 0, modelVbo_ = 0;
     Mat4 lastMvp_;

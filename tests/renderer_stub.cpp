@@ -14,6 +14,8 @@ int skinsW = 0, skinsH = 0, modelVertices = 0, particleVertices = 0, remoteModel
 std::vector<Vertex> handSkin, handAtlas;
 std::vector<uint8_t> map;
 int mapW = 64, mapH = 64;
+std::vector<uint8_t> logo;
+int logoW = 1, logoH = 1;
 }  // namespace capture
 
 bool Renderer::init() { return true; }
@@ -68,6 +70,11 @@ void Renderer::setMapTexture(const std::vector<uint8_t>& rgba, int width, int he
     capture::map = rgba;
     capture::mapW = width;
     capture::mapH = height;
+}
+void Renderer::setLogoTexture(const std::vector<uint8_t>& rgba, int w, int h) {
+    capture::logo = rgba;
+    capture::logoW = w;
+    capture::logoH = h;
 }
 void Renderer::drawParticles(const std::vector<Vertex>& verts) { capture::particleVertices = (int)verts.size(); }
 void Renderer::drawFirstPerson(const std::vector<Vertex>& skinVerts, const std::vector<Vertex>& atlasVerts) {
