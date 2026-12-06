@@ -5176,7 +5176,7 @@ void Session::portalView(Renderer& renderer, const Settings& settings) {
         warm_->request(*far, bcx, bcz, 3, 1, hasMesh);
         warm_->request(*far, fcx, fcz, 3, weak ? 2 : 3, hasMesh);
     } else {
-        warm_->request(*far, fcx, fcz, 2, weak ? 1 : 2, hasMesh);
+        warm_->request(*far, fcx, fcz, weak ? 4 : 2, weak ? 3 : 2, hasMesh);  // 3.0.2 test: weak tier saw only 1 chunk of far land (the rest was flat sky); now 3
     }
     bool genReady = true;
     for (int dx = -3; dx <= 3 && genReady; ++dx)
@@ -5222,7 +5222,7 @@ void Session::portalView(Renderer& renderer, const Settings& settings) {
         mobs_.buildVertices(fdi, clock_, pvFarEntVerts_);
         drops_.buildVertices(fdi, clock_, pvFarDropVerts_);
         pvFarEntVerts_.insert(pvFarEntVerts_.end(), pvFarDropVerts_.begin(), pvFarDropVerts_.end());
-        renderer.drawFarView(fc, far->dimension(), std::min(settings.renderDistance, weak ? 2 : 4) * (float)kChunkSize, settings.fov,
+        renderer.drawFarView(fc, far->dimension(), std::min(settings.renderDistance, weak ? 3 : 4) * (float)kChunkSize, settings.fov,
                              &pvFarEntVerts_);
         pvLastFc_ = fc.pos, pvLastYaw_ = fc.yaw;
         pvFarDrawn_ = true;
