@@ -4,6 +4,8 @@
 
 #include "Mesher.h"
 #include "Blocks.h"
+#include "ItemModel.h"
+#include "Items.h"
 
 namespace vc {
 
@@ -48,5 +50,8 @@ private:
 void buildFirstPerson(const HandAnimator& hand, float light, std::vector<Vertex>& skin, std::vector<Vertex>& atlas, float bowCharge = 0);
 // 1.5.7: a shield or torch in the off hand, appended to `atlas` (other items are not shown).
 void buildOffhandFirstPerson(ItemId id, bool raised, const HandAnimator& hand, float light, std::vector<Vertex>& atlas);
+
+// The 3D model, head tile and handle tile used for a held tool, bow or flint and steel (false: a flat item).
+bool toolModelFor(ItemId id, Tool3D& model, int& headTile, int& handleTile);
 
 }  // namespace vc

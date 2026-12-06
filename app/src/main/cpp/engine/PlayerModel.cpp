@@ -6,6 +6,7 @@
 #include "Blocks.h"
 #include "Items.h"
 #include "ItemModel.h"
+#include "FirstPerson.h"
 
 namespace vc {
 
@@ -255,7 +256,19 @@ std::vector<Vertex> buildPlayerExtras(const PlayerPose& pose) {
             const ToolKind kind = toolKind(pose.held);
             const bool tool = kind != ToolKind::None || pose.held == HOE || pose.held == BRUSHER || pose.held == BOW;
             const Vec3 grip = tool ? Vec3(2.5f / 16 - 0.5f, 0.5f - 13.5f / 16, 0) : Vec3(0, -0.3f, 0);
-            const float size = tool ? 11 : 8;  // model pixels across the sprite
+            const float size = tool ? 14 : 8;  // model pixels across the sprite
+            Tool3D m3;
+            int headTile = 0, handleTile = 0;
+            if (toolModelFor(pose.held, m3, headTile, handleTile)) {
+                // 3D tool, bow or flint: the same model and angle as in first person, handle in the fist.
+                setToolHoldAngle(0.5f);
+                appendToolModel(m3, headTile, handleTile, 0.95f, [&](const Vec3& q) {
+                    const Vec3 d = q * size;
+                    Vec3 p(hand.x + d.z, hand.y + d.y, hand.z - d.x);
+                    return modelToWorld(pose, p, {6, 22, 0}, ra, rightArmRoll(pose));
+                }, out);
+                setToolHoldAngle(0);
+            } else
             appendItemModel(tileFor(pose.held, F_SOUTH), 0.95f, 1 / 16.0f, [&](const Vec3& q) {
                 // Sprite x runs forward (-z), sprite y up, its thickness across the hand (x).
                 const Vec3 d = (q - grip) * size;

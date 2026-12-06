@@ -31,7 +31,7 @@ constexpr double kBreakRepeat = 0.25;   // creative: repeated breaking while hol
 constexpr double kSurvivalDelay = 0.15; // survival: mining starts after this
 constexpr double kDoubleTap = 0.3;      // double-tap jump toggles creative flight
 constexpr float kLookPerGuiPixel = 0.016f;
-constexpr float kPortalDelay = 2.0f;
+constexpr float kPortalDelay = 0.5f;  // short: a normal walk through the opening always travels, no waiting inside
 constexpr float kMaxHealth = 20, kMaxFood = 20, kMaxAir = 15;
 constexpr float kAutosave = 60;
 
@@ -4119,7 +4119,7 @@ void Session::updatePortal(float dt) {
     if (portalCooldown_) return;
     portalTime_ += dt;
     travelSeamless = false;
-    if (settings_.immersivePortal && portalTime_ > 0.2f) {
+    if (!kClassicEdition && portalTime_ > 0.0f) {  // the far side's land is prepared at once, so there is no loading screen
         // Update 5 (test, setting off by default): get the far side's land ready while the swirl builds up,
         // so the trip needs no loading screen. Only chunks are made here; the portal itself is built on arrival.
         // If the land is not ready 3 seconds after the usual delay, the trip goes the old way (loading screen).
@@ -4133,7 +4133,7 @@ void Session::updatePortal(float dt) {
             for (int dx = -2; dx <= 2 && ready; ++dx)
                 for (int dz = -2; dz <= 2 && ready; ++dz)
                     if (!target->getChunk(tcx + dx, tcz + dz)) ready = false;
-            if (portalTime_ >= kPortalDelay && !ready && portalTime_ < kPortalDelay + 3.0f) return;  // still getting ready
+            if (portalTime_ >= kPortalDelay && !ready && portalTime_ < kPortalDelay + 1.0f) return;  // still getting ready
         }
         travelSeamless = ready;
         dbgReady_ = ready;
@@ -4293,8 +4293,31 @@ void Session::travelThroughPortal() {
         return;
     }
     int tx = (int)std::floor(player_.pos.x * factor), tz = (int)std::floor(player_.pos.z * factor);
-    target->ensureChunksAround(floorDiv(tx, kChunkSize), floorDiv(tz, kChunkSize), 3, 64);
-    const Vec3 base = findOrBuildPortal(*target, tx, tz, pb == VOID_PORTAL);
+    // The way back: a portal that was just arrived through leads to the portal it was entered from, and the other
+    // way round. (Before, the return trip searched only 16 blocks around the scaled spot, and from the Nether that is
+    // up to 8 times too close, so it built a new Overworld portal instead of using the old one.)
+    Vec3 base;
+    bool linked = false;
+    auto flat = [](const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.z - b.z); };
+    for (auto it = portalPairs_.rbegin(); it != portalPairs_.rend(); ++it) {  // newest trip first
+        const PortalPair& pr = *it;
+        const bool fwd = pr.a == world_ && pr.b == target && flat(player_.pos, pr.aBase) < 8.0f;
+        const bool back = pr.b == world_ && pr.a == target && flat(player_.pos, pr.bBase) < 8.0f;
+        if (!fwd && !back) continue;
+        const Vec3 to = fwd ? pr.bBase : pr.aBase;
+        target->ensureChunksAround(floorDiv((int)std::floor(to.x), kChunkSize), floorDiv((int)std::floor(to.z), kChunkSize), 3, 64);
+        if (target->getBlock((int)std::floor(to.x), (int)std::floor(to.y), (int)std::floor(to.z)) != pb) continue;  // it was broken
+        base = to;
+        linked = true;
+        break;
+    }
+    if (!linked) {
+        const int radius = factor < 1.0f ? (int)(16.0f / factor) : 16;
+        target->ensureChunksAround(floorDiv(tx, kChunkSize), floorDiv(tz, kChunkSize), factor < 1.0f ? 5 : 3, 64);
+        base = findOrBuildPortal(*target, tx, tz, pb == VOID_PORTAL, std::min(radius, 64));
+        portalPairs_.push_back({world_, player_.pos, target, base});
+        if (portalPairs_.size() > 24) portalPairs_.erase(portalPairs_.begin());
+    }
     // 3.0.3: the window rule for the classic trip too - the same transform the live view and the seamless
     // trip use: he steps out through the matching face of the far portal, facing the matching way, so what
     // he saw through the window is where he arrives. Without the pair of clusters the old behaviour stays.
@@ -5479,6 +5502,12 @@ void Session::render(Renderer& renderer, Ui& ui, const Settings& settings, bool 
         float light = world_->dimension() != Dimension::Overworld ? 0.8f
                       : (int)std::floor(e.y) >= world_->skyHeight((int)std::floor(e.x), (int)std::floor(e.z)) ? 1.0f
                                                                                                              : 0.55f;
+        {
+            // The nocked arrow shows only when a shot is possible (creative shoots for free).
+            bool haveArrow = !survival();
+            for (const ItemStack& st : state_.inventory.slots) haveArrow |= st.id == ARROW && st.count > 0;
+            setBowArrow(haveArrow);
+        }
         buildFirstPerson(hand_, light, handSkin_, handAtlas_, kFeatures220 ? bowCharge_ : 0);
         buildOffhandFirstPerson(state_.offhand.id, player_.sneaking, hand_, light, handAtlas_);
         renderer.drawFirstPerson(handSkin_, handAtlas_);
@@ -5972,7 +6001,7 @@ void Session::drawHud(Ui& ui) const {
     Layout l = layout();
     const float W = guiW_, H = guiH_;
 
-    if (portalTime_ > 0 && !pvDraw_) ui.fill(0, 0, W, H, {0.45f, 0.1f, 0.75f, std::min(portalTime_ / kPortalDelay, 1.0f) * 0.75f});
+    // No purple wash while standing in a portal any more: the portal blocks show their normal swirl.
     if (state_.inventory.slots[state_.selectedSlot].id == BOSS_COMPASS) {
         // The arena compass: an arrow towards the nearest arena whose boss still lives.
         const float cx = W / 2, cy = 52, r = 13;

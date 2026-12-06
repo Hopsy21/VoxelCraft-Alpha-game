@@ -1421,7 +1421,7 @@ void Game::frame(double time) {
                 // to be announced as the Overworld).
                 const Dimension d = session_->currentWorld().dimension();
                 bool seamless = false;
-                if (((settings_.immersivePortal && settings_.perfTier != 1) || settings_.portalView) && !kClassicEdition && session_->travelSeamless) {
+                if (!kClassicEdition && session_->travelSeamless) {
                     World& w = session_->currentWorld();
                     const Vec3 pp = session_->player().pos;
                     const int pcx = floorDiv((int)std::floor(pp.x), kChunkSize), pcz = floorDiv((int)std::floor(pp.z), kChunkSize);

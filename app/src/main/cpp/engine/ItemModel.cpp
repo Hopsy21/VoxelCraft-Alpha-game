@@ -121,6 +121,8 @@ void taperBox(std::vector<float>& o, float z0, float hx0, float hy0, float z1, f
 
 namespace {
 float g_bowDraw = 0;
+bool g_bowArrow = false;
+float g_holdAngle = 0;  // > 0: tilt of the handle above the forward axis (third person), else the first-person pose
 // A box along a line in the model's x/z plane, y is thickness (corners ordered like taperBox).
 void hexa(std::vector<float>& o, const float P[8][3]) {
     const int F[6][4] = {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {3, 7, 6, 2}, {0, 4, 7, 3}, {1, 2, 6, 5}};
@@ -157,6 +159,8 @@ void seg(std::vector<float>& o, float x0, float z0, float x1, float z1, float w,
 }  // namespace
 
 void setBowDraw(float d) { g_bowDraw = d; }
+void setBowArrow(bool on) { g_bowArrow = on; }
+void setToolHoldAngle(float rad) { g_holdAngle = rad; }
 
 void appendToolModel(Tool3D which, int headTile, int handleTile, float light, const std::function<Vec3(const Vec3&)>& map,
                      std::vector<Vertex>& out) {
@@ -165,7 +169,7 @@ void appendToolModel(Tool3D which, int headTile, int handleTile, float light, co
     // The axe is held more upright and rolled about its handle so the blade points forward and away
     // from the player (the head is seen at an angle, like a real axe held out), not flat to the view.
     const bool axe = true;  // every tool is held like the axe: steeper, rolled so the head faces forward
-    const float angle = axe ? 1.0f : 0.78539816f, roll = axe ? -0.96f : 0.0f, len = axe ? 1.0f : 1.05f;
+    const float angle = g_holdAngle > 0 ? g_holdAngle : axe ? 1.0f : 0.78539816f, roll = axe ? -0.96f : 0.0f, len = axe ? 1.0f : 1.05f;
     const float ca = std::cos(angle), sa = std::sin(angle), cr = std::cos(roll), sr = std::sin(roll);
     auto local = [&](float x, float y, float z) {
         const float xr = x * cr - y * sr, yr = x * sr + y * cr;
@@ -243,14 +247,20 @@ void appendToolModel(Tool3D which, int headTile, int handleTile, float light, co
             const int N = 14;
             float px = 0, pz = 0.02f;
             for (int i = 1; i <= N; ++i) {
-                const float t = (float)i / N, z = 0.02f + 0.96f * t, x = -bulge * std::sin(3.14159265f * t);
+                const float t = (float)i / N, z = 0.02f + 0.96f * t, x = bulge * std::sin(3.14159265f * t);
                 const bool grip = t > 0.4f && t < 0.6f;
                 seg(wood, px, pz, x, z, grip ? 0.04f : 0.022f, grip ? 0.045f : 0.026f);
                 px = x; pz = z;
             }
-            const float pull = 0.03f + 0.17f * d;
+            const float pull = -(0.03f + 0.17f * d);
             seg(str, 0, 0.02f, pull, 0.50f, 0.006f, 0.006f);
             seg(str, pull, 0.50f, 0, 0.98f, 0.006f, 0.006f);
+            if (g_bowArrow && d > 0.04f) {
+                // The arrow is nocked on the string and pulled back with it, pointing at the target.
+                seg(wood, pull, 0.50f, 0.36f, 0.50f, 0.009f, 0.009f);
+                seg(str, 0.36f, 0.50f, 0.45f, 0.50f, 0.022f, 0.012f);
+                seg(str, pull, 0.50f, pull + 0.08f, 0.50f, 0.028f, 0.004f);
+            }
             add(wood.data(), nullptr, (int)wood.size() / 8, handleTile);
             add(str.data(), nullptr, (int)str.size() / 8, headTile);
             break;

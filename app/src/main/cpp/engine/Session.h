@@ -619,6 +619,8 @@ private:
     double lastJumpTap_ = -1;
     float portalTime_ = 0;
     bool portalCooldown_ = false;
+    struct PortalPair { World* a; Vec3 aBase; World* b; Vec3 bBase; };  // a trip made: the portal entered and the portal arrived at
+    std::vector<PortalPair> portalPairs_;
     // Portal view (test): the other world live inside a lit portal.
     void portalView(Renderer& renderer, const Settings& settings);
     std::vector<float> pvQuads_;

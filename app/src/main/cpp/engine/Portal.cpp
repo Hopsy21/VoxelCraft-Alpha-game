@@ -98,14 +98,17 @@ void collapsePortal(World& world, int x, int y, int z) {
     }
 }
 
-Vec3 findOrBuildPortal(World& world, int x, int z, bool voidPortal) {
+Vec3 findOrBuildPortal(World& world, int x, int z, bool voidPortal, int searchRadius) {
     const ItemId frame = voidPortal ? VOID_STONE : OBSIDIAN, portal = voidPortal ? VOID_PORTAL : PORTAL;
     // 1) Reuse a nearby portal: pick the closest lowest portal block.
     int bestDist = 1 << 30;
     Vec3 best;
     // (Reads the chunk arrays directly: this was 200 000 hash lookups, a visible stall on a phone.)
-    for (int dx = -kSearchRadius; dx <= kSearchRadius; ++dx)
-        for (int dz = -kSearchRadius; dz <= kSearchRadius; ++dz) {
+    // Coming back from a smaller-scale world (the Nether to the Overworld) one block of the far side is
+    // several here, so the old portal can lie far from the arrival point: the caller widens the search.
+    if (searchRadius < kSearchRadius) searchRadius = kSearchRadius;
+    for (int dx = -searchRadius; dx <= searchRadius; ++dx)
+        for (int dz = -searchRadius; dz <= searchRadius; ++dz) {
             const int wx = x + dx, wz = z + dz;
             const Chunk* c = world.getChunk(floorDiv(wx, kChunkSize), floorDiv(wz, kChunkSize));
             if (!c) continue;

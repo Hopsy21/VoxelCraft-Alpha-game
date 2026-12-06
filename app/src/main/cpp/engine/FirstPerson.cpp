@@ -185,6 +185,21 @@ float swingTimeFor(ItemId id) {
 }
 }  // namespace
 
+bool toolModelFor(ItemId id, Tool3D& model, int& headTile, int& handleTile) {
+    if (kClassicEdition) return false;
+    const ToolKind kind = toolKind(id);
+    handleTile = T_LOG_SIDE;
+    if (id == BOW) { model = Tool3D::Bow; headTile = T_WOOL; return true; }
+    if (id == FLINT_AND_STEEL || id == VOID_FLINT_AND_STEEL) {
+        model = Tool3D::Flint; headTile = id == FLINT_AND_STEEL ? T_FLINT : T_OBSIDIAN; handleTile = T_STEEL_BLOCK; return true;
+    }
+    if (kind == ToolKind::None && id != HOE) return false;
+    model = kind == ToolKind::Axe ? Tool3D::Axe : kind == ToolKind::Pickaxe ? Tool3D::Pickaxe
+          : kind == ToolKind::Shovel ? Tool3D::Shovel : kind == ToolKind::Sword ? Tool3D::Sword : Tool3D::Hoe;
+    headTile = toolHeadTile(id);
+    return true;
+}
+
 void HandAnimator::update(float dt, float walkSpeed, bool onGround, bool mining, ItemId held, int slot) {
     time_ += dt;
     // Tools with a wind-up (axe, pickaxe, shovel, hoe) swing a little slower.
