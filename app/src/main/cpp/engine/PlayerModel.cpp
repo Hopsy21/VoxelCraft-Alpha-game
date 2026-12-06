@@ -8,6 +8,10 @@
 #include "ItemModel.h"
 #include "FirstPerson.h"
 
+#ifndef TP_STYLE
+#define TP_STYLE 0  // 0 = A (Minecraft-like), 1 = B (raised arm)
+#endif
+
 namespace vc {
 
 namespace {
@@ -109,13 +113,24 @@ float rightArmAngle(const PlayerPose& pose) {
         Tool3D m3;
         int h1, h2;
         if (pose.held && toolModelFor(pose.held, m3, h1, h2)) {
+            auto ease = [](float x) { x = std::min(1.0f, std::max(0.0f, x)); return x * x * (3 - 2 * x); };
+#if TP_STYLE == 0
+            // Variant A (Minecraft-like): the arm hangs down a little forward, a strike swings it forward and down
+            // from the shoulder (about 90 degrees) and back. A bow is held out forward, string towards the player.
+            if (pose.held == BOW) return 1.45f - pose.headPitch * 0.3f;
+            const float rest = 0.2f - pose.swing * 0.15f;
+            if (pose.attack >= 1) return pose.place < 1 ? rest + std::sin(pose.place * 3.14159265f) * 0.5f : rest;
+            const float ta = pose.attack;
+            if (ta < 0.3f) return rest + (1.55f - rest) * ease(ta / 0.3f);
+            return 1.55f + (rest - 1.55f) * ease((ta - 0.3f) / 0.7f);
+#else
             const float rest = 0.95f - pose.swing * 0.25f;
             if (pose.attack >= 1) return pose.place < 1 ? rest + std::sin(pose.place * 3.14159265f) * 0.4f : rest;
             const float t = pose.attack;
-            auto ease = [](float x) { x = std::min(1.0f, std::max(0.0f, x)); return x * x * (3 - 2 * x); };
             if (t < 0.25f) return rest + (2.3f - rest) * ease(t / 0.25f);   // wind-up: arm up
             if (t < 0.55f) return 2.3f + (0.2f - 2.3f) * ease((t - 0.25f) / 0.30f);  // the blow: down in front
             return 0.2f + (rest - 0.2f) * ease((t - 0.55f) / 0.45f);        // back to the hold
+#endif
         }
     }
     // Positive angles swing the arm forward (towards -Z, where the model looks).
@@ -276,7 +291,11 @@ std::vector<Vertex> buildPlayerExtras(const PlayerPose& pose) {
             int headTile = 0, handleTile = 0;
             if (toolModelFor(pose.held, m3, headTile, handleTile)) {
                 // 3D tool, bow or flint: the same model and angle as in first person, handle in the fist.
+#if TP_STYLE == 0
+                setToolHoldAngle(pose.held == BOW ? 0.17f : 0.585f);  // relative to the arm: the handle ends up 45 degrees up
+#else
                 setToolHoldAngle(0.12f);
+#endif
                 appendToolModel(m3, headTile, handleTile, 0.95f, [&](const Vec3& q) {
                     const Vec3 d = q * size;
                     Vec3 p(hand.x + d.z, hand.y + d.y, hand.z - d.x);
