@@ -187,7 +187,7 @@ def title_card(t, dur):
     bottom = draw_logo(f, t, 430, 1500, shine_at=2.0)
     a = ease((t - 1.7) / 0.6)
     text(f, (W // 2, bottom + 70), "BY VOXELSOFTWORKS", 46, GOLD, a, anchor="mm")
-    text(f, (W // 2, bottom + 140), "A world of blocks. Yours to shape.", 36, WHITE, ease((t - 2.4) / 0.6), anchor="mm", outline=3)
+    text(f, (W // 2, bottom + 140), "Made with love and people with autism", 36, WHITE, ease((t - 2.4) / 0.6), anchor="mm", outline=3)
     return Image.blend(Image.new("RGB", (W, H), (0, 0, 0)), f.convert("RGB"), min(1, ease(t / 0.4)))
 
 
@@ -230,7 +230,8 @@ def end_card(t, dur):
         al = ease((t - 1.2 - 0.35 * i) / 0.5)
         text(f, (W // 2 - 30, 580 + i * 78), a_, 36, DIM, al, anchor="rm", outline=3)
         text(f, (W // 2 + 30, 580 + i * 78), b_, 40, WHITE, al, anchor="lm", outline=3)
-    text(f, (W // 2, 870), "VOXELCRAFT 1.0  ·  NOW ON GOOGLE PLAY", 40, GOLD, ease((t - 2.6) / 0.6), anchor="mm")
+    text(f, (W // 2, 820), "Made with love and people with autism", 34, WHITE, ease((t - 2.3) / 0.6), anchor="mm", outline=3, path=BOLD)
+    text(f, (W // 2, 885), "VOXELCRAFT 1.0.0.0  ·  NOW ON GOOGLE PLAY", 40, GOLD, ease((t - 2.6) / 0.6), anchor="mm")
     text(f, (W // 2, 960), "Footage from the game. Not affiliated with Mojang or Microsoft.", 24, DIM, ease((t - 3.0) / 0.6), anchor="mm",
          outline=2, path=BOLD)
     return Image.blend(f.convert("RGB"), Image.new("RGB", (W, H), (0, 0, 0)), ease((t - dur + 1.4) / 1.4))
@@ -239,6 +240,18 @@ def end_card(t, dur):
 ENGINE_NOT = ["Minecraft: Java Edition", "Minecraft: Bedrock Edition", "Minetest", "Luanti", "Hytale",
               "Survivalcraft 2", "Exploration Craft", "Craftsman", "Mini Block Craft", "Build Block Craft",
               "Crafting and Building", "Wild West Craft & MultiCraft", "PlanetCraft", "Pixel Gun 3D & Pixel Gun games"]
+
+
+def depth_card(t, dur):
+    f = blurred("t53_cave_mine", t, 0, 3, dur, r=10, dark=0.6)
+    im = _cache.get("depth")
+    if im is None:
+        im = _cache["depth"] = Image.open(os.path.join(ASSETS, "depth_slice.png")).convert("RGBA")
+    k = 0.96 + 0.04 * ease(t / dur)
+    w = im.resize((round(1760 * k), round(1760 * k * im.height / im.width)), Image.LANCZOS)
+    f.alpha_composite(w, ((W - w.width) // 2, (H - w.height) // 2 + 40))
+    text(f, (W // 2, 90), "HOW DEEP DO YOU DIG?", 64, GOLD, ease(t / 0.5), anchor="mm")
+    return f.convert("RGB")
 
 
 def watch_card(t, dur):
@@ -257,13 +270,13 @@ def watch_card(t, dur):
 
 def story_card(t, dur):
     f = blurred("h01_gemini_alpha", t, 3.0, None, dur, r=8, dark=0.6)
-    text(f, (W // 2, 200), "HOW VOXELCRAFT WAS MADE", 72, GOLD, ease(t / 0.5), anchor="mm")
-    rows = [("Put together by", "Technophobic, a man with autism"), ("Made", "with love for people"),
-            ("Built with", "uncompiled code  ·  Claude Code"), ("Co-help", "IMGMINE"), ("Sounds", "Minetest")]
-    for i, (a_, b_) in enumerate(rows):
-        al = ease((t - 0.6 - 0.35 * i) / 0.5)
-        text(f, (W // 2 - 30, 360 + i * 95), a_, 38, DIM, al, anchor="rm", outline=3, path=BOLD)
-        text(f, (W // 2 + 30, 360 + i * 95), b_, 44, WHITE, al, anchor="lm", outline=3, path=BOLD)
+    text(f, (W // 2, 210), "WHO MADE THE CONTENT", 72, GOLD, ease(t / 0.5), anchor="mm")
+    lines = ["I put together VoxelCraft as Technophobic, a man with autism,", "with love for people.",
+             "It is built from uncompiled code with Claude Code,", "and IMGMINE helped as co-developer.",
+             "The sounds come from Minetest."]
+    for i, ln in enumerate(lines):
+        text(f, (W // 2, 360 + i * 90 + (40 if i >= 2 else 0) + (40 if i >= 4 else 0)), ln, 44, WHITE,
+             ease((t - 0.5 - 0.4 * i) / 0.5), anchor="mm", outline=3, path=BOLD)
     return f.convert("RGB")
 
 
@@ -307,10 +320,17 @@ TIMELINE = [
     C("s19_1_desert", 3.0, caption="MODERN BIOMES", sub="Desert"),
     C("s19_2_mountains", 3.0, caption="MODERN BIOMES", sub="Mountains"),
     C("s19_3_ice_plains", 3.0, caption="MODERN BIOMES", sub="Ice Plains"),
+    C("t52_taiga_tour", 5.0, caption="MODERN BIOMES", sub="a walk through the taiga forest"),
     C("t40_tools", 5.4, caption="CRAFT YOUR TOOLS", sub="new axes, shovels and the brusher"),
+    C("t53_cave_mine", 5.4, a=0, b=5.6, caption="MINE THE DEPTHS", sub="coal, iron, bronze, steel and ruby"),
+    Card(depth_card, 6.0),
+    C("t51_house_start", 4.6, caption="BUILD ANYTHING", sub="block by block"),
+    C("t51_house_full", 5.0, caption="BUILD ANYTHING", sub="a whole house, block by block"),
     C("g03_archaeology", 4.6, a=0, b=5.0, caption="DIG UP THE PAST", sub="brush away the dust, find what is hidden"),
     C("b07_train", 4.0, a=0, b=3.4, caption="RIDE THE RAILS", sub="trains, crossings and a whole subway"),
-    C("c05_corner_biomes", 4.4, caption="THE CORNERSTONE", sub="dimension 1 of 3"),
+    C("t50_mobs_day", 4.6, caption="LIVING WORLDS", sub="animals by day"),
+    C("t50_mobs_night", 4.6, caption="LIVING WORLDS", sub="monsters by night"),
+    C("c05_corner_biomes", 5.0, caption="THE CORNERSTONE", sub="dimension 1 of 3: quarries, the blue coast, the wasteland, meadows"),
     C("x04b_celestial_arrive", 4.6, a=1.6, caption="THE CELESTIAL REACH", sub="dimension 2 of 3"),
     C("s30_void_forest", 4.4, caption="THE CRIMSON VOID", sub="dimension 3 of 3"),
     C("s32_boss", 4.4, caption="FACE THE CRIMSON MAN"),
@@ -320,23 +340,23 @@ TIMELINE = [
     C("s24_boat", 3.8),
     Card(finale_logo, 8.5),
     C("h01_gemini_alpha", 4.6, caption="WHERE IT STARTED", sub="v0.0.5: one 160 KB HTML page, made with Gemini"),
-    C("h02_base44", 4.6, caption="THEN BASE44", sub="the second prototype, before the native C++ engine"),
+    C("h02_base44", 4.6, caption="WHERE IT STARTED", sub="then Base44: the second prototype"),
     Card(watch_card, 5.0),
-    Card(story_card, 6.5),
     Card(engine_card, 6.5),
     Card(not_card, 5.0),
+    Card(story_card, 6.5),
     Card(end_card, 8.0),
 ]
 
 
 # 3.1.0: the clips share out what is left of two minutes (the cards keep their length).
-TARGET = 120.0
+TARGET = None  # 1.0.0.0: longer than 2 minutes is fine; clips keep their own lengths
 
 
 def layout():
     fixed = sum(c.dur for c in TIMELINE if isinstance(c, Card)) - XF * (len(TIMELINE) - 1)
     clips = [c for c in TIMELINE if isinstance(c, Clip)]
-    k = (TARGET - fixed) / sum(c.dur for c in clips)
+    k = 1.0 if TARGET is None else (TARGET - fixed) / sum(c.dur for c in clips)
     for c in clips:
         c.dur = round(c.dur * k, 3)
     starts, t = [], 0.0
@@ -363,7 +383,7 @@ def frame_at(t):
 
 def audio(path):
     fade_at = TOTAL - 3.0
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", str(MOFF), "-t", "%.3f" % TOTAL, "-i", MUSIC,
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-ss", str(MOFF), "-t", "%.3f" % TOTAL, "-i", MUSIC,
                     "-af", "afade=t=in:st=0:d=1.2,afade=t=out:st=%.2f:d=3.0,loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000" % fade_at,
                     "-ac", "2", path], check=True)
 
