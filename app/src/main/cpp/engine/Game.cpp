@@ -49,7 +49,11 @@ std::string newTesterCode();
 namespace vc {
 
 namespace {
+#ifdef VC_FILM_RELEASE  // the store trailer is filmed as the release build
+const char* kVersion = "VoxelCraft 1.0.0.0";
+#else
 const char* kVersion = kClassicEdition ? "VoxelCraft Classic 0.0.3" : kPreviewEdition ? "VoxelCraft 3.1.0 Preview build 11" : "VoxelCraft 3.0.2";
+#endif
 
 // Splash texts under the logo; a different one every time the title screen opens.
 const char* const kSplashes[] = {
@@ -2305,8 +2309,15 @@ void Game::titleScreen() {
         }
         const float lift = (float)std::sin(now_ * 2.2) * 3, pulse = 1 + 0.05f * (float)std::sin(now_ * 4.4);
         const std::string splash = kSplashes[splash_ % kSplashCount];
-        const float logoRight = W / 2 + ui_.textWidth("VOXELCRAFT", 4) / 2;
-        ui_.text(std::floor(logoRight - ui_.textWidth(splash, pulse) * 0.55f), std::floor(logoY + 33 + lift), splash, {1, 1, 0.4f, 1}, pulse, true);
+        if (logoW_ > 0) {
+            // 3.1.0: under the picture logo, right-aligned to it, below "BY VOXELSOFTWORKS" - never over the letters.
+            const float lw = std::floor(std::min(W * 0.62f, 380.0f)), lh = std::floor(lw * logoH_ / logoW_);
+            const float sx = std::floor(W / 2 + lw / 2 - ui_.textWidth(splash, pulse));
+            ui_.text(std::max(4.0f, sx), std::floor(logoY + lh + 15 + lift * 0.5f), splash, {1, 1, 0.4f, 1}, pulse, true);
+        } else {
+            const float logoRight = W / 2 + ui_.textWidth("VOXELCRAFT", 4) / 2;
+            ui_.text(std::floor(logoRight - ui_.textWidth(splash, pulse) * 0.55f), std::floor(logoY + 33 + lift), splash, {1, 1, 0.4f, 1}, pulse, true);
+        }
     } else {
     // 1.7.0 preview UI: the logo in cream with a dark outline, the subtitle and the splash
     // under it, the menu in a rounded glass panel.

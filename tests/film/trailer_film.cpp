@@ -7893,3 +7893,67 @@ SHOT(atlas_retro) {
         snap(d, atlasName("retro_world_" + std::to_string(k + 1)));
     }
 }
+
+// ---------------------------------------------------------------- 3.1.0 store trailer
+
+// A tree standing on open grass, with `dist` clear blocks of grass to the east (any height: the
+// lifted overworld puts the land well above 110).
+static bool findOpenTree(World& w, const Vec3& near, int dist, int& tx, int& ty, int& tz) {
+    const int cx = (int)near.x, cz = (int)near.z;
+    for (int r = 2; r < 90; ++r)
+        for (int x = cx - r; x <= cx + r; ++x)
+            for (int z = cz - r; z <= cz + r; ++z) {
+                if (std::abs(x - cx) != r && std::abs(z - cz) != r) continue;
+                const int base = feetY(w, x + 1, z);
+                if (!isLog(w.getBlock(x, base, z)) || !isLog(w.getBlock(x, base + 2, z)) || isLog(w.getBlock(x, base - 1, z))) continue;
+                bool ok = true;
+                for (int k = 1; k <= dist && ok; ++k)
+                    for (int dz = -1; dz <= 1 && ok; ++dz)
+                        ok = feetY(w, x + k, z + dz) == base && w.getBlock(x + k, base - 1, z + dz) == GRASS &&
+                             w.getBlock(x + k, base + 1, z + dz) == AIR && !isLeaves(w.getBlock(x + k, base + 2, z));
+                if (!ok) continue;
+                tx = x, ty = base, tz = z;
+                return true;
+            }
+    return false;
+}
+
+// The new tools at work: walk up to a tree, fell it with the steel axe, then dig with the steel shovel.
+// The camera only turns as far as a player would (eased, never more than the next target).
+SHOT(t40_tools) {
+    Director d(out, "t40");
+    d.openWorld("Trailer", 4242, GameMode::Survival);
+    Session& s = d.s();
+    World& w = s.currentWorld();
+    Player& p = s.player();
+    int tx = 0, ty = 0, tz = 0;
+    if (!findOpenTree(w, p.pos, 7, tx, ty, tz)) std::printf("t40: no open tree\n");
+    std::printf("t40: tree at %d %d %d\n", tx, ty, tz);
+    p.pos = Vec3(tx + 7.5f, (float)ty, tz + 0.5f);
+    p.yaw = -kPi / 2;
+    p.pitch = -0.05f;
+    s.inventory().clear();
+    d.give(0, STEEL_AXE);
+    d.give(1, STEEL_SHOVEL);
+    d.give(2, BRUSHER);
+    s.selectedSlot() = 0;
+    d.idle(40);
+    d.lookNow(centre(tx, ty + 1, tz));
+    d.idle(4);
+    d.shot("t40_tools");
+    d.walk(true);
+    for (int i = 0; i < 120 && p.pos.x > tx + 2.4f; ++i) d.frame([&] { d.look(centre(tx, ty + 1, tz), 0.08f); });
+    d.walk(false);
+    d.mine(tx, ty + 1, tz);
+    d.mine(tx, ty, tz);
+    d.mine(tx, ty + 2, tz);
+    d.seconds(0.4f, [&](float) { d.look(centre(tx + 1, ty - 1, tz), 0.08f); });
+    s.selectedSlot() = 1;
+    d.seconds(0.5f, [&](float) { d.look(centre(tx + 1, ty - 1, tz), 0.08f); });
+    d.mine(tx + 1, ty - 1, tz);
+    d.seconds(0.3f, [&](float) { d.look(centre(tx + 1, ty - 1, tz + 1), 0.1f); });
+    d.mine(tx + 1, ty - 1, tz + 1);
+    d.seconds(0.3f, [&](float) { d.look(centre(tx + 1, ty - 1, tz - 1), 0.1f); });
+    d.mine(tx + 1, ty - 1, tz - 1);
+    d.seconds(1.0f, [&](float) { d.look(centre(tx - 2, ty + 1, tz), 0.04f); });
+}

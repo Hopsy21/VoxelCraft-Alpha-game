@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -110,9 +111,9 @@ void paintUi(std::vector<uint8_t>& base, int W, int H, float scale) {
     const auto& L = capture::ui;
     auto sample = [&](int tex, float u, float v, float out[4]) {
         const std::vector<uint8_t>& t = tex == TexAtlas ? capture::atlas : tex == TexSkins ? capture::skins
-                                        : tex == TexMap ? capture::map : capture::gui;
-        int tw = tex == TexAtlas ? capture::atlasSize : tex == TexSkins ? capture::skinsW : tex == TexMap ? capture::mapW : capture::guiW_px;
-        int th = tex == TexAtlas ? capture::atlasSize : tex == TexSkins ? capture::skinsH : tex == TexMap ? capture::mapH : capture::guiH_px;
+                                        : tex == TexMap ? capture::map : tex == TexLogo ? capture::logo : capture::gui;
+        int tw = tex == TexAtlas ? capture::atlasSize : tex == TexSkins ? capture::skinsW : tex == TexMap ? capture::mapW : tex == TexLogo ? capture::logoW : capture::guiW_px;
+        int th = tex == TexAtlas ? capture::atlasSize : tex == TexSkins ? capture::skinsH : tex == TexMap ? capture::mapH : tex == TexLogo ? capture::logoH : capture::guiH_px;
         if (t.size() < (size_t)tw * th * 4) {
             out[0] = out[1] = out[2] = out[3] = 0;
             return;
@@ -181,6 +182,13 @@ struct Director {
         data = fs::temp_directory_path() / ("vc_film_" + name);
         fs::remove_all(data);
         fs::create_directories(data);
+        // 3.1.0 trailer: VC_FILM_PACK=<pack folder> films with that add-on switched on (e.g. the new tool looks).
+        if (const char* pack = std::getenv("VC_FILM_PACK")) {
+            fs::create_directories(data / "packs" / "film_pack");
+            fs::copy(pack, data / "packs" / "film_pack", fs::copy_options::recursive);
+            std::FILE* f = std::fopen((data / "packs.json").string().c_str(), "w");
+            if (f) std::fputs("{\"enabled\": [\"default\", \"film_pack\"]}\n", f), std::fclose(f);
+        }
         game = std::make_unique<Game>(data.string());
         if (!keepSplash) game->skipSplash();
         game->toolSettings().language = "en";
