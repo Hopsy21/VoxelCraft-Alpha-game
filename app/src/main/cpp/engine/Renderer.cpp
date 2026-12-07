@@ -589,9 +589,13 @@ std::vector<uint8_t> buildCrackStrip() {
     walk(pts[10].x, pts[10].y, 1, -1, 14, 10);
     walk(pts[22].x, pts[22].y, -1, 1, 12, 22);
     walk(pts[40].x, pts[40].y, 1, 1, 10, 6);
+    walk(3, 12, 1, -1, 16, 12);
+    walk(12, 3, -1, 1, 16, 18);
+    walk(2, 3, 1, 1, 14, 24);
+    walk(13, 13, -1, -1, 14, 30);
     std::vector<int> dark((size_t)16 * 16, 99);
     for (int stage = 0; stage < 10; ++stage) {
-        const int reveal = (stage + 1) * 4;  // crack pixels with birth < reveal show
+        const int reveal = (stage + 1) * 45 / 10 + 1;  // crack pixels with birth < reveal show
         auto put = [&](int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
             if (x < 0 || x > 15 || y < 0 || y > 15) return;
             uint8_t* p = &img[((size_t)y * W + stage * 16 + x) * 4];
@@ -622,9 +626,16 @@ std::vector<uint8_t> buildCrackStrip() {
                 put(cx + 2, cy, 255, 255, 255, 60);
             }
         }
+        // 2.3.x: the lines are two pixels thick (a fat dark crack, readable on a phone screen)
         for (int y = 0; y < 16; ++y)
             for (int x = 0; x < 16; ++x)
-                if (on[y * 16 + x]) put(x, y, 18, 18, 18, 235);
+                if (on[y * 16 + x]) {
+                    if (x < 15 && !on[y * 16 + x + 1]) put(x + 1, y, 30, 30, 30, 200);
+                    if (y > 0 && !on[(y - 1) * 16 + x]) put(x, y - 1, 30, 30, 30, 140);
+                }
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x)
+                if (on[y * 16 + x]) put(x, y, 8, 8, 8, 255);
     }
     return img;
 }
@@ -821,7 +832,7 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
             glDisable(GL_CULL_FACE);
             glUniform1i(uUiUseTex_, 0);
             UiVertex dim6[36];
-            for (int i = 0; i < 36; ++i) dim6[i] = {tris[i].x, tris[i].y, tris[i].z, 0, 0, 0, 0, 0, 0.05f + 0.12f * breakProgress};
+            for (int i = 0; i < 36; ++i) dim6[i] = {tris[i].x, tris[i].y, tris[i].z, 0, 0, 0, 0, 0, 0.08f + 0.30f * breakProgress};
             glBufferData(GL_ARRAY_BUFFER, sizeof dim6, dim6, GL_STREAM_DRAW);
             glDrawArrays(GL_TRIANGLES, 0, 36);
             glUniform1i(uUiUseTex_, 1);

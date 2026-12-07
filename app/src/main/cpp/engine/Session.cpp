@@ -2061,7 +2061,7 @@ void Session::touchMove(int id, float x, float y) {
     if (!t) return;
     t->x = x;
     t->y = y;
-    if (std::hypot(x - t->startX, y - t->startY) > 4) t->moved = true;
+    if (std::hypot(x - t->startX, y - t->startY) > 12) t->moved = true;  // a resting finger always wobbles a little
     if (t->kind == Touch::Look) {
         float k = kLookPerGuiPixel * sensitivity_ * (fov_ / 70.0f);
         player_.yaw += (x - t->lastX) * k;
@@ -3852,18 +3852,32 @@ void Session::updateMining(float dt, double time) {
             }
         }
         if (!survival()) {
-            if (time - t.startTime >= kHoldToBreak * 0.5) miningNow_ = pick(t.x, t.y).hit;
-            if (time - t.startTime >= kHoldToBreak * 0.5 && (chipTimer_ += dt) >= 0.08f) {
-                // Chips while the finger rests, before the block pops.
-                chipTimer_ = 0;
-                RayHit h = pick(t.x, t.y);
-                if (h.hit)
-                    particles_.spawnChips(*world_, h.x, h.y, h.z, h.nx, h.ny, h.nz, world_->getBlock(h.x, h.y, h.z), 2);
+            // Creative: the same cracks, swing and chips as in survival, but quick (about 0.35 s per block).
+            if (time - t.startTime < kSurvivalDelay) return;
+            RayHit hit = pick(t.x, t.y);
+            if (!hit.hit || !target_.hit || hit.x != target_.x || hit.y != target_.y || hit.z != target_.z) breakProgress_ = 0;
+            target_ = hit;
+            if (!hit.hit) return;
+            const ItemId block = world_->getBlock(hit.x, hit.y, hit.z);
+            miningNow_ = true;
+            if ((digHitTimer_ -= dt) <= 0) {
+                digHitTimer_ = 0.18f;
+                hand_.strike();
+                styledSound(digSound(soundMaterial(block)), block);
             }
-            if (time - t.startTime >= kHoldToBreak && time - t.lastBreak >= kBreakRepeat) {
-                target_ = pick(t.x, t.y);
-                breakBlock(target_);
+            if (breakProgress_ == 0) {
+                particles_.spawnChips(*world_, hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, block, 4);
+                chipTimer_ = 0;
+            } else if ((chipTimer_ += dt) >= 0.08f) {
+                chipTimer_ = 0;
+                particles_.spawnChips(*world_, hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, block, 2);
+            }
+            breakProgress_ += dt / 0.3f;
+            if (breakProgress_ >= 1) {
+                breakBlock(hit);
                 t.lastBreak = time;
+                breakProgress_ = 0;
+                target_ = {};
             }
             return;
         }
