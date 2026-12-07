@@ -44,6 +44,7 @@ struct Chunk {
     bool dirty = true;                                // mesh needs rebuilding
     bool modified = false;                            // differs from the generator, must be saved
     mutable int8_t lights = -1;                       // holds glowing blocks? -1: not known yet (Mesher)
+    mutable std::vector<int32_t> lightSrc;            // 3.0.3: the glowing blocks of this chunk (packed cell index << 4 | level), found with `lights`
     // 3.1.0: which way a block's front looks (Face), for the few blocks that turn (furnaces, the crafting
     // table, chests); kept only for those, by the cell index. Saved after the blocks in the chunk's data.
     std::unordered_map<int, uint8_t> facing;

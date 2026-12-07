@@ -179,28 +179,31 @@ public:
                 const Chunk* c = world.getChunk(chunk.cx + dx, chunk.cz + dz);
                 if (!c) continue;
                 if (c->lights < 0) {
+                    // 3.0.3: one scan per change of the chunk finds every glowing block; after that a mesh only
+                    // walks this short list instead of all 49152 cells of each of the nine chunks.
                     c->lights = 0;
-                    for (ItemId b : c->blocks)
-                        if (lightLevel(b) > 0) {
+                    c->lightSrc.clear();
+                    for (int i = 0; i < kChunkSize * kChunkSize * kChunkHeight; ++i) {
+                        const int level = lightLevel(c->blocks[i]);
+                        if (level > 0) {
                             c->lights = 1;
-                            break;
+                            c->lightSrc.push_back((i << 4) | level);
                         }
+                    }
                 }
                 if (!c->lights) continue;
-                for (int x = 0; x < kChunkSize; ++x)
-                    for (int z = 0; z < kChunkSize; ++z)
-                        for (int y = 0; y < kChunkHeight; ++y) {
-                            const int level = lightLevel(c->get(x, y, z));
-                            if (!level) continue;
-                            const int rx = x + dx * kChunkSize + kMargin, rz = z + dz * kChunkSize + kMargin;
-                            if (rx < 0 || rz < 0 || rx >= kSide || rz >= kSide) continue;
-                            if (light_.empty()) light_.assign((size_t)kSide * kSide * kChunkHeight, 0);
-                            uint8_t& l = light_[cell(rx, y, rz)];
-                            if (level > l) {
-                                l = (uint8_t)level;
-                                queue.push_back(cell(rx, y, rz));
-                            }
-                        }
+                for (const int32_t packed : c->lightSrc) {
+                    const int level = packed & 15, i = packed >> 4;
+                    const int x = i / (kChunkSize * kChunkHeight), z = (i / kChunkHeight) % kChunkSize, y = i % kChunkHeight;
+                    const int rx = x + dx * kChunkSize + kMargin, rz = z + dz * kChunkSize + kMargin;
+                    if (rx < 0 || rz < 0 || rx >= kSide || rz >= kSide) continue;
+                    if (light_.empty()) light_.assign((size_t)kSide * kSide * kChunkHeight, 0);
+                    uint8_t& l = light_[cell(rx, y, rz)];
+                    if (level > l) {
+                        l = (uint8_t)level;
+                        queue.push_back(cell(rx, y, rz));
+                    }
+                }
             }
         // Spread, one level less per step.
         for (size_t q = 0; q < queue.size(); ++q) {

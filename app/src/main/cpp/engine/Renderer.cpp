@@ -741,14 +741,39 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
     std::vector<float> visibleHoriz;
     visible.reserve(meshSrc_->size());
     visibleHoriz.reserve(meshSrc_->size());
+    // 3.0.3 performance: a real view-frustum test (six planes out of the view-projection matrix) per chunk box.
+    // The old test only dropped chunks behind the camera, so about half of the ring was still sent to the GPU.
+    float fp[6][4];
+    {
+        const float* q = mvp.m;
+        for (int r = 0; r < 4; ++r) {
+            fp[0][r] = q[3 + 4 * r] + q[0 + 4 * r];  // left
+            fp[1][r] = q[3 + 4 * r] - q[0 + 4 * r];  // right
+            fp[2][r] = q[3 + 4 * r] + q[1 + 4 * r];  // bottom
+            fp[3][r] = q[3 + 4 * r] - q[1 + 4 * r];  // top
+            fp[4][r] = q[3 + 4 * r] + q[2 + 4 * r];  // near
+            fp[5][r] = q[3 + 4 * r] - q[2 + 4 * r];  // far
+        }
+    }
     for (auto& [key, m] : *meshSrc_) {
         int cx = (int)(key >> 32), cz = (int32_t)(uint32_t)key;
         Vec3 center(cx * kChunkSize + 8.0f, eye.y, cz * kChunkSize + 8.0f);
         Vec3 rel = center - eye;
         float horiz = std::sqrt(rel.x * rel.x + rel.z * rel.z);
         if (horiz > renderDistance + 12) continue;
-        // Cheap culling: skip chunks clearly behind the camera.
-        if (horiz > 24 && dot(rel, Vec3(fwd.x, 0, fwd.z)) < -12) continue;
+        if (horiz > 24) {
+            // The box of the whole chunk column (one block of slack): out if it lies fully outside one plane.
+            const float x0 = cx * kChunkSize - 1.0f, x1 = x0 + kChunkSize + 2.0f;
+            const float z0 = cz * kChunkSize - 1.0f, z1 = z0 + kChunkSize + 2.0f;
+            const float y0 = -1.0f, y1 = (float)kChunkHeight + 1.0f;
+            bool outside = false;
+            for (int i = 0; i < 6 && !outside; ++i) {
+                const float* a = fp[i];
+                const float px = a[0] >= 0 ? x1 : x0, py = a[1] >= 0 ? y1 : y0, pz = a[2] >= 0 ? z1 : z0;
+                outside = a[0] * px + a[1] * py + a[2] * pz + a[3] < 0;
+            }
+            if (outside) continue;
+        }
         visible.push_back(&m);
         visibleHoriz.push_back(horiz);
     }
