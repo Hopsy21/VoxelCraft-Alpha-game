@@ -182,6 +182,8 @@ struct Director {
         data = fs::temp_directory_path() / ("vc_film_" + name);
         fs::remove_all(data);
         fs::create_directories(data);
+        // The game's own data (creature GLB models, shaders) as the app copies it from its assets: current models.
+        fs::copy("app/src/main/assets/vc", data / "vc", fs::copy_options::recursive);
         // 3.1.0 trailer: VC_FILM_PACK=<pack folder> films with that add-on switched on (e.g. the new tool looks).
         if (const char* pack = std::getenv("VC_FILM_PACK")) {
             fs::create_directories(data / "packs" / "film_pack");

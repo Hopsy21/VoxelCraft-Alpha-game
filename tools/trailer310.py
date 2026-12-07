@@ -195,7 +195,7 @@ def finale_logo(t, dur):
     f = shot_frame("t30_finale", t, 8, None, dur).convert("RGBA")
     if t > 1.0:
         bottom = draw_logo(f, t - 1.0, 330, 1300, shine_at=1.6)
-        text(f, (W // 2, bottom + 70), "COMING SOON TO GOOGLE PLAY", 50, WHITE, ease((t - 2.6) / 0.7), anchor="mm")
+        text(f, (W // 2, bottom + 70), "NOW ON GOOGLE PLAY", 50, WHITE, ease((t - 2.6) / 0.7), anchor="mm")
     return f.convert("RGB")
 
 
@@ -230,10 +230,70 @@ def end_card(t, dur):
         al = ease((t - 1.2 - 0.35 * i) / 0.5)
         text(f, (W // 2 - 30, 580 + i * 78), a_, 36, DIM, al, anchor="rm", outline=3)
         text(f, (W // 2 + 30, 580 + i * 78), b_, 40, WHITE, al, anchor="lm", outline=3)
-    text(f, (W // 2, 870), "VOXELCRAFT  ·  COMING SOON TO GOOGLE PLAY", 40, GOLD, ease((t - 2.6) / 0.6), anchor="mm")
+    text(f, (W // 2, 870), "VOXELCRAFT 1.0  ·  NOW ON GOOGLE PLAY", 40, GOLD, ease((t - 2.6) / 0.6), anchor="mm")
     text(f, (W // 2, 960), "Footage from the game. Not affiliated with Mojang or Microsoft.", 24, DIM, ease((t - 3.0) / 0.6), anchor="mm",
          outline=2, path=BOLD)
     return Image.blend(f.convert("RGB"), Image.new("RGB", (W, H), (0, 0, 0)), ease((t - dur + 1.4) / 1.4))
+
+
+ENGINE_NOT = ["Minecraft: Java Edition", "Minecraft: Bedrock Edition", "Minetest", "Luanti", "Hytale",
+              "Survivalcraft 2", "Exploration Craft", "Craftsman", "Mini Block Craft", "Build Block Craft",
+              "Crafting and Building", "Wild West Craft & MultiCraft", "PlanetCraft", "Pixel Gun 3D & Pixel Gun games"]
+
+
+def watch_card(t, dur):
+    f = blurred("h01_gemini_alpha", t, 3.0, None, dur, r=14, dark=0.75)
+    im = _cache.get("watch")
+    if im is None:
+        im = _cache["watch"] = Image.open(os.path.join(ASSETS, "voxwrista.png")).convert("RGBA")
+    s = 760 / im.height * (0.92 + 0.08 * ease(t / dur))
+    w = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
+    f.alpha_composite(w, (W // 2 - w.width // 2 - 380, (H - w.height) // 2))
+    text(f, (W // 2 + 80, 440), "VOXWRISTA", 76, GOLD, ease((t - 0.3) / 0.5), anchor="lm")
+    text(f, (W // 2 + 80, 530), "VoxelCraft on the wrist", 40, WHITE, ease((t - 0.7) / 0.5), anchor="lm", outline=3, path=BOLD)
+    text(f, (W // 2 + 80, 590), "Amazfit Bip 6", 36, DIM, ease((t - 1.0) / 0.5), anchor="lm", outline=3, path=BOLD)
+    return f.convert("RGB")
+
+
+def story_card(t, dur):
+    f = blurred("h01_gemini_alpha", t, 3.0, None, dur, r=8, dark=0.6)
+    text(f, (W // 2, 200), "HOW VOXELCRAFT WAS MADE", 72, GOLD, ease(t / 0.5), anchor="mm")
+    rows = [("Put together by", "Technophobic, a man with autism"), ("Made", "with love for people"),
+            ("Built with", "uncompiled code  ·  Claude Code"), ("Co-help", "IMGMINE"), ("Sounds", "Minetest")]
+    for i, (a_, b_) in enumerate(rows):
+        al = ease((t - 0.6 - 0.35 * i) / 0.5)
+        text(f, (W // 2 - 30, 360 + i * 95), a_, 38, DIM, al, anchor="rm", outline=3, path=BOLD)
+        text(f, (W // 2 + 30, 360 + i * 95), b_, 44, WHITE, al, anchor="lm", outline=3, path=BOLD)
+    return f.convert("RGB")
+
+
+def engine_card(t, dur):
+    f = blurred("s24_boat", t, 0, None, dur, r=8, dark=0.55)
+    text(f, (W // 2, 120), "OUR OWN ENGINE", 76, GOLD, ease(t / 0.5), anchor="mm")
+    text(f, (W // 2, 210), "VoxelCraft contains no decompiled or borrowed engine code from:", 34, WHITE, ease((t - 0.3) / 0.5),
+         anchor="mm", outline=3, path=BOLD)
+    half = (len(ENGINE_NOT) + 1) // 2
+    for i, name in enumerate(ENGINE_NOT):
+        col, row = divmod(i, half)
+        al = ease((t - 0.6 - 0.08 * i) / 0.4)
+        text(f, (380 + col * 620, 290 + row * 66), "×  " + name, 34, WHITE, al, anchor="lm", outline=3, path=BOLD)
+    text(f, (W // 2, 790 + 30), "Its native library is its own:  libvoxelcraft.so", 42, (150, 230, 110), ease((t - 2.0) / 0.5),
+         anchor="mm", outline=3, path=BOLD)
+    text(f, (W // 2, 900), "C++  ·  Android SDK & NDK  ·  Android Gradle", 32, DIM, ease((t - 2.4) / 0.5), anchor="mm", outline=2, path=BOLD)
+    return f.convert("RGB")
+
+
+def not_card(t, dur):
+    f = blurred("v01_village_fly", t, 0, None, dur, r=8, dark=0.55)
+    text(f, (W // 2, 380), "WHAT VOXELCRAFT IS NOT", 76, GOLD, ease(t / 0.5), anchor="mm")
+    text(f, (W // 2, 500), "No Mojang textures, sounds, music or code", 40, WHITE, ease((t - 0.4) / 0.5), anchor="mm", outline=3, path=BOLD)
+    text(f, (W // 2, 565), "No decompiled engines  ·  no files from any other game", 40, WHITE, ease((t - 0.7) / 0.5), anchor="mm",
+         outline=3, path=BOLD)
+    text(f, (W // 2, 680), "Sounds: CC0 and Minetest Game libraries (free licences)  ·  music made for VoxelCraft", 28, DIM,
+         ease((t - 1.2) / 0.5), anchor="mm", outline=2, path=BOLD)
+    text(f, (W // 2, 725), "Not affiliated with Mojang, Microsoft or the makers of any game named in this video", 28, DIM,
+         ease((t - 1.4) / 0.5), anchor="mm", outline=2, path=BOLD)
+    return f.convert("RGB")
 
 
 # ---------------------------------------------------------------- the cut
@@ -241,28 +301,30 @@ C = Clip
 TIMELINE = [
     Card(vs_intro, 5.0),
     Card(title_card, 6.5),
-    C("v01_village_fly", 4.6, caption="EXPLORE ENDLESS WORLDS", sub="forests, villages, frozen peaks"),
-    C("c05_corner_biomes", 4.2),
-    C("c06_frost", 4.0),
-    C("s04_chop", 4.4, caption="CRAFT YOUR TOOLS", sub="fresh new axes, shovels and the brusher"),
-    C("g03_archaeology", 4.4, caption="DIG UP THE PAST", sub="brush away the sand, find what is hidden"),
-    C("s09_mine", 4.0),
-    C("s08_build", 4.6, caption="BUILD ANYTHING", sub="block by block"),
-    C("z02_city", 4.0),
-    C("b07_train", 4.4, caption="RIDE THE RAILS", sub="trains, crossings and a whole subway"),
-    C("s34_night_monsters", 4.2, caption="SURVIVE THE NIGHT"),
-    C("w01_caves", 3.8),
-    C("s32_boss", 4.4, caption="FACE THE BOSS"),
-    C("s27_nether_portal", 4.4, caption="TRAVEL BETWEEN DIMENSIONS", sub="the Cornerstone, the Celestial Reach, the Crimson Void"),
-    C("f05_cornerstone", 3.8),
-    C("x04_celestial_trip", 4.0),
-    C("s30_void_forest", 3.8),
-    C("t30_mobs", 4.6, caption="MEET THE CREATURES"),
-    C("t31_addons", 5.0, caption="MAKE IT YOURS", sub="add-ons, texture packs, shaders and your own creations"),
-    C("s15_creative", 4.0),
-    C("s24_boat", 3.8, caption="PLAY YOUR WAY", sub="survival or creative, alone or with friends"),
-    C("s37_weather", 3.8),
+    C("v01_village_fly", 4.6, a=0.7, caption="EXPLORE ENDLESS WORLDS", sub="villages, forests, deserts and frozen peaks"),
+    C("v05_dappled", 3.6, caption="MODERN BIOMES", sub="Dappled Forest"),
+    C("s19_0_snowy_taiga", 3.0, caption="MODERN BIOMES", sub="Snowy Taiga"),
+    C("s19_1_desert", 3.0, caption="MODERN BIOMES", sub="Desert"),
+    C("s19_2_mountains", 3.0, caption="MODERN BIOMES", sub="Mountains"),
+    C("s19_3_ice_plains", 3.0, caption="MODERN BIOMES", sub="Ice Plains"),
+    C("t40_tools", 5.4, caption="CRAFT YOUR TOOLS", sub="new axes, shovels and the brusher"),
+    C("g03_archaeology", 4.6, a=0, b=5.0, caption="DIG UP THE PAST", sub="brush away the dust, find what is hidden"),
+    C("b07_train", 4.0, a=0, b=3.4, caption="RIDE THE RAILS", sub="trains, crossings and a whole subway"),
+    C("c05_corner_biomes", 4.4, caption="THE CORNERSTONE", sub="dimension 1 of 3"),
+    C("x04b_celestial_arrive", 4.6, a=1.6, caption="THE CELESTIAL REACH", sub="dimension 2 of 3"),
+    C("s30_void_forest", 4.4, caption="THE CRIMSON VOID", sub="dimension 3 of 3"),
+    C("s32_boss", 4.4, caption="FACE THE CRIMSON MAN"),
+    C("t31_addons", 4.6, caption="MAKE IT YOURS", sub="add-ons, texture packs and shaders"),
+    C("t31_creator", 4.6, caption="THE CREATOR", sub="your own blocks, items and creatures"),
+    C("s15_creative", 3.8, caption="PLAY YOUR WAY", sub="survival or creative"),
+    C("s24_boat", 3.8),
     Card(finale_logo, 8.5),
+    C("h01_gemini_alpha", 4.6, caption="WHERE IT STARTED", sub="v0.0.5: one 160 KB HTML page, made with Gemini"),
+    C("h02_base44", 4.6, caption="THEN BASE44", sub="the second prototype, before the native C++ engine"),
+    Card(watch_card, 5.0),
+    Card(story_card, 6.5),
+    Card(engine_card, 6.5),
+    Card(not_card, 5.0),
     Card(end_card, 8.0),
 ]
 
