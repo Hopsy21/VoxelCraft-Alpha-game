@@ -28,8 +28,10 @@ struct ChunkMesh {
 // border faces would be wrong.
 bool canMesh(const World& world, int cx, int cz);
 // Portal view: the far-side meshes leave out portal blocks, so the purple film does not cover the picture.
-extern bool g_meshSkipPortals;
-extern bool g_meshSolidLeaves;
+// thread_local: the background mesher sets its own copies; the game thread's stay as the game sets them.
+extern thread_local bool g_meshSkipPortals;
+extern thread_local bool g_meshSolidLeaves;
+void prepareChunkLights(const Chunk& chunk);
 void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out);
 
 }  // namespace vc

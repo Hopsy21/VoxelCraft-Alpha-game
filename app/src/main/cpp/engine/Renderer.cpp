@@ -5,6 +5,7 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 
@@ -354,6 +355,7 @@ int Renderer::updateMeshes(World& world, int budget) {
     std::vector<std::pair<float, decltype(&*world.chunks().begin())>> dirty;
     for (auto& kv : world.chunks()) {
         if (!kv.second->dirty || !canMesh(world, kv.second->cx, kv.second->cz)) continue;
+        if (asyncInflight_.count(kv.first)) continue;  // the background thread has it
         const float dx = kv.second->cx * 16 + 8 - meshFocusX_, dz = kv.second->cz * 16 + 8 - meshFocusZ_;
         dirty.push_back({dx * dx + dz * dz, &kv});
     }
@@ -374,7 +376,72 @@ int Renderer::updateMeshes(World& world, int budget) {
     return built;
 }
 
+// 3.0.3: meshes built on a background thread (see AsyncMesh.h). Per call: first the finished ones go to the GPU
+// (a few per call, so a burst of results never makes one long frame), then new chunks are handed to the thread,
+// edited chunks (they already have a mesh on screen) before new terrain, nearest first.
+int Renderer::updateMeshesAsync(World& world, int maxUploads, int maxInflight) {
+    if (!async_.available()) asyncInflight_.clear();  // a thread that failed may have lost jobs: nothing waits for them now
+    if (!async_.available() || meshSrc_ != &meshes_) return updateMeshes(world, 1);
+    // A job that never comes back (a hung thread): after 6 s give the thread up and mesh on the game thread again.
+    const auto now = std::chrono::steady_clock::now();
+    if (async_.inflight() == 0) asyncSince_ = now;
+    else if (now - asyncSince_ > std::chrono::seconds(6)) {
+        cancelAsync();
+        return updateMeshes(world, 1);
+    }
+    int uploaded = 0;
+    AsyncMesher::Result r;
+    while (uploaded < maxUploads && async_.poll(r)) {
+        asyncInflight_.erase(r.key);
+        asyncSince_ = now;
+        const int cx = (int)(r.key >> 32), cz = (int32_t)(uint32_t)r.key;
+        Chunk* c = world.getChunk(cx, cz);
+        if (!c || c->uid != r.chunkUid) continue;  // unloaded (or replaced) while it was being built
+        GpuMesh& m = meshes_[r.key];
+        uploadPart(m, 0, r.mesh.opaque);
+        uploadPart(m, 1, r.mesh.translucent);
+        uploadPart(m, 2, r.mesh.portal);
+        if (c->dirty.rev == r.rev) c->dirty.value = false;  // touched again while it was built: stays dirty, builds again
+        ++uploaded;
+    }
+    if (async_.inflight() < maxInflight) {
+        struct Cand {
+            float key;
+            Chunk* chunk;
+        };
+        std::vector<Cand> cands;
+        for (auto& kv : world.chunks()) {
+            Chunk* c = kv.second.get();
+            if (!c->dirty || asyncInflight_.count(kv.first) || !canMesh(world, c->cx, c->cz)) continue;
+            const float dx = c->cx * 16 + 8 - meshFocusX_, dz = c->cz * 16 + 8 - meshFocusZ_;
+            cands.push_back({dx * dx + dz * dz + (meshes_.count(kv.first) ? 0.0f : 1e7f), c});
+        }
+        std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.key < b.key; });
+        for (const Cand& cd : cands) {
+            if (async_.inflight() >= maxInflight) break;
+            const int64_t key = ((int64_t)cd.chunk->cx << 32) | (uint32_t)cd.chunk->cz;
+            if (async_.submit(world, *cd.chunk, g_meshSolidLeaves)) {
+                asyncInflight_.insert(key);
+            } else if (!async_.available()) {
+                break;
+            } else {
+                // Could not be handed over (a lot of liquid in motion): build this one right here, as before.
+                buildChunkMesh(world, *cd.chunk, scratch_);
+                GpuMesh& m = meshes_[key];
+                uploadPart(m, 0, scratch_.opaque);
+                uploadPart(m, 1, scratch_.translucent);
+                uploadPart(m, 2, scratch_.portal);
+                cd.chunk->dirty = false;
+                break;
+            }
+        }
+    }
+    glBindVertexArray(0);
+    return uploaded;
+}
+
 void Renderer::clearMeshes() {
+    cancelAsync();
     for (auto& [k, m] : meshes_) freeMesh(m);
     meshes_.clear();
 }

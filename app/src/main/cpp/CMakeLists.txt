@@ -51,6 +51,7 @@ add_library(voxelcraft SHARED
     engine/World.cpp
     engine/DevMaps.cpp
     engine/Mesher.cpp
+    engine/AsyncMesh.cpp
     engine/Player.cpp
     engine/Portal.cpp
     engine/TexturePack.cpp

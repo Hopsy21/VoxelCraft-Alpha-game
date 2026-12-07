@@ -5,6 +5,7 @@
 #include <string>
 #include <unordered_map>
 #include <array>
+#include <atomic>
 #include <vector>
 
 #include "Blocks.h"
@@ -37,11 +38,29 @@ struct BlockEdit {
     ItemId id;
 };
 
+// 3.0.3: the "mesh needs rebuilding" flag. It behaves like a bool, and every `= true` also counts up `rev`, so the
+// background mesher can tell whether the chunk was touched again while its mesh was being built.
+struct DirtyFlag {
+    bool value = true;
+    uint32_t rev = 0;
+    DirtyFlag& operator=(bool b) {
+        value = b;
+        if (b) ++rev;
+        return *this;
+    }
+    operator bool() const { return value; }
+};
+
 struct Chunk {
     int cx, cz;
+    uint64_t uid = nextUid();                         // 3.0.3: tells chunks apart even when one is freed and another takes its address
+    static uint64_t nextUid() {
+        static std::atomic<uint64_t> n{1};
+        return n.fetch_add(1);
+    }
     ItemId blocks[kChunkSize * kChunkSize * kChunkHeight] = {};
     uint8_t heightmap[kChunkSize * kChunkSize] = {};  // first y above the highest opaque block
-    bool dirty = true;                                // mesh needs rebuilding
+    DirtyFlag dirty;                                  // mesh needs rebuilding
     bool modified = false;                            // differs from the generator, must be saved
     mutable int8_t lights = -1;                       // holds glowing blocks? -1: not known yet (Mesher)
     mutable std::vector<int32_t> lightSrc;            // 3.0.3: the glowing blocks of this chunk (packed cell index << 4 | level), found with `lights`
@@ -104,6 +123,8 @@ class World {
 public:
     World(uint32_t seed, Dimension dim, const GenConfig& config = GenConfig::defaults());
     Dimension dimension() const { return dim_; }
+    // 3.0.3: a private copy of this world's chunks for the background mesher (it never touches the live world).
+    void replaceChunks(std::vector<std::unique_ptr<Chunk>>&& cs);
     const GenConfig& config() const { return config_; }
     int seaLevel() const { return config_.overworld.seaLevel + yShift(); }
     // 2.2.0: how far the Overworld is lifted above the generator's heights (0 elsewhere and in the main edition).

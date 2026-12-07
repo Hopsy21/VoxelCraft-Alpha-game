@@ -5295,7 +5295,12 @@ void Session::render(Renderer& renderer, Ui& ui, const Settings& settings, bool 
     g_meshSolidLeaves = settings.fastLeaves;
     renderer.dropUnloadedMeshes(*world_);
     renderer.setMeshFocus(player_.pos.x, player_.pos.z);
-    if (kFeatures270) {
+    if (renderer.asyncMeshing()) {
+        // 3.0.3: meshes are built on a background thread; here only the finished ones are uploaded (2 per frame,
+        // 1 on a weak device) and new ones handed over. No more 30-50 ms frames while terrain streams in or after an edit.
+        const bool weak = settings.perfTier == 1;
+        renderer.updateMeshesAsync(*world_, weak ? 1 : 2, weak ? 2 : 3);
+    } else if (kFeatures270) {
         // 2.7.0: meshes the same way: as many as fit in about 4 ms (2.5 ms on a weak device), at least one.
         const auto t0 = std::chrono::steady_clock::now();
         const double budget = settings.perfTier == 1 ? 2.5 : 4.0;

@@ -165,6 +165,26 @@ private:
     std::vector<float> light_ = std::vector<float>((kChunkSize + 2) * (kChunkSize + 2) * kChunkHeight);
 };
 
+}  // namespace
+
+// 3.0.3: one scan per change of the chunk finds every glowing block; after that a mesh only walks this short
+// list instead of all 49152 cells of each of the nine chunks. (Also called by the game thread before a chunk is
+// copied for the background mesher, so the copy carries the list.)
+void prepareChunkLights(const Chunk& c) {
+    if (c.lights >= 0) return;
+    c.lights = 0;
+    c.lightSrc.clear();
+    for (int i = 0; i < kChunkSize * kChunkSize * kChunkHeight; ++i) {
+        const int level = lightLevel(c.blocks[i]);
+        if (level > 0) {
+            c.lights = 1;
+            c.lightSrc.push_back((i << 4) | level);
+        }
+    }
+}
+
+namespace {
+
 // Light from glowing blocks (lamps, lava, lit furnaces...) for the chunk and 15 blocks around it:
 // each block passes on one level less, through everything that is not opaque.
 class BlockLight {
@@ -178,19 +198,7 @@ public:
             for (int dz = -1; dz <= 1; ++dz) {
                 const Chunk* c = world.getChunk(chunk.cx + dx, chunk.cz + dz);
                 if (!c) continue;
-                if (c->lights < 0) {
-                    // 3.0.3: one scan per change of the chunk finds every glowing block; after that a mesh only
-                    // walks this short list instead of all 49152 cells of each of the nine chunks.
-                    c->lights = 0;
-                    c->lightSrc.clear();
-                    for (int i = 0; i < kChunkSize * kChunkSize * kChunkHeight; ++i) {
-                        const int level = lightLevel(c->blocks[i]);
-                        if (level > 0) {
-                            c->lights = 1;
-                            c->lightSrc.push_back((i << 4) | level);
-                        }
-                    }
-                }
+                prepareChunkLights(*c);
                 if (!c->lights) continue;
                 for (const int32_t packed : c->lightSrc) {
                     const int level = packed & 15, i = packed >> 4;
@@ -246,8 +254,8 @@ bool canMesh(const World& world, int cx, int cz) {
            world.getChunk(cx, cz - 1) && world.getChunk(cx, cz + 1);
 }
 
-bool g_meshSkipPortals = false;
-bool g_meshSolidLeaves = false;  // 3.0.3: fast leaves - only the surface of a tree crown is drawn, with the filled-in tiles
+thread_local bool g_meshSkipPortals = false;
+thread_local bool g_meshSolidLeaves = false;  // 3.0.3: fast leaves - only the surface of a tree crown is drawn, with the filled-in tiles
 
 void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
     out.opaque.clear();

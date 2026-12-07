@@ -45,6 +45,7 @@ int Renderer::updateMeshes(World& world, int budget) {
         if (c->dirty && built < budget && canMesh(world, c->cx, c->cz)) { c->dirty = false; ++built; }
     return built;
 }
+int Renderer::updateMeshesAsync(World& world, int, int) { return updateMeshes(world, 1); }
 void Renderer::dropUnloadedMeshes(const World&) {}
 void Renderer::clearMeshes() {}
 bool Renderer::portalViewInit() { return false; }
