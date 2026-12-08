@@ -12,7 +12,9 @@
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         tools:replace="android:label,android:allowBackup">
-        <activity android:name=".VoxelActivity" android:label="VoxelCraft Server" tools:node="merge" />
+        <!-- An app held upright, like the proposal (the game itself is landscape). -->
+        <activity android:name=".VoxelActivity" android:label="VoxelCraft Server" android:screenOrientation="portrait"
+            tools:replace="android:screenOrientation" tools:node="merge" />
         <service
             android:name="cz.voxelcraft.ServerService"
             android:exported="false"

@@ -176,6 +176,7 @@ void Game::applyGuiScale() {
     float automatic = std::max(1.0f, std::round(height_ / 250.0f));
     float limit = std::max(1.0f, std::floor(width_ / 400.0f));
     guiScale_ = std::min(settings_.guiScale > 0 ? (float)settings_.guiScale : automatic, limit);
+    if (kServerEdition && height_ > width_) guiScale_ = std::max(1.0f, std::round(width_ / 360.0f));  // the upright server app
 }
 
 void Game::onTouch(int id, TouchAction action, float x, float y, double time) {
@@ -7375,18 +7376,26 @@ void Game::serverAppScreen() {
         srvTps_ = srvTps_ * 0.95f + 0.05f * (float)std::min(20.0, 1.0 / std::max(dt, 1e-3));
     }
     ui_.fill(0, 0, W, H, bg);
+    const bool portrait = H > W;  // the app is held upright; the tabs are a bar at the bottom then
     const float m = std::max(8.0f, std::floor(W * 0.03f));
     ui_.text(m, 6, "VOXELSOFTWORKS", green, 1, false);
     ui_.text(m, 16, "VoxelCraft Server", white, 2);
     static const char* const kTabs[4] = {"Přehled", "Hráči", "Konzole", "Nastavení"};
-    float tx = W - m;
-    for (int t = 3; t >= 0; --t) {
-        const float tw = ui_.textWidth(kTabs[t]) + 16;
-        tx -= tw;
-        if (ui_.button(tx, 10, tw, 16, kTabs[t], true, srvAppTab_ == t)) srvAppTab_ = t;
-        tx -= 4;
+    if (portrait) {
+        const float tw = (W - 2 * m - 12) / 4;
+        ui_.fill(0, H - 34, W, 34, {0.04f, 0.05f, 0.07f, 1});
+        for (int t = 0; t < 4; ++t)
+            if (ui_.button(m + t * (tw + 4), H - 28, tw, 22, kTabs[t], true, srvAppTab_ == t)) srvAppTab_ = t;
+    } else {
+        float tx = W - m;
+        for (int t = 3; t >= 0; --t) {
+            const float tw = ui_.textWidth(kTabs[t]) + 16;
+            tx -= tw;
+            if (ui_.button(tx, 10, tw, 16, kTabs[t], true, srvAppTab_ == t)) srvAppTab_ = t;
+            tx -= 4;
+        }
     }
-    const float top = 40, bottom = H - 8, cw = W - 2 * m;
+    const float top = 40, bottom = portrait ? H - 40 : H - 8, cw = W - 2 * m;
     auto stat = [&](float x, float y, float w, const char* k, const std::string& v) {
         ui_.frame(x, y, w, 34, card, edge);
         ui_.text(x + 6, y + 5, k, dim, 1, false);
@@ -7431,12 +7440,13 @@ void Game::serverAppScreen() {
                 worlds_ = listWorlds(worldsDir_);
                 return;
             }
-            ui_.text(m + 170, bottom - 17, relayHost_.empty() ? tr("Relay vypnutý: server bude jen v místní síti.") : trf("Relay: {0}", {relayHost_}), dim, 1, false, cw - 170);
+            ui_.text(portrait ? m : m + 170, portrait ? bottom - 38 : bottom - 17, relayHost_.empty() ? tr("Relay vypnutý: server bude jen v místní síti.") : trf("Relay: {0}", {relayHost_}), dim, 1, false, cw - 170);
             return;
         }
         // The running server.
         const float hw = std::floor((cw - 8) / 2);
-        ui_.frame(m, top, cw, 44, card, edge);
+        const float infoH = portrait ? 58 : 44;
+        ui_.frame(m, top, cw, infoH, card, edge);
         ui_.text(m + 8, top + 6, session_->info().name, white, 1, false, hw);
         const std::string st = " " + tr(lan_.active() ? "BĚŽÍ" : "SPOUŠTÍ SE") + " ";
         ui_.fill(m + 8, top + 18, ui_.textWidth(st), 10, lan_.active() ? green : gold);
@@ -7446,19 +7456,22 @@ void Game::serverAppScreen() {
         std::snprintf(upText, sizeof upText, "%02d:%02d:%02d", up / 3600, up / 60 % 60, up % 60);
         ui_.text(m + 12 + ui_.textWidth(st), top + 19, upText, dim, 1, false);
         const std::string online = lan_.relayCode().empty() ? (relayHost_.empty() ? tr("jen místní síť") : tr("připojuji relay...")) : lan_.relayCode();
-        ui_.text(m + hw, top + 6, trf("Online kód: {0}", {online}), gold, 1, false, hw);
+        const float codeX = portrait ? m + 8 : m + hw, codeY = portrait ? top + 32 : top + 6;
+        ui_.text(codeX, codeY, trf("Online kód: {0}", {online}), gold, 1, false, portrait ? cw - 16 : hw);
         std::string lanCode = "-";
         for (const net::LocalAddress& a : net::localInterfaces())
             if (a.kind != net::AddressKind::Internet) { lanCode = net::roomCode(a.ip, lan_.port()); break; }
-        ui_.text(m + hw, top + 18, trf("LAN kód: {0}", {lanCode}), dim, 1, false, hw);
-        const float sw = std::floor((cw - 12) / 4);
-        stat(m, top + 50, sw, "Hráči", std::to_string(lan_.active() ? lan_.playerCount() - 1 : 0) + " / " + std::to_string(Multiplayer::kMaxPlayers - 1));
+        ui_.text(codeX, codeY + 12, trf("LAN kód: {0}", {lanCode}), dim, 1, false, portrait ? cw - 16 : hw);
+        const int perRow = portrait ? 2 : 4;
+        const float sw = std::floor((cw - 4 * (perRow - 1)) / perRow), sy = top + infoH + 6;
+        auto statAt = [&](int i, const char* k, const std::string& v) { stat(m + (i % perRow) * (sw + 4), sy + (i / perRow) * 38, sw, k, v); };
+        statAt(0, "Hráči", std::to_string(lan_.active() ? lan_.playerCount() - 1 : 0) + " / " + std::to_string(Multiplayer::kMaxPlayers - 1));
         char tps[16];
         std::snprintf(tps, sizeof tps, "%.1f", srvTps_);
-        stat(m + sw + 4, top + 50, sw, "TPS", tps);
-        stat(m + 2 * (sw + 4), top + 50, sw, "Chunky", std::to_string(session_->currentWorld().chunks().size()));
-        stat(m + 3 * (sw + 4), top + 50, sw, "Relay", lan_.relayCode().empty() ? tr("ne") : tr("připojen"));
-        const float by = top + 92;
+        statAt(1, "TPS", tps);
+        statAt(2, "Chunky", std::to_string(session_->currentWorld().chunks().size()));
+        statAt(3, "Relay", lan_.relayCode().empty() ? tr("ne") : tr("připojen"));
+        const float by = sy + (4 / perRow) * 38 + 4;
         if (ui_.button(m, by, hw, 24, "Zastavit")) {
             srvLogLine(tr("Server zastaven"));
             endSession();
@@ -7483,12 +7496,16 @@ void Game::serverAppScreen() {
             backupWorld(session_->info().folder, dataDir_ + "/backups", 10);
             srvLogLine(tr("Záloha světa uložena (backups)"));
         }
-        ui_.text(m, by + 60, "Obrazovka zůstává zapnutá, dokud server běží. Nezavírej aplikaci.", dim, 1, false, cw);
+        float hy = by + 60;
+        for (const std::string& l : wrapText(tr("Server běží i na pozadí a po zavření aplikace (oznámení nahoře). Vypneš ho tlačítkem Zastavit."), cw)) {
+            ui_.text(m, hy, l, dim, 1, false);
+            hy += 10;
+        }
     } else if (srvAppTab_ == 1) {
         std::vector<Multiplayer::Player>& players = lan_.players();
         if (!running || players.empty()) ui_.textCentered(W / 2, top + 30, running ? "Zatím tu nikdo není." : "Server neběží.", dim);
         if (srvPlayerSel_ >= (int)players.size()) srvPlayerSel_ = 0;
-        const float lw = std::floor(cw * 0.55f);
+        const float lw = portrait ? cw : std::floor(cw * 0.55f);
         for (size_t i = 0; i < players.size(); ++i) {
             const float y = top + i * 30;
             if (y + 26 > bottom) break;
@@ -7500,40 +7517,43 @@ void Game::serverAppScreen() {
         }
         if (srvPlayerSel_ < (int)players.size()) {
             const Multiplayer::Player& p = players[srvPlayerSel_];
-            const float px = m + lw + 8, pw = cw - lw - 8;
-            ui_.frame(px, top, pw, 120, card, edge);
-            ui_.text(px + 6, top + 6, p.name, white, 1, false, pw - 12);
-            if (ui_.button(px + 6, top + 22, pw - 12, 20, "Teleport ke spawnu")) {
+            const float px = portrait ? m : m + lw + 8, pw = portrait ? cw : cw - lw - 8;
+            const float dTop = portrait ? std::min(bottom - 124, top + players.size() * 30 + 8) : top;
+            ui_.frame(px, dTop, pw, 120, card, edge);
+            ui_.text(px + 6, dTop + 6, p.name, white, 1, false, pw - 12);
+            if (ui_.button(px + 6, dTop + 22, pw - 12, 20, "Teleport ke spawnu")) {
                 for (const std::string& r : runCommand(*session_, "/say " + p.name + ": teleport ke spawnu na serveru", true)) srvLogLine(r);
             }
-            if (ui_.button(px + 6, top + 46, pw - 12, 20, "Vyhodit (kick)")) {
+            if (ui_.button(px + 6, dTop + 46, pw - 12, 20, "Vyhodit (kick)")) {
                 lan_.kick(p.id, "Vyhozen ze serveru");
                 srvLogLine(trf("Vyhozen: {0}", {p.name}));
             }
-            if (ui_.button(px + 6, top + 70, pw - 12, 20, "Zablokovat (ban)")) {
+            if (ui_.button(px + 6, dTop + 70, pw - 12, 20, "Zablokovat (ban)")) {
                 lan_.bans.push_back(p.name);
                 std::ofstream(dataDir_ + "/bans.txt", std::ios::app) << p.name << "\n";
                 lan_.kick(p.id, "Na tomto serveru máš ban");
                 srvLogLine(trf("Ban: {0}", {p.name}));
             }
-            ui_.text(px + 6, top + 96, trf("Bany: {0}", {std::to_string(lan_.bans.size())}), dim, 1, false, pw - 12);
+            ui_.text(px + 6, dTop + 96, trf("Bany: {0}", {std::to_string(lan_.bans.size())}), dim, 1, false, pw - 12);
         }
     } else if (srvAppTab_ == 2) {
-        ui_.frame(m, top, cw, bottom - top - 28, {0.02f, 0.03f, 0.04f, 1}, edge);
-        const int rows = (int)((bottom - top - 36) / 10);
+        const float logH = bottom - top - (portrait ? 54 : 28);
+        ui_.frame(m, top, cw, logH, {0.02f, 0.03f, 0.04f, 1}, edge);
+        const int rows = (int)((logH - 8) / 10);
         const int from = std::max(0, (int)srvLog_.size() - rows);
         for (int i = from; i < (int)srvLog_.size(); ++i) {
             const std::string& l = srvLog_[i];
             const Color c = l.find("> ") != std::string::npos ? gold : (l.find('+') != std::string::npos ? green : white);
             ui_.text(m + 6, top + 5 + (i - from) * 10, l, c, 1, false, cw - 12);
         }
-        if (ui_.button(m, bottom - 22, cw * 0.6f, 20, "/ napiš příkaz nebo zprávu...") && onTextPrompt)
+        const float cmdW = portrait ? cw : cw * 0.6f;
+        if (ui_.button(m, bottom - 22, cmdW, 20, "/ napiš příkaz nebo zprávu...") && onTextPrompt)
             onTextPrompt(PromptServerCommand, tr("Příkaz (/time set night) nebo zpráva hráčům"), "/");
         static const char* const kQuick[2] = {"/time set day", "/time set night"};
-        float qx = m + cw * 0.6f + 6;
+        float qx = portrait ? m : m + cw * 0.6f + 6;
         for (const char* q : kQuick) {
-            const float qw = (cw * 0.4f - 12) / 2;
-            if (ui_.button(qx, bottom - 22, qw, 20, q, running)) {
+            const float qw = portrait ? (cw - 6) / 2 : (cw * 0.4f - 12) / 2;
+            if (ui_.button(qx, portrait ? bottom - 46 : bottom - 22, qw, 20, q, running)) {
                 srvLogLine(std::string("> ") + q);
                 for (const std::string& r : runCommand(*session_, q, true)) srvLogLine(r);
             }

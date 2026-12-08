@@ -2687,3 +2687,4 @@
 {"You are banned from this server", "Na tomto serveru máš ban", "Estás baneado en este servidor", "Тебя забанили на этом сервере", "Du bist auf diesem Server gebannt"},
 {"Kicked from the server", "Vyhozen ze serveru", "Expulsado del servidor", "Выгнан с сервера", "Vom Server geworfen"},
 {"STARTING", "SPOUŠTÍ SE", "INICIANDO", "ЗАПУСКАЕТСЯ", "STARTET"},
+{"The server runs in the background and after the app is closed too (the notification at the top). Stop turns it off.", "Server běží i na pozadí a po zavření aplikace (oznámení nahoře). Vypneš ho tlačítkem Zastavit.", "El servidor sigue en segundo plano y al cerrar la app (la notificación arriba). Detener lo apaga.", "Сервер работает в фоне и после закрытия приложения (уведомление сверху). Остановить выключает его.", "Der Server läuft im Hintergrund und nach dem Schließen der App weiter (Benachrichtigung oben). Stoppen schaltet ihn aus."},
