@@ -153,11 +153,13 @@ public:
                 int leaves = 0;
                 for (int y = kChunkHeight - 1; y >= 0; --y) {
                     if (isLeaves(n.get(x, y, z))) ++leaves;
-                    col[y] = y < top ? 0.45f : 1.0f - 0.13f * std::min(leaves, 4);
+                    // 3.5.0: under the ground the daylight fades with depth (a few blocks in it is gone), so caves
+                    // are dark and only lamps, torches, lava and glowing ores light them.
+                    col[y] = y < top ? std::max(0.0f, 0.45f - 0.06f * (float)(top - 1 - y)) : 1.0f - 0.13f * std::min(leaves, 4);
                 }
             }
     }
-    float at(int x, int y, int z) const { return y >= kChunkHeight ? 1.0f : y < 0 ? 0.45f : column(x, z)[y]; }
+    float at(int x, int y, int z) const { return y >= kChunkHeight ? 1.0f : y < 0 ? 0.0f : column(x, z)[y]; }
 
 private:
     float* column(int x, int z) { return &light_[((x + 1) * (kChunkSize + 2) + (z + 1)) * kChunkHeight]; }
