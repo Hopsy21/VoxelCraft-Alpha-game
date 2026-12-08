@@ -2151,6 +2151,17 @@ void Session::touchDown(int id, float x, float y, double time) {
         }
     } else if (player_.flying && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
         t->kind = Touch::FlyDown;
+    } else if (kTesterEdition && !player_.flying && riding_ < 0 && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
+        // 4.0 (Tester): the off-hand button: uses what the other hand holds - a block is built where you aim.
+        t->kind = Touch::Offhand;
+        ItemStack& slot = state_.inventory.slots[state_.selectedSlot];
+        if (!state_.offhand.empty()) {
+            std::swap(state_.offhand, slot);
+            useItem(pick(guiW_ * 0.5f, guiH_ * 0.5f));
+            std::swap(state_.offhand, slot);
+        } else if (onMessage) {
+            onMessage(tr("Druhá ruka je prázdná: dej do ní blok v inventáři (políčko Ruka)."));
+        }
     } else if (kTesterEdition && !player_.flying && riding_ < 0 && in(l.padX + l.padButton, l.padY + l.padButton, l.padButton, l.padButton)) {
         // 4.0 (IMGMINE): the sneak button sits right in the middle of the D-pad.
         t->kind = Touch::Sneak;
@@ -6409,6 +6420,13 @@ void Session::drawHud(Ui& ui) const {
     // D-pad: four arrow buttons around an empty centre; corner presses light up both arrows.
     const float b = l.padButton;
     if (kTesterEdition && !player_.flying && riding_ < 0) {
+        // 4.0: the off-hand button where the sneak button was: shows what the other hand holds.
+        bool offHeld = false;
+        for (const Touch& t : touches_) offHeld |= t.id >= 0 && t.kind == Touch::Offhand;
+        ui.hudButton(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, offHeld);
+        const float is = l.buttonSize * 0.6f;
+        if (!state_.offhand.empty()) ui.item(l.flyDownX + (l.buttonSize - is) / 2, l.jumpY + (l.buttonSize - is) / 2, is, state_.offhand.id);
+        else ui.tile(l.flyDownX + (l.buttonSize - is) / 2, l.jumpY + (l.buttonSize - is) / 2, is, T_SHIELD, {1, 1, 1, 0.35f});
         // 4.0 (IMGMINE): the sneak button in the middle of the pad.
         if (kFeatures220) ui.hudPicture(l.padX + b + 1, l.padY + b + 1, b - 2, b - 2, Font::HudSneak, player_.sneaking);
         else ui.hudButton(l.padX + b + 1, l.padY + b + 1, b - 2, b - 2, player_.sneaking);

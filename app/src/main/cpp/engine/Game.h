@@ -172,7 +172,7 @@ private:
                     PromptJoinAddress = 13, PromptChat = 14, PromptCode = 15, PromptPublicIp = 16, PromptWorldImported = 17,
                     PromptShaderPackName = 18, PromptWaypoint = 19, PromptBookPage = 20, PromptBookTitle = 21,
                     PromptBlockText = 22, PromptBugTitle = 23, PromptBugText = 24, PromptCreatorName = 25, PromptAddonName = 26, PromptAddonText = 27, PromptShaderName = 28, PromptTesterCode = 29,
-                    PromptCreativeSearch = 30 };  // 3.0.3  // 2.5.0: the bug report  // 1.9.5 build 3: command and structure blocks
+                    PromptCreativeSearch = 30, PromptAddServer = 31 };  // 3.0.3  // 2.5.0: the bug report  // 1.9.5 build 3: command and structure blocks
 
     void setScreen(Screen s);
     Settings playSettings() const;  // settings_ without developer options for normal players
@@ -449,7 +449,16 @@ private:
     std::vector<WorldInfo> worlds_;
     float worldScroll_ = 0;
     int playTab_ = 0;           // the Play screen: 0 Singleplayer, 1 Multiplayer
-    bool hostAfterLoad_ = false;  // open the world to the LAN once it has loaded
+    bool hostAfterLoad_ = false;
+    // 4.0 (Tester): VoxelSoftworks Serverovna, the new multiplayer: saved servers, your worlds as servers, the LAN.
+    struct SavedServer { std::string name, address; int port = 0; };
+    std::vector<SavedServer> servers_;
+    bool serversLoaded_ = false;
+    int srvTab_ = 0, srvSel_ = 0;
+    float srvScroll_ = 0;
+    void serverovnaScreen();
+    void loadServers();
+    void saveServers() const;  // open the world to the LAN once it has loaded
     int deleteIndex_ = -1;
     std::string newWorldName_, newWorldSeed_;
     GameMode newWorldMode_ = GameMode::Creative;

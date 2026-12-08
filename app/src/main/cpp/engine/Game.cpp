@@ -1247,6 +1247,29 @@ void Game::frame(double time) {
                     }
                 }
                 toastUntil_ = time + 5;
+            } else if (id == PromptAddServer && !text.empty()) {
+                // 4.0 Serverovna: "name = code or address" (or just the code / address).
+                std::string name = text, where = text;
+                if (size_t eq = text.find('='); eq != std::string::npos) {
+                    name = text.substr(0, eq), where = text.substr(eq + 1);
+                    auto trim = [](std::string& s) {
+                        while (!s.empty() && s.back() == ' ') s.pop_back();
+                        while (!s.empty() && s.front() == ' ') s.erase(s.begin());
+                    };
+                    trim(name), trim(where);
+                }
+                std::string address;
+                int port = 0;
+                if (net::parseJoinAddress(where, address, port)) {
+                    loadServers();
+                    servers_.push_back({name.empty() ? address : name, address, port});
+                    saveServers();
+                    srvTab_ = 0, srvSel_ = (int)servers_.size() - 1;
+                    toast_ = tr("Server přidán");
+                } else {
+                    toast_ = tr("Neplatný kód nebo adresa");
+                }
+                toastUntil_ = time + 5;
             } else if (id == PromptJoinAddress && !text.empty()) {
                 // A room code ("VC-7K3PA-QX2MD"), "address" or "address:port".
                 std::string address;
@@ -2939,6 +2962,10 @@ void Game::trailersScreen() {
 }
 
 void Game::worldListScreen() {
+    if (kTesterEdition && playTab_ == 1) {  // 4.0: the Tester's multiplayer is the Serverovna
+        serverovnaScreen();
+        return;
+    }
     float x, y, w, h;
     menuWindow(x, y, w, h, false);
     // Two parts: your own worlds (Singleplayer) and games on the Wi-Fi (Multiplayer).
@@ -6959,5 +6986,176 @@ void Game::testerScreen() {
     ui_.text(rx, ry, m, lastLoadSec_ > 8 ? Color{1, 0.5f, 0.5f, 1} : kTextBright, 1, false), ry += 11;
     std::snprintf(m, sizeof m, musicStartSec_ < 0 ? "Hudba: -" : "Hudba: %.1f s", musicStartSec_);
     ui_.text(rx, ry, m, musicStartSec_ > 3 ? Color{1, 0.5f, 0.5f, 1} : kTextBright, 1, false);
+}
+
+// ---------------------------------------------------------------- 4.0 VoxelSoftworks Serverovna (Tester)
+
+void Game::loadServers() {
+    if (serversLoaded_) return;
+    serversLoaded_ = true;
+    servers_.clear();
+    std::ifstream in(dataDir_ + "/servers.txt");
+    std::string line;
+    while (std::getline(in, line)) {
+        const size_t a = line.find('\t'), b = a == std::string::npos ? a : line.find('\t', a + 1);
+        if (b == std::string::npos) continue;
+        SavedServer s{line.substr(0, a), line.substr(a + 1, b - a - 1), std::atoi(line.c_str() + b + 1)};
+        if (!s.address.empty() && s.port > 0) servers_.push_back(s);
+    }
+}
+
+void Game::saveServers() const {
+    std::ofstream out(dataDir_ + "/servers.txt");
+    for (const SavedServer& s : servers_) out << s.name << '\t' << s.address << '\t' << s.port << '\n';
+}
+
+void Game::serverovnaScreen() {
+    loadServers();
+    const float W = ui_.width(), H = ui_.height();
+    const Color bg{0.055f, 0.07f, 0.095f, 1}, card{0.10f, 0.125f, 0.165f, 1}, edge{0.18f, 0.22f, 0.27f, 1},
+                green{0.36f, 0.78f, 0.35f, 1}, white{0.92f, 0.93f, 0.95f, 1}, dim{0.59f, 0.62f, 0.67f, 1},
+                gold{0.98f, 0.78f, 0.35f, 1}, grey{0.35f, 0.37f, 0.41f, 1}, ink{0.04f, 0.05f, 0.07f, 1};
+    ui_.fill(0, 0, W, H, bg);
+    ui_.fill(W * 0.62f, 0, W * 0.38f, H * 0.35f, {0.12f, 0.35f, 0.16f, 0.12f});
+    const float m = std::max(8.0f, std::floor(W * 0.035f));
+    ui_.text(m, 6, "VOXELSOFTWORKS", green, 1, false);
+    ui_.text(m, 16, "Serverovna", white, 2);
+    if (ui_.button(W - m - 70, 8, 70, 16, "< Světy")) {
+        playTab_ = 0;
+        return;
+    }
+    // The tabs.
+    static const char* const kTabs[4] = {"Servery", "Moje servery", "Místní síť (LAN)", "Přátelé"};
+    float tx = m;
+    for (int t = 0; t < 4; ++t) {
+        const float tw = ui_.textWidth(kTabs[t]) + 16;
+        if (ui_.button(tx, 38, tw, 15, kTabs[t], true, srvTab_ == t)) srvTab_ = t, srvSel_ = 0, srvScroll_ = 0;
+        tx += tw + 4;
+    }
+    // What the tab lists.
+    struct Entry {
+        std::string name, sub, address;
+        int port = 0, players = 0, saved = -1, world = -1;
+        bool online = false;
+    };
+    std::vector<Entry> list;
+    const std::vector<net::LanGame> lan = discovery_.games();
+    if (srvTab_ == 0 || srvTab_ == 2) {
+        if (srvTab_ == 0)
+            for (size_t i = 0; i < servers_.size(); ++i) {
+                Entry e{servers_[i].name, servers_[i].address + ":" + std::to_string(servers_[i].port), servers_[i].address, servers_[i].port};
+                e.saved = (int)i;
+                for (const net::LanGame& g : lan)
+                    if (g.address == e.address && g.port == e.port) e.online = true, e.players = g.players;
+                list.push_back(e);
+            }
+        for (const net::LanGame& g : lan) {
+            bool dup = false;
+            for (const Entry& e : list) dup |= e.address == g.address && e.port == g.port;
+            if (dup) continue;
+            Entry e{g.world.empty() ? "Svět" : g.world, trf("Místní síť · hostitel {0}", {g.host}), g.address, g.port};
+            e.online = true, e.players = g.players;
+            list.push_back(e);
+        }
+    } else if (srvTab_ == 1) {
+        for (size_t i = 0; i < worlds_.size(); ++i) {
+            Entry e{worlds_[i].name.empty() ? "Svět" : worlds_[i].name, tr(modeName(worlds_[i].mode)) + " · " + tr("tvůj svět jako server")};
+            e.world = (int)i;
+            list.push_back(e);
+        }
+    }
+    if (srvSel_ >= (int)list.size()) srvSel_ = std::max(0, (int)list.size() - 1);
+    // The list on the left, the details on the right.
+    const float top = 58, bottom = H - 30, lw = std::floor((W - 2 * m) * 0.64f), rx = m + lw + 8, rw = W - m - rx;
+    const float rowH = 30;
+    srvScroll_ -= ui_.dragY(m, top, lw, bottom - top);
+    srvScroll_ = std::clamp(srvScroll_, 0.0f, std::max(0.0f, list.size() * (rowH + 4) - (bottom - top)));
+    if (srvTab_ == 3) {
+        ui_.frame(m, top, lw, bottom - top, card, edge);
+        ui_.textCentered(m + lw / 2, top + 30, "Přátelé přijdou s VoxelSoftworks Relay:", white);
+        ui_.textCentered(m + lw / 2, top + 44, "uvidíš, kdo hraje, a připojíš se jedním ťuknutím.", dim);
+    } else if (list.empty()) {
+        ui_.frame(m, top, lw, bottom - top, card, edge);
+        const int dots = (int)(now_ * 2) % 4;
+        ui_.textCentered(m + lw / 2, top + 30,
+                         srvTab_ == 1 ? std::string(tr("Zatím nemáš žádný svět")) : tr("Hledám servery na tvé síti") + std::string(dots, '.'), dim);
+        if (srvTab_ != 1) ui_.textCentered(m + lw / 2, top + 44, "Přidej server kódem nebo adresou dole.", dim);
+    }
+    for (size_t i = 0; i < list.size() && srvTab_ != 3; ++i) {
+        const float ry = top + i * (rowH + 4) - srvScroll_;
+        if (ry < top - 1 || ry + rowH > bottom + 1) continue;
+        const Entry& e = list[i];
+        const bool sel = (int)i == srvSel_;
+        ui_.frame(m, ry, lw, rowH, card, sel ? green : edge);
+        // The icon: the first letter on a coloured square.
+        static const Color kIcon[5] = {{0.86f, 0.47f, 0.16f, 1}, {0.35f, 0.67f, 0.98f, 1}, {0.63f, 0.43f, 0.98f, 1}, {0.36f, 0.78f, 0.35f, 1}, {0.9f, 0.35f, 0.35f, 1}};
+        ui_.fill(m + 4, ry + 4, rowH - 8, rowH - 8, e.world >= 0 ? kIcon[3] : kIcon[(e.name.empty() ? 0 : (unsigned char)e.name[0]) % 5]);
+        ui_.textCentered(m + 4 + (rowH - 8) / 2, ry + rowH / 2 - 4, e.name.substr(0, 1), white);
+        ui_.text(m + rowH + 2, ry + 5, e.name, white, 1, false, lw - rowH - 90);
+        ui_.text(m + rowH + 2, ry + 17, e.sub, dim, 1, false, lw - rowH - 90);
+        if (e.world < 0) {
+            const std::string st = e.online ? " ONLINE " : (e.saved >= 0 ? " ? " : " OFFLINE ");
+            const float sw = ui_.textWidth(st), sx = m + lw - 8 - sw;
+            ui_.fill(sx, ry + 5, sw, 10, e.online ? green : grey);
+            ui_.text(sx, ry + 6, st, ink, 1, false);
+            if (e.online) {
+                const std::string pl = trf("Hráči {0}", {std::to_string(e.players)});
+                ui_.text(m + lw - 8 - ui_.textWidth(pl), ry + 18, pl, white, 1, false);
+            }
+        }
+        if (ui_.tapped(m, ry, lw, rowH)) srvSel_ = (int)i;
+    }
+    // Details of the chosen server.
+    ui_.frame(rx, top, rw, bottom - top, card, edge);
+    if (srvSel_ < (int)list.size() && srvTab_ != 3) {
+        const Entry& e = list[srvSel_];
+        ui_.fill(rx + 6, top + 6, rw - 12, 34, {0.16f, 0.27f, 0.19f, 1});
+        ui_.item(rx + rw / 2 - 12, top + 11, 24, e.world >= 0 ? GRASS : (e.online ? GRASS : STONE));
+        ui_.text(rx + 6, top + 46, e.name, white, 1, false, rw - 12);
+        float dy = top + 60;
+        auto row = [&](const char* k, const std::string& v) {
+            ui_.text(rx + 6, dy, k, dim, 1, false);
+            ui_.text(rx + 6 + std::min(56.0f, rw * 0.35f), dy, v, white, 1, false, rw - 70);
+            dy += 11;
+        };
+        if (e.world >= 0) {
+            row("Režim", tr(modeName(worlds_[e.world].mode)));
+            row("Síť", tr("Wi-Fi nebo hotspot"));
+            ui_.text(rx + 6, dy + 2, "Spusť server a sdílej kód místnosti.", dim, 1, false, rw - 12);
+        } else {
+            row("Adresa", e.address);
+            row("Kód", net::roomCode(e.address, e.port));
+            row("Stav", e.online ? trf("online · {0} hráčů", {std::to_string(e.players)}) : tr("neznámý"));
+        }
+        const std::string play = e.world >= 0 ? "SPUSTIT SERVER" : "HRÁT";
+        if (ui_.button(rx + 6, bottom - 28, rw - 12 - (e.saved >= 0 ? 26 : 0), 22, play, true, true)) {
+            if (e.world >= 0) {
+                WorldInfo info;
+                PlayerState player;
+                if (loadLevel(worlds_[e.world].folder, info, player)) {
+                    hostAfterLoad_ = true;  // opened to the network as soon as the terrain is ready
+                    startSession(info, player);
+                }
+            } else {
+                joinLan(e.address, e.port, e.name);
+            }
+            return;
+        }
+        if (e.saved >= 0 && ui_.button(rx + rw - 28, bottom - 28, 22, 22, "X")) {
+            servers_.erase(servers_.begin() + e.saved);
+            saveServers();
+            return;
+        }
+    }
+    // The buttons below.
+    const float bw = std::floor((lw - 16) / 3), by = H - 26;
+    if (ui_.button(m, by, bw, 22, "+ Přidat server") && onTextPrompt)
+        onTextPrompt(PromptAddServer, tr("Název = kód místnosti nebo adresa"), "");
+    if (ui_.button(m + bw + 8, by, bw, 22, "Připojit kódem") && onTextPrompt)
+        onTextPrompt(PromptJoinAddress, tr("Kód místnosti nebo IP adresa"), "");
+    if (ui_.button(m + 2 * (bw + 8), by, bw, 22, "Vytvořit server", true, srvTab_ != 1)) srvTab_ = 1, srvSel_ = 0;
+    if (ui_.button(rx, by, rw, 22, trf("Jméno: {0}", {playerName()})) && onTextPrompt)
+        onTextPrompt(PromptPlayerName, "Jméno hráče", profile_.name);
+    if (now_ < toastUntil_ && !toast_.empty()) ui_.textCentered(m + lw / 2, bottom - 10, toast_, gold);
 }
 }  // namespace vc
