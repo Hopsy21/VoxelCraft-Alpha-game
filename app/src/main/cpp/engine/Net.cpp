@@ -160,7 +160,53 @@ void Connection::send(uint8_t type, const std::vector<uint8_t>& payload) {
     out_.insert(out_.end(), payload.begin(), payload.end());
 }
 
+void Connection::beginRelay(const std::string& line) {
+    expectLine_ = true;
+    relayReply_.clear();
+    sendLine(line);
+}
+
+void Connection::sendLine(const std::string& line) {
+    if (fd_ < 0) return;
+    out_.insert(out_.end(), line.begin(), line.end());
+    out_.push_back('\n');
+}
+
+bool Connection::pollLines(std::vector<std::string>& lines) {
+    const bool alive = io();
+    size_t start = 0;
+    for (size_t i = 0; i < in_.size(); ++i)
+        if (in_[i] == '\n') {
+            lines.emplace_back(in_.begin() + start, in_.begin() + i);
+            if (!lines.back().empty() && lines.back().back() == '\r') lines.back().pop_back();
+            start = i + 1;
+        }
+    in_.erase(in_.begin(), in_.begin() + start);
+    if (in_.size() > 4096) in_.clear();
+    return alive && fd_ >= 0;
+}
+
 bool Connection::poll(std::vector<Packet>& received) {
+    if (!io()) return false;
+    if (expectLine_) {
+        auto nl = std::find(in_.begin(), in_.end(), (uint8_t)'\n');
+        if (nl == in_.end()) {
+            if (in_.size() > 512) error_ = "Neplatná odpověď relay serveru", close();
+            return fd_ >= 0;
+        }
+        relayReply_.assign(in_.begin(), nl);
+        in_.erase(in_.begin(), nl + 1);
+        expectLine_ = false;
+        if (relayReply_.rfind("ERR", 0) == 0) {
+            error_ = relayReply_.size() > 4 ? relayReply_.substr(4) : "Relay odmítl spojení";
+            close();
+            return false;
+        }
+    }
+    return splitPackets(received);
+}
+
+bool Connection::io() {
     if (fd_ < 0) return false;
     if (connecting_) {
         // The non-blocking connect finishes when the socket becomes writable.
@@ -214,6 +260,10 @@ bool Connection::poll(std::vector<Packet>& received) {
         close();
         break;
     }
+    return fd_ >= 0 || !in_.empty();
+}
+
+bool Connection::splitPackets(std::vector<Packet>& received) {
     // Split packets.
     size_t pos = 0;
     while (in_.size() - pos >= 5) {

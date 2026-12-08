@@ -2365,6 +2365,68 @@ static int testAchievements() {
     return 0;
 }
 
+// 4.0: VoxelSoftworks Relay - a host opens a room on the relay (relay/vx_relay.py), a player joins it by the code.
+static int testRelayGame() {
+    namespace fs = std::filesystem;
+    if (std::system("command -v python3 >/dev/null 2>&1") != 0 || !fs::exists("relay/vx_relay.py")) return 0;
+    std::system("python3 relay/vx_relay.py --port 25599 >/tmp/vx_relay_test.log 2>&1 & echo $! > /tmp/vx_relay_test.pid");
+    std::this_thread::sleep_for(std::chrono::milliseconds(800));
+    fs::path rootA = fs::temp_directory_path() / "vc_relay_host";
+    auto a = flatSession(rootA, GameMode::Creative);
+    Settings settings;
+    settings.renderDistance = 2;
+    double t = 0;
+    for (int i = 0; i < 30; ++i) a->update(1 / 60.0f, t += 1 / 60.0, 600, 270, settings);
+    CHECK(a->currentWorld().setBlock(5, 4, 5, RUBY_BLOCK));
+    std::vector<uint8_t> skin(64 * 64 * 4, 120);
+    Multiplayer host, client;
+    std::string err;
+    CHECK(host.host(*a, "Relay svět", "Hostitel", skin, false, err));
+    host.startRelay("127.0.0.1", 25599);
+    std::unique_ptr<Session> b;
+    auto pump = [&](float seconds, const std::function<bool()>& done) {
+        for (float e = 0; e < seconds; e += 1 / 60.0f) {
+            t += 1 / 60.0;
+            a->update(1 / 60.0f, t, 600, 270, settings);
+            host.update(a.get(), 1 / 60.0f, t);
+            client.update(b.get(), 1 / 60.0f, t);
+            if (done && done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return false;
+    };
+    const bool room = pump(6, [&] { return !host.relayCode().empty(); });
+    CHECK(room && host.relayCode().rfind("VX-", 0) == 0);
+    // The relay lists the room (the Friends tab and the server list read this).
+    {
+        net::Connection list;
+        CHECK(list.connect("127.0.0.1", 25599, err));
+        list.sendLine("VXR1 LIST");
+        std::vector<std::string> lines;
+        for (int i = 0; i < 300 && list.pollLines(lines); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        bool listed = false;
+        for (const std::string& l : lines) listed |= l.rfind(host.relayCode() + "\tHostitel\tRelay svět", 0) == 0;
+        CHECK(listed);
+    }
+    CHECK(client.joinRelay("127.0.0.1", 25599, host.relayCode(), "Kamarad", skin, true, err));
+    CHECK(pump(10, [&] { return client.joinState() == Multiplayer::JoinState::Ready; }));
+    CHECK(client.welcome().world == "Relay svět");
+    CHECK(client.welcome().host == "Hostitel");
+    CHECK(client.chunksReceived() > 0);
+    // A wrong code fails with the relay's reason.
+    Multiplayer nobody;
+    CHECK(nobody.joinRelay("127.0.0.1", 25599, "VX-ZZZZ", "X", skin, false, err));
+    for (int i = 0; i < 300 && nobody.joinState() != Multiplayer::JoinState::Failed; ++i) {
+        nobody.update(nullptr, 1 / 60.0f, t += 1 / 60.0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(nobody.joinState() == Multiplayer::JoinState::Failed && nobody.error().find("Místnost") != std::string::npos);
+    client.stop();
+    host.stop();
+    std::system("kill $(cat /tmp/vx_relay_test.pid) 2>/dev/null");
+    return 0;
+}
+
 static int testLanGame() {
     namespace fs = std::filesystem;
     fs::path rootA = fs::temp_directory_path() / "vc_lan_host", rootB = fs::temp_directory_path() / "vc_lan_client";
@@ -4748,7 +4810,7 @@ static int testStructureSeeds250() {
 int main() {
     if (testOverworld() || testNether() || testPortal() || testTexturePacks() || testFontAndItems() || testSaves() ||
         testSurvivalSession() || testMenuFlow() || testCrafting() || testWorkbenchInSession() ||
-        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250())
+        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250())
         return 1;
     std::printf("all tests passed\n");
     return 0;

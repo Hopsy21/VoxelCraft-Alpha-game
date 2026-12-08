@@ -108,6 +108,8 @@ void Multiplayer::stop() {
             p.conn->poll(ignored);
         }
     peers_.clear();
+    relayCtl_.close();
+    relayHost_.clear(), relayCode_.clear();
     listener_.close();
     server_.close();
     players_.clear();
@@ -292,7 +294,55 @@ void Multiplayer::sendWorld(Session& session, net::Connection& c, int id) {
     c.send(Ready, net::Writer());
 }
 
+void Multiplayer::startRelay(const std::string& relayHost, int relayPort) {
+    if (role_ != Role::Host || relayHost.empty()) return;
+    relayHost_ = relayHost, relayPort_ = relayPort;
+    relayRetry_ = 0, relayCode_.clear();
+}
+
+bool Multiplayer::joinRelay(const std::string& relayHost, int relayPort, const std::string& code, const std::string& name,
+                            const std::vector<uint8_t>& skin, bool slim, std::string& error) {
+    if (!join(relayHost, relayPort, name, skin, slim, error)) return false;
+    server_.beginRelay("VXR1 JOIN " + code);  // the game's own packets follow once the host has attached
+    return true;
+}
+
+void Multiplayer::relayTick(Session& session, float dt, double now) {
+    if (relayHost_.empty()) return;
+    if (!relayCtl_.open()) {
+        // (Re)open the room: at once, then every 10 seconds while the relay cannot be reached.
+        relayCode_.clear();
+        if ((relayRetry_ -= dt) > 0) return;
+        relayRetry_ = 10;
+        std::string err;
+        if (relayCtl_.connect(relayHost_, relayPort_, err)) relayCtl_.sendLine("VXR1 HOST " + name_ + "\t" + worldName_);
+        return;
+    }
+    std::vector<std::string> lines;
+    relayCtl_.pollLines(lines);
+    for (const std::string& l : lines) {
+        if (l.rfind("ROOM ", 0) == 0) {
+            relayCode_ = l.substr(5);
+        } else if (l.rfind("GUEST ", 0) == 0 && !relayCode_.empty() && (int)peers_.size() < kMaxPlayers - 1) {
+            // A player waits on the relay: a connection of its own to them, joined there.
+            Peer p;
+            p.conn = std::make_unique<net::Connection>();
+            std::string err;
+            if (!p.conn->connect(relayHost_, relayPort_, err)) continue;
+            p.conn->beginRelay("VXR1 ATTACH " + relayCode_ + " " + l.substr(6));
+            p.id = nextId_++;
+            p.since = now;
+            peers_.push_back(std::move(p));
+        }
+    }
+    if ((relayMeta_ -= dt) <= 0 && !relayCode_.empty()) {
+        relayMeta_ = 5;
+        relayCtl_.sendLine("META " + worldName_ + "\t" + std::to_string(playerCount()) + "\t" + std::to_string((int)session.mode()));
+    }
+}
+
 void Multiplayer::hostUpdate(Session& session, float dt, double now) {
+    relayTick(session, dt, now);
     // New players.
     for (int fd; (fd = listener_.accept()) >= 0;) {
         if ((int)peers_.size() >= kMaxPlayers - 1) {

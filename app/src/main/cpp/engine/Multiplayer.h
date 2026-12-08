@@ -95,6 +95,12 @@ public:
     std::vector<std::string> takeMessages() { return std::move(messages_); }
     // The connection to the host was lost (client) after the game had started.
     bool lost() const { return lost_; }
+    // 4.0 VoxelSoftworks Relay: the host also opens a room on the relay (players join from anywhere with its code)...
+    void startRelay(const std::string& relayHost, int relayPort);
+    const std::string& relayCode() const { return relayCode_; }
+    // ...and a player joins a room by its code ("VX-AB12") through the relay.
+    bool joinRelay(const std::string& relayHost, int relayPort, const std::string& code, const std::string& name,
+                   const std::vector<uint8_t>& skin, bool slim, std::string& error);
 
     // The host sets the rules (sent to everyone); guests learn them on joining.
     void setRules(bool pvp, bool protectSpawn);
@@ -151,6 +157,12 @@ private:
     std::vector<Peer> peers_;
     int nextId_ = 1;
     float announceTimer_ = 0;
+    // 4.0: the host's room on the relay
+    net::Connection relayCtl_;
+    std::string relayHost_, relayCode_;
+    int relayPort_ = 0;
+    float relayRetry_ = 0, relayMeta_ = 0;
+    void relayTick(Session& session, float dt, double now);
     // Client
     net::Connection server_;
     bool helloSent_ = false, lost_ = false;
