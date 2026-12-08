@@ -979,6 +979,8 @@ inline bool isOpaque(ItemId id) {
            !(isModId(id) && modIsTransparent(id));
 }
 // Rendered at full brightness regardless of shading.
+// 3.5.0: the gem ores shine by themselves in the dark (their own faces), softer than a lamp.
+inline bool isGemOre(ItemId id) { return id == RUBY_ORE || id == HARDIUM_ORE || id == CELESTIUM_ORE; }
 inline bool isEmissive(ItemId id) {
     return id == LAVA || isPortal(id) || id == LIT_FURNACE || id == EYE_LOG || id == POWERSTONE_LIGHT ||
            id == POWERSTONE_LAMP_ON || bronzeBulbLit(id) || id == NETHERPERK_CAP || cableOn(id) || id == POWERSTONE_BLOCK ||
@@ -1012,8 +1014,8 @@ inline int lightLevel(ItemId id) {
         case STRING_LIGHTS: return 9;
         case XMAS_TREE: return 7;
         case COPPER_MOSS: return 5;
-        case RUBY_ORE: return 7;  // 3.5.0: the gem ores glow in the dark (seen from afar in a cave)
-        case HARDIUM_ORE: case CELESTIUM_ORE: return 8;
+        case RUBY_ORE: return 10;  // 3.5.0: the gem ores glow in the dark (seen from afar in a cave)
+        case HARDIUM_ORE: case CELESTIUM_ORE: return 11;
         case LAVA: return 14;
         case TORCH: case TORCH_WALL: case TORCH_WALL + 1: case TORCH_WALL + 2: case TORCH_WALL + 3: return 14;
         case LIT_FURNACE: case POWERSTONE_BLOCK: case POWERSTONE_FURNACE_ON: return 12;

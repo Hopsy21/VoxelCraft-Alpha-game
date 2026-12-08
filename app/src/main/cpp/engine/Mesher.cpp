@@ -401,6 +401,7 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                                                  : fd.shade * (onEdge ? sky.at(x + fd.dx, y + fd.dy, z + fd.dz) : sky.at(x, y, z));
                             float block = isEmissive(id) ? 1.0f
                                                          : fd.shade * (onEdge ? glow.at(x + fd.dx, y + fd.dy, z + fd.dz) : glow.at(x, y, z));
+                            if (isGemOre(id)) block = std::max(block, 0.8f * fd.shade);
                             int tile = tileFor(id, (Face)f);
                             if (kFeatures310 && isChest(id)) {
                                 // 3.1.0: the front where the chest looks; a large chest's halves meet at one latch.
@@ -526,7 +527,7 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
 
                     float light;
                     // Glowing blocks shine in the dark; the light of lamps falls on the faces around them.
-                    const float block = isEmissive(id) ? 1.0f : glow.at(lx, ly, lz) * fd.shade;
+                    const float block = isEmissive(id) ? 1.0f : isGemOre(id) ? std::max(0.8f * fd.shade, glow.at(lx, ly, lz) * fd.shade) : glow.at(lx, ly, lz) * fd.shade;
                     if (isEmissive(id)) light = 1.0f;
                     else if (nether) light = fd.shade * 0.7f;  // no sky in the Nether: a dim, warm ambient
                     else light = fd.shade * sky.at(lx, ly, lz);

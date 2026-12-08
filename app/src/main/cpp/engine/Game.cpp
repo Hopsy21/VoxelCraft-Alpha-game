@@ -54,7 +54,7 @@ namespace {
 #ifdef VC_FILM_RELEASE  // the store trailer is filmed as the release build
 const char* kVersion = "VoxelCraft 1.0.0.0";
 #else
-const char* kVersion = kClassicEdition ? "VoxelCraft Classic 0.0.3" : kPreviewEdition ? "VoxelCraft 3.5.0 Preview build 4" : "VoxelCraft 3.0.2";
+const char* kVersion = kClassicEdition ? "VoxelCraft Classic 0.0.3" : kPreviewEdition ? "VoxelCraft 3.5.0 Preview build 5" : "VoxelCraft 3.0.2";
 #endif
 
 // Splash texts under the logo; a different one every time the title screen opens.
