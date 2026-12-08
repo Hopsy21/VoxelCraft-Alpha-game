@@ -1005,6 +1005,8 @@ inline int lightLevel(ItemId id) {
         case STRING_LIGHTS: return 9;
         case XMAS_TREE: return 7;
         case COPPER_MOSS: return 5;
+        case RUBY_ORE: return 4;  // 3.5.0: the gem ores glow softly in the dark
+        case HARDIUM_ORE: case CELESTIUM_ORE: return 5;
         case LAVA: return 14;
         case TORCH: case TORCH_WALL: case TORCH_WALL + 1: case TORCH_WALL + 2: case TORCH_WALL + 3: return 14;
         case LIT_FURNACE: case POWERSTONE_BLOCK: case POWERSTONE_FURNACE_ON: return 12;

@@ -317,7 +317,7 @@ GenConfig PackManager::buildConfig(std::vector<std::string>* w) const {
         std::string err;
         if (path == "dimensions/overworld.json" && Json::parse(text, d, err))
             for (const std::string& k : d.keys()) knownOver.insert(k);
-        if (path == "dimensions/nether.json" && Json::parse(text, d, err))
+        if ((path == "dimensions/nether.json" || path == "dimensions/cornerstone.json") && Json::parse(text, d, err))
             for (const std::string& k : d.keys()) knownNether.insert(k);
     }
     knownOver.insert("//"), knownNether.insert("//");

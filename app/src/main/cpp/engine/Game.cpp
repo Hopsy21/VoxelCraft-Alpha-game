@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "third_party/stb/stb_image.h"  // implementation lives in TexturePack.cpp
 #include "VcBuiltin.h"
 #include "VcData.h"
 #include "Voice.h"
@@ -50,7 +51,11 @@ std::string newTesterCode();
 namespace vc {
 
 namespace {
-const char* kVersion = kClassicEdition ? "VoxelCraft Classic 0.0.3" : kPreviewEdition ? "VoxelCraft 3.1.0 Preview build 11" : "VoxelCraft 3.0.2";
+#ifdef VC_FILM_RELEASE  // the store trailer is filmed as the release build
+const char* kVersion = "VoxelCraft 1.0.0.0";
+#else
+const char* kVersion = kClassicEdition ? "VoxelCraft Classic 0.0.3" : kPreviewEdition ? "VoxelCraft 3.5.0 Preview build 2" : "VoxelCraft 3.0.2";
+#endif
 
 // Splash texts under the logo; a different one every time the title screen opens.
 const char* const kSplashes[] = {
@@ -3389,16 +3394,17 @@ void Game::settingsScreen() {
     menuWindow(x, y, w, h, true);
     // 1.5.7: graphics and shaders have a tab of their own, shown after Video.
     // 2.2.0: "Display" (HUD, map, letters) has a tab of its own so no list runs over Back.
-    const char* tabs[] = {"Dotyk", "Video", "Zvuk", "Profil", "Globální zdroje", "Grafika", "Zobrazení"};
-    const int order[] = {0, 1, 5, 6, 2, 3, 4};
+    // 3.1.0: "Testing new features" gathers the trial switches that crowded Video and Display.
+    const char* tabs[] = {"Dotyk", "Video", "Zvuk", "Profil", "Globální zdroje", "Grafika", "Zobrazení", "Testování novinek"};
+    const int order[] = {0, 1, 5, 6, 7, 2, 3, 4};
     const float tabW = std::min(150.0f, std::floor(w * 0.3f));
-    const float tabStep = std::min(26.0f, std::floor((h - 4) / 7));
-    for (int i = 0; i < 7; ++i)
+    const float tabStep = std::min(26.0f, std::floor((h - 4) / 8));
+    for (int i = 0; i < 8; ++i)
         if (ui_.button(x, y + i * tabStep, tabW, tabStep - 4, tabs[order[i]], true, settingsTab_ == order[i])) settingsTab_ = order[i];
 
     float px = x + tabW + 8, pw = w - tabW - 8;
     ui_.frame(px, y, pw, h - 4, kPanelInner, kSeparator);
-    const char* titles[] = {"Nastavení dotyku", "Nastavení videa", "Zvuk", "Profil", "Globální zdroje", "Grafika a shadery", "Zobrazení a HUD"};
+    const char* titles[] = {"Nastavení dotyku", "Nastavení videa", "Zvuk", "Profil", "Globální zdroje", "Grafika a shadery", "Zobrazení a HUD", "Testování nových funkcí"};
     ui_.text(px + 8, y + 7, titles[settingsTab_], kTitle, 1, false);
 
     // 3.0.2 test: the rows scroll (drag them) when they do not fit above Back, so none go off a small screen.
@@ -3471,31 +3477,31 @@ void Game::settingsScreen() {
         if (ui_.dropdown(cx - 100, ry + 2, 100, 18, cams[settings_.cameraMode])) settings_.cameraMode = (settings_.cameraMode + 1) % 3;
         endRow();
         check("Pohupování kamery", "", settings_.viewBobbing);
-        {
-            row("Barva menu", "Zelená, modrá, fialová, červená, oranžová, šedá, černá");
-            const char* tn[] = {"Zelená", "Modrá", "Fialová", "Červená", "Oranžová", "Šedá", "Černá"};
-            if (ui_.dropdown(cx - 100, ry + 2, 100, 18, tn[settings_.uiTint])) settings_.uiTint = (settings_.uiTint + 1) % 6;
-            endRow();
-            row("Rozložení ovládání", "Přesuň tlačítka, hotbar a mapu");
-            if (ui_.button(cx - 100, ry + 2, 100, 18, "Upravit")) layoutEdit_ = true;
-            endRow();
-            row("Styl písma", "Tučné, kurzíva nebo tenké");
-            const char* fv[] = {"Normální", "Tučné", "Kurzíva", "Tenké"};
-            if (ui_.dropdown(cx - 100, ry + 2, 100, 18, fv[settings_.fontVariant])) settings_.fontVariant = (settings_.fontVariant + 1) % 4;
-            endRow();
-        }
-    } else if (settingsTab_ == 6) {
-        check("Mapa", "Vpravo nahoře, ťuknutím se zvětší", settings_.showMap);
-        check("Skrýt GUI", "Jen svět, třeba na snímky", settings_.hideGui);
-        // 3.0.3 test: one switch for the live portal view - the simple picture for weak devices and the
-        // seamless trip come with it by themselves, and the debug lines are gone from player builds.
-        if (!kClassicEdition) check("Živý pohled portálem (zkušební)", "Druhý svět je vidět v portálu a cesta je plynulá", settings_.portalView);
-        check("Padající listí", "Ze stromů se snáší listí", settings_.fallingLeaves);
+    } else if (settingsTab_ == 7) {
+        ui_.text(px + 8, ry + 4, tr("Zkušební funkce - mohou se ještě měnit."), kTextDim, 1, false, pw - 16);
+        ry += 16;
+        if (!kClassicEdition) check("Živý pohled portálem", "Druhý svět je vidět v portálu a cesta je plynulá", settings_.portalView);
         {
             const bool was = settings_.fastLeaves;
             check("Rychlé listí", "Plné koruny stromů, plynulejší na slabších zařízeních", settings_.fastLeaves);
             if (settings_.fastLeaves != was && session_) session_->forceRemesh(renderer_);
         }
+        row("Barva menu", "Zelená, modrá, fialová, červená, oranžová, šedá, černá");
+        {
+            const char* tn[] = {"Zelená", "Modrá", "Fialová", "Červená", "Oranžová", "Šedá", "Černá"};
+            if (ui_.dropdown(cx - 100, ry + 2, 100, 18, tn[settings_.uiTint])) settings_.uiTint = (settings_.uiTint + 1) % 7;
+        }
+        endRow();
+        row("Styl písma", "Tučné, kurzíva nebo tenké");
+        {
+            const char* fv[] = {"Normální", "Tučné", "Kurzíva", "Tenké"};
+            if (ui_.dropdown(cx - 100, ry + 2, 100, 18, fv[settings_.fontVariant])) settings_.fontVariant = (settings_.fontVariant + 1) % 4;
+        }
+        endRow();
+    } else if (settingsTab_ == 6) {
+        check("Mapa", "Vpravo nahoře, ťuknutím se zvětší", settings_.showMap);
+        check("Skrýt GUI", "Jen svět, třeba na snímky", settings_.hideGui);
+        check("Padající listí", "Ze stromů se snáší listí", settings_.fallingLeaves);
         if (!kClassicEdition) check("Písmo Voxel", "Čitelné pixelové písmo s malými písmeny", settings_.voxelFont);
         if (kFeatures220 && !settings_.voxelFont) check("Písmo Tiny Caps", "Nové písmo z balíčku Specific txt", settings_.tinyCaps);
     } else if (settingsTab_ == 5) {

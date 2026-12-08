@@ -16,6 +16,8 @@ int skinsW = 0, skinsH = 0, modelVertices = 0, particleVertices = 0, remoteModel
 std::vector<Vertex> handSkin, handAtlas;
 std::vector<uint8_t> map;
 int mapW = 64, mapH = 64;
+std::vector<uint8_t> logo;
+int logoW = 1, logoH = 1;
 }  // namespace capture
 
 namespace film {
@@ -104,6 +106,17 @@ void Renderer::setRemoteSkin(int slot, const std::vector<uint8_t>& rgba) {
 }
 void Renderer::drawPlayerModel(const PlayerPose& pose, int remoteSkin) {
     film::frame.models.emplace_back(buildPlayerModel(pose), remoteSkin);
+}
+bool Renderer::portalViewInit() { return false; }
+void Renderer::uploadFarMesh(int, int, const ChunkMesh&) {}
+void Renderer::clearFarMeshes() {}
+void Renderer::dropFarMesh(int, int) {}
+void Renderer::drawFarView(const Player&, Dimension, float, float, const std::vector<Vertex>*) {}
+void Renderer::drawPortalQuads(const std::vector<float>&) {}
+void Renderer::setLogoTexture(const std::vector<uint8_t>& rgba, int w, int h) {
+    capture::logo = rgba;
+    capture::logoW = w;
+    capture::logoH = h;
 }
 void Renderer::setMapTexture(const std::vector<uint8_t>& rgba, int width, int height) {
     capture::map = rgba;

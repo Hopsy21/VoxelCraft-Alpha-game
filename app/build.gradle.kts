@@ -41,8 +41,8 @@ android {
         create("preview") {
             dimension = "edition"
             applicationIdSuffix = ".preview"
-            versionName = "3.1.0"  // the preview runs ahead of the normal edition
-            versionCode = 87
+            versionName = "3.5.0"  // the preview runs ahead of the normal edition
+            versionCode = 89
             versionNameSuffix = "-preview"
             resValue("string", "app_name", "VoxelCraft Preview")
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

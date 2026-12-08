@@ -1,4 +1,5 @@
-# Test build of the branch imgmine/updates-1-5. Builds the normal edition signed with the temporary debug key
+# Test build of the branch imgmine/updates-1-5. Builds the preview edition (3.5.0: fireworks, Spooky Days, add-ons,
+# the Testing new features tab) signed with the temporary debug key
 # (no project secrets are used) and puts the APK into imgmine-builds/ on this branch. Never touches master or release/.
 name: Test APK
 
@@ -31,15 +32,15 @@ jobs:
       - name: Stamp the build tag
         run: printf '#pragma once\n// Stamped by the test-build workflow with the short commit hash; "dev" for local builds.\n#define VC_BUILD_TAG "%s"\n' "${GITHUB_SHA::7}" > app/src/main/cpp/engine/Build.h
 
-      - name: Build the normal edition (debug key)
+      - name: Build the preview edition (debug key)
         run: |
           chmod +x gradlew
           export VC_TEST_VERSION=${{ github.run_number }}
-          ./gradlew --no-daemon assembleNormalRelease
-          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
+          ./gradlew --no-daemon assemblePreviewRelease
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)"  \/\/ the preview.*/\1/p' app/build.gradle.kts | head -1)-preview
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir -p imgmine-builds
-          cp app/build/outputs/apk/normal/release/app-normal-release.apk "imgmine-builds/VoxelCraft-$VERSION-test-${GITHUB_SHA::7}.apk"
+          cp app/build/outputs/apk/preview/release/app-preview-release.apk "imgmine-builds/VoxelCraft-$VERSION-test-${GITHUB_SHA::7}.apk"
 
       - name: Keep the APK as a build artifact
         uses: actions/upload-artifact@v4

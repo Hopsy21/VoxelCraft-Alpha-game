@@ -227,10 +227,11 @@ public:
     // An explosion like TNT's (radius in blocks); public for commands and tests.
     void explodeAt(const Vec3& center, float radius) { explode(center, radius, radius > 6); }
     // 3.0.0: a firework bursting at `center` (the trailer's celebration, the festive welcome).
-    void fireworkAt(const Vec3& center, int sparks = 90) { particles_.spawnFirework(*world_, center, sparks); }
+    void fireworkAt(const Vec3& center, int sparks = 90, int colour = -1) { particles_.spawnFirework(*world_, center, sparks, colour); }
     // 3.1.0: a rocket from the hand or a launcher: it rises for a moment, then bursts.
     void launchFirework(const Vec3& from);
-    struct Rocket { Vec3 pos; float time; };
+    struct Rocket { Vec3 pos; float time; int colour = 0; };  // 3.5.0: each rocket has its own colour
+    int lastRocketColour_ = 0;
     std::vector<Rocket> rockets_;
 
     // 1.4.0 multiplayer: set by the game while the world is shared.

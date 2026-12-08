@@ -1,5 +1,6 @@
 // Films the VoxelCraft trailer: every shot is the real game, played by a script.
 // Usage: trailer_film <out dir> <shot name|all>   (frames go to <out>/<shot>/f_#####.png)
+#include <array>
 #include <chrono>
 #include <ctime>
 #include <fstream>
@@ -6868,16 +6869,19 @@ SHOT(c05_corner_biomes) {
     World& w = s.currentWorld();
     Player& p = s.player();
     p.flying = true;
+    d.settings().hideGui = true;
     d.shot("c05_corner_biomes");
-    for (int cb = 1; cb <= 3; ++cb) {
+    for (int cb = 1; cb <= 5; ++cb) {
         int fx = 0, fz = 0;
         bool found = false;
-        for (int r = 0; r < 3000 && !found; r += 24)
-            for (int k = 0; k < 16 && !found; ++k) {
-                const float a = k * 0.3927f;
+        for (int r = 0; r < 4000 && !found; r += 16)
+            for (int k = 0; k < 64 && !found; ++k) {
+                const float a = k * 0.09817f;
                 const int x = (int)(std::cos(a) * r), z = (int)(std::sin(a) * r);
-                if (w.cornerBiomeAt(x, z) == cb && w.cornerBiomeAt(x + 24, z) == cb && w.cornerBiomeAt(x, z + 24) == cb) fx = x, fz = z, found = true;
+                auto is = [&](int xx, int zz) { return cb == 4 ? w.wastelandAt(xx, zz) : cb == 5 ? (w.netherGrassAt(xx, zz) && w.cornerBiomeAt(xx, zz) == 0) : w.cornerBiomeAt(xx, zz) == cb; };
+                if (is(x, z) && is(x + 12, z) && is(x, z + 12)) fx = x, fz = z, found = true;
             }
+        std::printf("corner biome %d: %s\n", cb, found ? "found" : "not found");
         if (!found) continue;
         w.ensureChunksAround(fx >> 4, fz >> 4, 4, 100000);
         // An open spot: a floor with at least 8 blocks of air above it.
@@ -7892,4 +7896,316 @@ SHOT(atlas_retro) {
         s.setTimeOfDay(5000);
         snap(d, atlasName("retro_world_" + std::to_string(k + 1)));
     }
+}
+
+// ---------------------------------------------------------------- 3.1.0 store trailer
+
+// A tree standing on open grass, with `dist` clear blocks of grass to the east (any height: the
+// lifted overworld puts the land well above 110).
+static bool findOpenTree(World& w, const Vec3& near, int dist, int& tx, int& ty, int& tz) {
+    const int cx = (int)near.x, cz = (int)near.z;
+    for (int r = 2; r < 90; ++r)
+        for (int x = cx - r; x <= cx + r; ++x)
+            for (int z = cz - r; z <= cz + r; ++z) {
+                if (std::abs(x - cx) != r && std::abs(z - cz) != r) continue;
+                const int base = feetY(w, x + 1, z);
+                if (!isLog(w.getBlock(x, base, z)) || !isLog(w.getBlock(x, base + 2, z)) || isLog(w.getBlock(x, base - 1, z))) continue;
+                bool ok = true;
+                for (int k = 1; k <= dist && ok; ++k)
+                    for (int dz = -1; dz <= 1 && ok; ++dz)
+                        ok = feetY(w, x + k, z + dz) == base && w.getBlock(x + k, base - 1, z + dz) == GRASS &&
+                             w.getBlock(x + k, base + 1, z + dz) == AIR && !isLeaves(w.getBlock(x + k, base + 2, z));
+                if (!ok) continue;
+                tx = x, ty = base, tz = z;
+                return true;
+            }
+    return false;
+}
+
+// The new tools at work: walk up to a tree, fell it with the steel axe, then dig with the steel shovel.
+// The camera only turns as far as a player would (eased, never more than the next target).
+SHOT(t40_tools) {
+    Director d(out, "t40");
+    d.openWorld("Trailer", 4242, GameMode::Survival);
+    Session& s = d.s();
+    World& w = s.currentWorld();
+    Player& p = s.player();
+    int tx = 0, ty = 0, tz = 0;
+    if (!findOpenTree(w, p.pos, 7, tx, ty, tz)) std::printf("t40: no open tree\n");
+    std::printf("t40: tree at %d %d %d\n", tx, ty, tz);
+    p.pos = Vec3(tx + 7.5f, (float)ty, tz + 0.5f);
+    p.yaw = -kPi / 2;
+    p.pitch = -0.05f;
+    s.inventory().clear();
+    d.give(0, STEEL_AXE);
+    d.give(1, STEEL_SHOVEL);
+    d.give(2, BRUSHER);
+    s.selectedSlot() = 0;
+    d.idle(40);
+    d.lookNow(centre(tx, ty + 1, tz));
+    d.idle(4);
+    d.shot("t40_tools");
+    d.walk(true);
+    for (int i = 0; i < 120 && p.pos.x > tx + 2.4f; ++i) d.frame([&] { d.look(centre(tx, ty + 1, tz), 0.08f); });
+    d.walk(false);
+    d.mine(tx, ty + 1, tz);
+    d.mine(tx, ty, tz);
+    d.mine(tx, ty + 2, tz);
+    d.seconds(0.4f, [&](float) { d.look(centre(tx + 1, ty - 1, tz), 0.08f); });
+    s.selectedSlot() = 1;
+    d.seconds(0.5f, [&](float) { d.look(centre(tx + 1, ty - 1, tz), 0.08f); });
+    d.mine(tx + 1, ty - 1, tz);
+    d.seconds(0.3f, [&](float) { d.look(centre(tx + 1, ty - 1, tz + 1), 0.1f); });
+    d.mine(tx + 1, ty - 1, tz + 1);
+    d.seconds(0.3f, [&](float) { d.look(centre(tx + 1, ty - 1, tz - 1), 0.1f); });
+    d.mine(tx + 1, ty - 1, tz - 1);
+    d.seconds(1.0f, [&](float) { d.look(centre(tx - 2, ty + 1, tz), 0.04f); });
+}
+
+// 1.0.0.0 trailer: mobs with their current models in a classic (generated) world, a slow sideways dolly.
+// Day: the animals of the meadow. Night: the monsters.
+static void classicMobs(const fs::path& out, bool night) {
+    Director d(out, night ? "t50n" : "t50d");
+    d.openWorld("Classic", 7, GameMode::Creative);
+    Session& s = d.s();
+    World& w = s.currentWorld();
+    Player& p = s.player();
+    int bx, by, bz;
+    meadow(d, bx, by, bz);  // open grass, no trees over the animals
+    p.flying = true;
+    d.settings().hideGui = true;
+    s.setTimeOfDay(night ? 12700 : 5000);
+    if (night) d.settings().brightness = 1.5f;
+    d.idle(30);
+    s.mobs().mobs().clear();
+    const MobType day[6] = {MobType::Pig, MobType::Sheep, MobType::Cow, MobType::Chicken, MobType::Fox, MobType::Villager};
+    const MobType mon[6] = {MobType::ForgottenMan, MobType::Spider, MobType::TntZombie, MobType::TarMonster, MobType::Husking, MobType::Ghost};
+    std::vector<Vec3> at;
+    for (int k = 0; k < 6; ++k) {
+        const int x = bx - 5 + k * 2, z = bz + (k % 2 ? 1 : 0);
+        const Vec3 v(x + 0.5f, (float)feetY(w, x, z) + (night && mon[k] == MobType::Ghost ? 1.0f : 0.0f), z + 0.5f);
+        s.mobs().spawn(night ? mon[k] : day[k], 0, v);
+        at.push_back(v);
+        if (night && k % 2 == 0) w.setBlock(x, feetY(w, x, z + 3), z + 3, TORCH);  // torches light the monsters
+    }
+    d.idle(10);
+    d.shot(night ? "t50_mobs_night" : "t50_mobs_day");
+    d.seconds(7, [&](float k) {
+        p.pos = Vec3(bx - 6.0f + k * 9.0f, by + 1.9f, bz + 5.5f);  // a slow slide along the row, no spin
+        p.vel = {};
+        d.lookNow(Vec3(bx - 3.0f + k * 6.0f, by + 0.7f, bz + 0.5f));
+        for (size_t i = 0; i < s.mobs().mobs().size() && i < at.size(); ++i) {
+            Mob& m = s.mobs().mobs()[i];
+            m.pos = at[i], m.vel = {}, m.wandering = false, m.wanderTimer = 999;
+            m.yaw = 3.14159f + std::sin(k * 5.0f + i) * 0.6f;
+            m.swing = std::sin(k * 40.0f + i) * 0.5f;
+        }
+    });
+}
+SHOT(t50_mobs_day) { classicMobs(out, false); }
+SHOT(t50_mobs_night) { classicMobs(out, true); }
+
+// 1.0.0.0 trailer: building a house. First by hand (a foundation row, then a pillar: jump, block under the
+// feet, again), then the whole house going up block by block.
+static void houseBlocks(int x0, int y, int z0, std::vector<std::pair<std::array<int, 3>, ItemId>>& out) {
+    const int W = 7, D = 6, Hh = 4;
+    for (int x = 0; x < W; ++x)  // floor
+        for (int z = 0; z < D; ++z) out.push_back({{x0 + x, y - 1, z0 + z}, COBBLESTONE});
+    for (int h = 0; h < Hh; ++h)  // walls, row by row
+        for (int x = 0; x < W; ++x)
+            for (int z = 0; z < D; ++z) {
+                const bool edgeX = x == 0 || x == W - 1, edgeZ = z == 0 || z == D - 1;
+                if (!edgeX && !edgeZ) continue;
+                const bool corner = edgeX && edgeZ;
+                if (z == D - 1 && x == 3 && h < 2) continue;  // the door (front, facing +z)
+                ItemId b = corner ? LOG : PLANKS;
+                const bool win = !corner && (h == 1 || h == 2) &&
+                                 ((edgeZ && (x == 1 || x == 5)) || (edgeX && (z == 2 || z == 3)));
+                if (win) b = GLASS;  // windows sit in the wall line, never in front of it
+                out.push_back({{x0 + x, y + h, z0 + z}, b});
+            }
+    for (int l = 0; l < 3; ++l)  // a stepped roof
+        for (int x = -1 + l; x <= W - l; ++x)
+            for (int z = -1 + l; z <= D - l; ++z)
+                if (l == 2 || x == -1 + l || x == W - l || z == -1 + l || z == D - l) out.push_back({{x0 + x, y + Hh + l, z0 + z}, STONE_BRICKS});
+}
+
+SHOT(t51_house_start) {
+    Director d(out, "t51s");
+    d.openWorld("Trailer", 4242, GameMode::Survival);
+    Session& s = d.s();
+    World& w = s.currentWorld();
+    Player& p = s.player();
+    const int x = (int)std::floor(p.pos.x), z = (int)std::floor(p.pos.z), y = feetY(w, x, z);
+    flatten(w, x - 8, z - 10, x + 8, z + 4, y);
+    p.pos = Vec3(x + 0.5f, (float)y, z + 1.5f);
+    p.yaw = 0, p.pitch = -0.4f;
+    s.setTimeOfDay(4000);
+    s.inventory().clear();
+    d.give(0, COBBLESTONE, 64);
+    d.give(1, PLANKS, 64);
+    d.idle(30);
+    d.shot("t51_house_start");
+    s.selectedSlot() = 0;
+    for (int dx = -2; dx <= 2; ++dx) d.use(topOf(x + dx, y - 1, z - 2));  // the foundation row
+    d.seconds(0.4f);
+    // The pillar: look down, jump, a block under the feet, three times.
+    s.selectedSlot() = 1;
+    for (int i = 0; i < 3; ++i) {
+        d.frames(6, [&](int f) { p.pos.y = y + i + (f + 1) / 6.0f * 1.15f; p.vel = {}; p.pitch = -1.45f; });
+        d.use(topOf(x, y - 1 + i, z + 1));
+        d.frames(4, [&](int) { p.pos.y = (float)(y + i + 1); p.vel = {}; });
+    }
+    // From the top: the first planks of the wall.
+    for (int dx = -2; dx <= 2; ++dx) if (dx) d.use(topOf(x + dx, y, z - 2));
+    d.seconds(1.2f, [&](float k) { p.pos.y = (float)(y + 3); p.vel = {}; p.pitch = -0.35f + 0.1f * k; });
+}
+
+SHOT(t51_house_full) {
+    Director d(out, "t51f");
+    d.openWorld("Trailer", 4242, GameMode::Creative);
+    Session& s = d.s();
+    World& w = s.currentWorld();
+    Player& p = s.player();
+    const int x = (int)std::floor(p.pos.x), z = (int)std::floor(p.pos.z), y = feetY(w, x, z);
+    flatten(w, x - 10, z - 12, x + 10, z + 8, y);
+    p.flying = true;
+    d.settings().hideGui = true;
+    s.setTimeOfDay(5000);
+    std::vector<std::pair<std::array<int, 3>, ItemId>> blocks;
+    houseBlocks(x - 3, y, z - 8, blocks);
+    d.idle(30);
+    d.shot("t51_house_full");
+    const Vec3 c(x + 0.5f, y + 2.5f, z - 5.0f);
+    size_t n = 0;
+    const int total = 7 * 30;
+    d.frames(total + 45, [&](int f) {
+        const size_t want = std::min(blocks.size(), (size_t)((f + 1) * blocks.size() / total));
+        for (; n < want; ++n) w.setBlock(blocks[n].first[0], blocks[n].first[1], blocks[n].first[2], blocks[n].second);
+        const float k = f / (float)(total + 45);
+        p.pos = Vec3(c.x - 11.0f + 8.0f * k, c.y + 3.5f, c.z + 13.0f - 2.0f * k);  // a slow slide, no spin
+        p.vel = {};
+        d.lookNow(c);
+    });
+}
+
+// 1.0.0.0 trailer: a slow flight through a (green) taiga forest at the height of the crowns.
+SHOT(t52_taiga_tour) {
+    Director d(out, "t52");
+    d.openWorld("Enc", 4242, GameMode::Creative);
+    d.settings().graphics = GraphicsMode::Enhanced;
+    if (!flyToBiome(d, [](World& w, int x, int z) { return overAll(w, x, z, "snowy_taiga"); })) { std::printf("no taiga\n"); return; }
+    Session& s = d.s();
+    World& w = s.currentWorld();
+    Player& p = s.player();
+    d.settings().hideGui = true;
+    s.setTimeOfDay(5200);
+    const Vec3 o = p.pos;
+    const float yaw = p.yaw;
+    d.idle(70);
+    d.shot("t52_taiga_tour");
+    d.seconds(7, [&](float k) {
+        const Vec3 at(o.x - std::sin(yaw) * k * 10, 0, o.z - std::cos(yaw) * k * 10);
+        p.pos = Vec3(at.x, (float)feetY(w, (int)at.x, (int)at.z) + 5.5f, at.z);
+        p.vel = {}, p.yaw = yaw, p.pitch = -0.12f;
+    });
+}
+
+// 1.0.0.0 trailer: mining ores in a real cave, first person, the hotbar on screen.
+SHOT(t53_cave_mine) {
+    Director d(out, "t53");
+    d.openWorld("Caves", 1234, GameMode::Survival);
+    Session& s = d.s();
+    World& w = s.currentWorld();
+    Player& p = s.player();
+    // A cave under the player: three blocks of air on solid floor, with rock over it.
+    int x = (int)p.pos.x, y = 0, z = (int)p.pos.z;
+    bool found = false;
+    w.ensureChunksAround(x >> 4, z >> 4, 4, 100000);
+    for (int r = 0; r < 60 && !found; ++r)
+        for (int dx = -r; dx <= r && !found; ++dx)
+            for (int dz = -r; dz <= r && !found; ++dz) {
+                if (std::abs(dx) != r && std::abs(dz) != r) continue;
+                const int cx = x + dx, cz = z + dz;
+                for (int yy = 80; yy < 118 && !found; ++yy) {
+                    if (!isSolid(w.getBlock(cx, yy - 1, cz)) || w.getBlock(cx, yy, cz) != AIR || w.getBlock(cx, yy + 1, cz) != AIR || w.getBlock(cx, yy + 2, cz) != AIR) continue;
+                    int roof = 0;
+                    for (int k = 3; k < 12; ++k) roof += isSolid(w.getBlock(cx, yy + k, cz));
+                    if (roof >= 6) x = cx, z = cz, y = yy, found = true;
+                }
+            }
+    if (!found) { std::printf("no cave\n"); return; }
+    travel(d, Vec3(x + 0.5f, (float)y + 0.5f, z + 0.5f));
+    w.ensureChunksAround(x >> 4, z >> 4, 3, 100000);
+    // Stand on solid floor next to the lake, and find the nearest rock wall.
+    int sx = x, sz = z, sy = y;
+    for (int r = 1; r < 8; ++r) {
+        bool ok = false;
+        for (int dx = -r; dx <= r && !ok; ++dx)
+            for (int dz = -r; dz <= r && !ok; ++dz)
+                for (int yy = y; yy < y + 6 && !ok; ++yy)
+                    if (isSolid(w.getBlock(x + dx, yy - 1, z + dz)) && w.getBlock(x + dx, yy, z + dz) == AIR && w.getBlock(x + dx, yy + 1, z + dz) == AIR)
+                        sx = x + dx, sz = z + dz, sy = yy, ok = true;
+        if (ok) break;
+    }
+    int bestDir = 0, bestLen = 99;
+    const int dirs[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    for (int k = 0; k < 4; ++k)
+        for (int l = 1; l < 7; ++l)
+            if (isSolid(w.getBlock(sx + dirs[k][0] * l, sy, sz + dirs[k][1] * l)) && isSolid(w.getBlock(sx + dirs[k][0] * l, sy + 1, sz + dirs[k][1] * l))) {
+                if (l < bestLen) bestLen = l, bestDir = k;
+                break;
+            }
+    if (bestLen == 99) bestLen = 3;
+    const int ax = dirs[bestDir][0], az = dirs[bestDir][1];
+    // Stand two blocks from the wall; a small vein of ores in its face (the rest of the wall stays).
+    const int px = sx + ax * std::max(0, bestLen - 2), pz = sz + az * std::max(0, bestLen - 2);
+    const int wx = sx + ax * bestLen, wz = sz + az * bestLen;
+    const ItemId ores[5] = {COAL_ORE, IRON_ORE, BRONZE_ORE, STEEL_ORE, RUBY_ORE};
+    const int off[5][2] = {{-1, 0}, {0, 1}, {1, 0}, {0, 0}, {1, 1}};
+    for (int i = 0; i < 5; ++i) {
+        const int ox = wx + az * off[i][0], oz = wz + ax * off[i][0], oy = sy + off[i][1];
+        for (int t = 0; t < 3; ++t) w.setBlock(ox + ax * t, oy, oz + az * t, t ? STONE : ores[i]);
+    }
+    for (int side : {-2, 2})  // torches on the floor light the wall
+        for (int t = 0; t <= 1; ++t) {
+            const int tx = px + az * side + ax * t, tz = pz + ax * side + az * t;
+            const int ty = feetY(w, tx, tz) <= sy + 1 ? sy : sy;
+            if (w.getBlock(tx, ty, tz) == AIR && isSolid(w.getBlock(tx, ty - 1, tz))) w.setBlock(tx, ty, tz, TORCH);
+        }
+    for (int t = -1; t <= 1; t += 2) {
+        const int tx = wx - ax + az * t * 2, tz = wz - az + ax * t * 2;
+        if (w.getBlock(tx, sy + 2, tz) == AIR) w.setBlock(tx, sy + 2, tz, TORCH);
+    }
+    p.flying = false;
+    p.pos = Vec3(px + 0.5f, (float)sy, pz + 0.5f);
+    p.vel = {};
+    s.setTimeOfDay(6000);
+    s.mobs().mobs().clear();
+    s.inventory().clear();
+    d.give(0, STEEL_PICKAXE);
+    d.give(1, TORCH, 16);
+    d.settings().brightness = 1.5f;  // the game's own brightness slider at its top as a player in a cave would
+    s.selectedSlot() = 0;
+    d.lookNow(Vec3(wx + 0.5f, sy + 1.0f, wz + 0.5f));
+    d.idle(40);
+    d.shot("t53_cave_mine");
+    d.seconds(0.6f);
+    for (int i : {3, 0, 1, 2, 4}) {
+        const int ox = wx + az * off[i][0], oz = wz + ax * off[i][0], oy = sy + off[i][1];
+        d.mine(ox, oy, oz);
+    }
+    d.seconds(1.0f);
+}
+
+// 1.0.0.0 trailer: a real cross-section of the world (block ids, x by y), for the "how deep" picture.
+SHOT(z03_depth_slice) {
+    World cw(4242, Dimension::Overworld);
+    cw.ensureChunksAround(8, 0, 9, 100000);
+    std::ofstream f(out / "z03_depth_slice.bin", std::ios::binary);
+    for (int y = kChunkHeight - 1; y >= 0; --y)
+        for (int x = 0; x < 256; ++x) {
+            const uint16_t b = (uint16_t)cw.getBlock(x, y, 8);
+            f.write((const char*)&b, 2);
+        }
 }
