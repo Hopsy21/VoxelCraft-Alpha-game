@@ -3396,10 +3396,14 @@ void Game::settingsScreen() {
     // 2.2.0: "Display" (HUD, map, letters) has a tab of its own so no list runs over Back.
     // 3.1.0: "Testing new features" gathers the trial switches that crowded Video and Display.
     const char* tabs[] = {"Dotyk", "Video", "Zvuk", "Profil", "Globální zdroje", "Grafika", "Zobrazení", "Testování novinek"};
-    const int order[] = {0, 1, 5, 6, 7, 2, 3, 4};
+    // 3.5.0: VoxelCraft Tester has no Testing tab; its switches sit in Video and Display as in IMGMINE's builds.
+    const int order8[] = {0, 1, 5, 6, 7, 2, 3, 4}, order7[] = {0, 1, 5, 6, 2, 3, 4};
+    const int nTabs = kTesterEdition ? 7 : 8;
+    const int* order = kTesterEdition ? order7 : order8;
+    if (kTesterEdition && settingsTab_ == 7) settingsTab_ = 1;
     const float tabW = std::min(150.0f, std::floor(w * 0.3f));
-    const float tabStep = std::min(26.0f, std::floor((h - 4) / 8));
-    for (int i = 0; i < 8; ++i)
+    const float tabStep = std::min(26.0f, std::floor((h - 4) / nTabs));
+    for (int i = 0; i < nTabs; ++i)
         if (ui_.button(x, y + i * tabStep, tabW, tabStep - 4, tabs[order[i]], true, settingsTab_ == order[i])) settingsTab_ = order[i];
 
     float px = x + tabW + 8, pw = w - tabW - 8;
@@ -3477,6 +3481,20 @@ void Game::settingsScreen() {
         if (ui_.dropdown(cx - 100, ry + 2, 100, 18, cams[settings_.cameraMode])) settings_.cameraMode = (settings_.cameraMode + 1) % 3;
         endRow();
         check("Pohupování kamery", "", settings_.viewBobbing);
+        if (kTesterEdition) {  // 3.5.0 Tester: as in IMGMINE's builds
+            row("Barva menu", "Zelená, modrá, fialová, červená, oranžová, šedá, černá");
+            {
+                const char* tn[] = {"Zelená", "Modrá", "Fialová", "Červená", "Oranžová", "Šedá", "Černá"};
+                if (ui_.dropdown(cx - 100, ry + 2, 100, 18, tn[settings_.uiTint])) settings_.uiTint = (settings_.uiTint + 1) % 7;
+            }
+            endRow();
+            row("Styl písma", "Tučné, kurzíva nebo tenké");
+            {
+                const char* fv[] = {"Normální", "Tučné", "Kurzíva", "Tenké"};
+                if (ui_.dropdown(cx - 100, ry + 2, 100, 18, fv[settings_.fontVariant])) settings_.fontVariant = (settings_.fontVariant + 1) % 4;
+            }
+            endRow();
+        }
     } else if (settingsTab_ == 7) {
         ui_.text(px + 8, ry + 4, tr("Zkušební funkce - mohou se ještě měnit."), kTextDim, 1, false, pw - 16);
         ry += 16;
@@ -3504,6 +3522,12 @@ void Game::settingsScreen() {
         check("Padající listí", "Ze stromů se snáší listí", settings_.fallingLeaves);
         if (!kClassicEdition) check("Písmo Voxel", "Čitelné pixelové písmo s malými písmeny", settings_.voxelFont);
         if (kFeatures220 && !settings_.voxelFont) check("Písmo Tiny Caps", "Nové písmo z balíčku Specific txt", settings_.tinyCaps);
+        if (kTesterEdition) {  // 3.5.0 Tester: as in IMGMINE's builds
+            check("Živý pohled portálem (zkušební)", "Druhý svět je vidět v portálu a cesta je plynulá", settings_.portalView);
+            const bool was = settings_.fastLeaves;
+            check("Rychlé listí", "Plné koruny stromů, plynulejší na slabších zařízeních", settings_.fastLeaves);
+            if (settings_.fastLeaves != was && session_) session_->forceRemesh(renderer_);
+        }
     } else if (settingsTab_ == 5) {
         // 1.5.5: Classic or Enhanced graphics, and the shader pack that tunes Enhanced.
         // 1.5.7: the battery saver.

@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VoxelCraft Tester: the whole DEV TEST icon as one picture (no adaptive layers, so the badges are never cut off). -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/ic_tester_icon" />

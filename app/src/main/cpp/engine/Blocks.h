@@ -16,6 +16,13 @@ constexpr bool kPreviewEdition = true;
 #else
 constexpr bool kPreviewEdition = false;
 #endif
+// 3.5.0: VoxelCraft Tester (built with VC_TESTER and VC_PREVIEW): the preview's features, the settings laid out as in
+// IMGMINE's own builds (no "Testing new features" tab).
+#ifdef VC_TESTER
+constexpr bool kTesterEdition = true;
+#else
+constexpr bool kTesterEdition = false;
+#endif
 // VoxelCraft Classic 0.0.3 (built with VC_CLASSIC): the old game, its own small app.
 #ifdef VC_CLASSIC
 constexpr bool kClassicEdition = true;
