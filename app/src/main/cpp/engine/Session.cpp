@@ -2151,7 +2151,11 @@ void Session::touchDown(int id, float x, float y, double time) {
         }
     } else if (player_.flying && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
         t->kind = Touch::FlyDown;
-    } else if (!player_.flying && riding_ < 0 && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
+    } else if (kTesterEdition && !player_.flying && riding_ < 0 && in(l.padX + l.padButton, l.padY + l.padButton, l.padButton, l.padButton)) {
+        // 4.0 (IMGMINE): the sneak button sits right in the middle of the D-pad.
+        t->kind = Touch::Sneak;
+        player_.sneaking = !player_.sneaking;
+    } else if (!kTesterEdition && !player_.flying && riding_ < 0 && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
         // 1.5.7: crouch on and off: walk slowly and raise a shield.
         t->kind = Touch::Sneak;
         player_.sneaking = !player_.sneaking;
@@ -6388,14 +6392,14 @@ void Session::drawHud(Ui& ui) const {
         // 2.2.0 preview: the project's own button pictures.
         ui.hudPicture(l.jumpX, l.jumpY, l.buttonSize, l.buttonSize, Font::HudJump, jumpHeld);
         if (player_.flying) ui.hudPicture(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::HudDown, downHeld);
-        else if (riding_ < 0) ui.hudPicture(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::HudSneak, player_.sneaking);
+        else if (riding_ < 0 && !kTesterEdition) ui.hudPicture(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::HudSneak, player_.sneaking);
     } else {
     ui.hudButton(l.jumpX, l.jumpY, l.buttonSize, l.buttonSize, jumpHeld);
     ui.hudGlyph(l.jumpX, l.jumpY, l.buttonSize, l.buttonSize, Font::ArrowUp);
     if (player_.flying) {
         ui.hudButton(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, downHeld);
         ui.hudGlyph(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::ArrowDown);
-    } else if (riding_ < 0) {
+    } else if (riding_ < 0 && !kTesterEdition) {
         // 1.5.7: the crouch button stays pressed while crouching.
         ui.hudButton(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, player_.sneaking);
         ui.hudGlyph(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::ArrowDown);
@@ -6404,6 +6408,11 @@ void Session::drawHud(Ui& ui) const {
 
     // D-pad: four arrow buttons around an empty centre; corner presses light up both arrows.
     const float b = l.padButton;
+    if (kTesterEdition && !player_.flying && riding_ < 0) {
+        // 4.0 (IMGMINE): the sneak button in the middle of the pad.
+        if (kFeatures220) ui.hudPicture(l.padX + b + 1, l.padY + b + 1, b - 2, b - 2, Font::HudSneak, player_.sneaking);
+        else ui.hudButton(l.padX + b + 1, l.padY + b + 1, b - 2, b - 2, player_.sneaking);
+    }
     const int arrows[4][3] = {{1, 0, Font::ArrowUp}, {0, 1, Font::ArrowLeft}, {2, 1, Font::ArrowRight}, {1, 2, Font::ArrowDown}};
     for (const auto& a : arrows) {
         int col = a[0], row = a[1];
