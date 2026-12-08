@@ -15,8 +15,6 @@ std::vector<Vertex> handSkin, handAtlas;
 std::vector<uint8_t> map, logo;
 int logoW = 0, logoH = 0;
 int mapW = 64, mapH = 64;
-std::vector<uint8_t> logo;
-int logoW = 1, logoH = 1;
 }  // namespace capture
 
 bool Renderer::init() { return true; }

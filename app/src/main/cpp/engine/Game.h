@@ -218,8 +218,6 @@ private:
     void openEditor(const std::string& pack, const std::string& path);
     void editorApply(const std::string& text, bool save);
     // Full-screen window of the retro theme; returns the content area below the logo.
-    void uploadTitleLogo();
-    int logoW_ = 0, logoH_ = 0;
     void menuWindow(float& x, float& y, float& w, float& h, bool logo);
     std::vector<std::string> wrapText(const std::string& text, float width) const;
     void loadTextures();

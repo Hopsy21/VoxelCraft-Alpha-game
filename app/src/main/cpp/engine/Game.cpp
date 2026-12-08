@@ -54,7 +54,7 @@ namespace {
 #ifdef VC_FILM_RELEASE  // the store trailer is filmed as the release build
 const char* kVersion = "VoxelCraft 1.0.0.0";
 #else
-const char* kVersion = kClassicEdition ? "VoxelCraft Classic 0.0.3" : kPreviewEdition ? "VoxelCraft 3.1.0 Preview build 11" : "VoxelCraft 3.0.2";
+const char* kVersion = kClassicEdition ? "VoxelCraft Classic 0.0.3" : kPreviewEdition ? "VoxelCraft 3.5.0 Preview build 1" : "VoxelCraft 3.0.2";
 #endif
 
 // Splash texts under the logo; a different one every time the title screen opens.
@@ -2183,18 +2183,6 @@ std::vector<std::string> Game::wrapText(const std::string& source, float width) 
     flush();
     if (!line.empty()) lines.push_back(line);
     return lines;
-}
-
-// 3.1.0: the title logo "Dark deepstone" (logo 6) is a picture; decoded once per GL context.
-#include "TitleLogo.inc"
-void Game::uploadTitleLogo() {
-    int w = 0, h = 0, n = 0;
-    stbi_uc* px = stbi_load_from_memory(kTitleLogoPng, (int)sizeof(kTitleLogoPng), &w, &h, &n, 4);
-    if (!px) return;
-    std::vector<uint8_t> rgba(px, px + (size_t)w * h * 4);
-    stbi_image_free(px);
-    logoW_ = w, logoH_ = h;
-    renderer_.setLogoTexture(rgba, w, h);
 }
 
 void Game::menuWindow(float& x, float& y, float& w, float& h, bool logo) {

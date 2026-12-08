@@ -1223,6 +1223,7 @@ struct ZipTile {
     uint8_t px[16 * 16 * 4];
 };
 #include "ZipTiles.inc"
+#include "OreTiles350.inc"
 void applyZipTiles(std::vector<uint8_t>& img, int size, const ZipTile* list, size_t n) {
     if (size < 16 * kAtlasCols) return;
     for (size_t i = 0; i < n; ++i)
@@ -3063,6 +3064,7 @@ std::vector<uint8_t> buildFallbackAtlas(int& sizeOut) {
     }
     std::vector<uint8_t> result = a.image();
     applyZipTiles(result, size, kZipVoxel, sizeof(kZipVoxel) / sizeof(kZipVoxel[0]));
+    applyZipTiles(result, size, kZipOres350, sizeof(kZipOres350) / sizeof(kZipOres350[0]));
     return result;
 }
 

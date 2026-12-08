@@ -4096,6 +4096,7 @@ static int testExperiments151() {
         int diff = 0, opaque = 0;
         const int tile = kOreRedesignTiles[i];
         if (tile == T_POWERSTONE_ORE) continue;  // 2.2.0: the Cornerstone remaster has its own powerstone ore
+        if (tile == T_BRONZE_ORE || tile == T_STEEL_ORE || tile == T_RUBY_ORE) continue;  // 3.5.0: redrawn (OreTiles350.inc)
         for (int y = 0; y < 16; ++y)
             for (int x = 0; x < 16; ++x) {
                 const uint8_t* a = &atlas[((size_t)((tile / kAtlasCols) * 16 + y) * size + (tile % kAtlasCols) * 16 + x) * 4];
