@@ -460,6 +460,11 @@ private:
     void updateBlockPhysics(float dt);
     void tickLiquid(int dim, int x, int y, int z);
     void tickFire(int dim, int x, int y, int z);     // 1.9.0 build 2
+    void igniteInside(int dim, int x, int y, int z);    // 4.0.0 Burnts and Glows
+    void tickInsideFire(int dim, int x, int y, int z);
+    std::vector<std::array<int, 4>> burnSpots_;
+    float burnScan_ = 0;       // 4.0.0: burnt (1) and burning (2) blocks near the player
+    void crumbleToAsh(int x, int y, int z);
     bool lightFire(World& w, int x, int y, int z);
     float fireRandom();
     uint32_t fireSeed_ = 7177;

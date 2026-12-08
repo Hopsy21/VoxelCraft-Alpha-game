@@ -117,6 +117,7 @@ Session::Session(const WorldInfo& info, const PlayerState& player)
       celestial_(info.seed, Dimension::Celestial, config_),
       world_(&overworld_) {
     overworld_.setStorageDir(info.folder + "/overworld");
+    overworld_.setBurntPatches(info.expBurnt);  // 4.0.0
     nether_.setStorageDir(info.folder + "/nether");
     void_.setStorageDir(info.folder + "/void");
     celestial_.setStorageDir(info.folder + "/celestial");
@@ -1273,6 +1274,8 @@ void Session::updateBlockPhysics(float dt) {
             w.setBlock(t.x, t.y, t.z, TURNSTILE);  // 2.8.0: the turnstile closes again
         } else if (b == FIRE) {
             tickFire(t.dim, t.x, t.y, t.z);
+        } else if (w.burnAt(t.x, t.y, t.z) == 2) {
+            tickInsideFire(t.dim, t.x, t.y, t.z);  // 4.0.0
         } else if (liquids) {
             tickLiquid(t.dim, t.x, t.y, t.z);
         } else {
@@ -1369,6 +1372,39 @@ void Session::updateAmbientParticles(float dt) {
                 for (int dz = -8; dz <= 8; ++dz)
                     if (w.getBlock(px + dx, py + dy, pz + dz) == BARRIER)
                         particles_.spawnAmbient(w, Vec3(px + dx + 0.5f, py + dy + 0.5f, pz + dz + 0.5f), Vec3(), BARRIER, 0.6f, 0.42f, 0, 1.4f, true);
+    }
+    if (info_.expBurnt && (burnScan_ -= dt) <= 0) {
+        // 4.0.0: the burnt and burning blocks near the player (and burning ones that lost their tick on loading).
+        burnScan_ = 0.5f;
+        burnSpots_.clear();
+        const int pcx = floorDiv(px, kChunkSize), pcz = floorDiv(pz, kChunkSize);
+        for (int cx = pcx - 1; cx <= pcx + 1; ++cx)
+            for (int cz = pcz - 1; cz <= pcz + 1; ++cz) {
+                const Chunk* c = w.getChunk(cx, cz);
+                if (!c) continue;
+                for (const auto& [i, state] : c->burn) {
+                    const int lx = (i / kChunkHeight) >> 4, lz = (i / kChunkHeight) & 15, y = i % kChunkHeight;
+                    const int x = cx * kChunkSize + lx, z = cz * kChunkSize + lz;
+                    if (std::abs(x - px) > 14 || std::abs(z - pz) > 14 || std::abs(y - py) > 10) continue;
+                    if (state == 2 && ticking_[dimIndex()].insert(cellKey(x, y, z)).second)
+                        blockTicks_.push_back({dimIndex(), x, y, z, 1.0f + fireRandom()});
+                    if (burnSpots_.size() < 160 && (state == 2 || w.getBlock(x, y + 1, z) == AIR)) burnSpots_.push_back({x, y, z, state});
+                }
+            }
+    }
+    for (const auto& b : burnSpots_) {
+        if (b[3] == 2) {
+            // Flames and sparks rise out of a burning block.
+            if (fireRandom() < dt * 5)
+                particles_.spawnAmbient(w, Vec3(b[0] + fireRandom(), b[1] + 0.6f + fireRandom() * 0.5f, b[2] + fireRandom()),
+                                        Vec3((fireRandom() - 0.5f) * 0.3f, 0.9f, (fireRandom() - 0.5f) * 0.3f), FIRE, 0.6f + fireRandom() * 0.4f, 0.06f, -0.05f, 1.4f);
+            if (fireRandom() < dt * 1.2f)
+                particles_.spawnAmbient(w, Vec3(b[0] + 0.5f, b[1] + 1.0f, b[2] + 0.5f), Vec3(0, 1.1f, 0), GRAVEL, 2.5f, 0.14f, -0.02f, 0.4f);
+        } else if (fireRandom() < dt * 0.35f) {
+            // A thin smoke still curls up from burnt blocks.
+            particles_.spawnAmbient(w, Vec3(b[0] + 0.3f + fireRandom() * 0.4f, b[1] + 1.0f, b[2] + 0.3f + fireRandom() * 0.4f),
+                                    Vec3((fireRandom() - 0.5f) * 0.15f, 0.7f, (fireRandom() - 0.5f) * 0.15f), GRAVEL, 3.0f, 0.12f, -0.01f, 0.35f);
+        }
     }
     if (!fireSpots_.empty() && (fireSound_ -= dt) <= 0) {
         // 1.9.5: the crackle of the nearest fire.
@@ -1576,7 +1612,8 @@ void Session::tickFire(int d, int x, int y, int z) {
     const ItemId below = y > 0 ? w.getBlock(x, y - 1, z) : (ItemId)AIR;
     static const int k6[6][3] = {{0, -1, 0}, {0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
     bool fuel = false;
-    for (const auto& o : k6) fuel |= isFlammable(w.getBlock(x + o[0], y + o[1], z + o[2]));
+    for (const auto& o : k6)
+        fuel |= isFlammable(w.getBlock(x + o[0], y + o[1], z + o[2])) && !(info_.expBurnt && w.burnAt(x + o[0], y + o[1], z + o[2]) == 1);
     const bool rained = d == 0 && state_.raining && precipitation() == Precipitation::Rain && y >= w.skyHeight(x, z);
     const bool forever = below == NETHERRACK || below == SOULED_STONE;
     if (rained || (!fuel && !isSolid(below)) || (!forever && fireRandom() < (fuel ? 0.07f : 0.3f))) {
@@ -1595,9 +1632,78 @@ void Session::tickFire(int d, int x, int y, int z) {
                 igniteTnt(nx, ny, nz, 2.5f);
                 continue;
             }
+            if (info_.expBurnt) {  // 4.0.0: the block catches fire inside and stays (it burns out later)
+                igniteInside(d, nx, ny, nz);
+                continue;
+            }
             w.setBlock(nx, ny, nz, FIRE);
         }
     if (ticking_[d].insert(cellKey(x, y, z)).second) blockTicks_.push_back({d, x, y, z, 1.0f + fireRandom()});
+}
+
+// 4.0.0: a burnt block that is mined or cut falls apart, and every burnt block joined to it falls with it,
+// as ash: one ash block for every three burnt ones (at least one).
+void Session::crumbleToAsh(int x, int y, int z) {
+    World& w = *world_;
+    std::vector<std::array<int, 3>> todo{{x, y, z}}, gone;
+    std::unordered_set<uint64_t> seen{cellKey(x, y, z)};
+    static const int k6[6][3] = {{0, -1, 0}, {0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+    while (!todo.empty() && gone.size() < 96) {
+        const auto c = todo.back();
+        todo.pop_back();
+        if (w.burnAt(c[0], c[1], c[2]) == 0 || breakTime(w.getBlock(c[0], c[1], c[2])) < 0) continue;
+        if (gone.size() > 0 && w.getBlock(c[0], c[1], c[2]) == GRASS) continue;  // burnt ground stays: only what stands on it falls
+        gone.push_back(c);
+        for (const auto& o : k6) {
+            const int nx = c[0] + o[0], ny = c[1] + o[1], nz = c[2] + o[2];
+            if (o[1] < 0 && gone.size() > 1) continue;  // it falls down, not through the ground
+            if (seen.insert(cellKey(nx, ny, nz)).second) todo.push_back({nx, ny, nz});
+        }
+    }
+    for (const auto& c : gone) {
+        particles_.spawnBurst(w, c[0], c[1], c[2], GRAVEL);
+        w.setBlock(c[0], c[1], c[2], AIR);
+    }
+    sound(Sound::Extinguish);
+    if (survival()) {
+        const int ash = std::max(1, (int)gone.size() / 3);
+        for (int left = ash; left > 0; left -= 64) dropAt(x, y, z, {ASH_BLOCK, (uint8_t)std::min(64, left), 0});
+        addExhaustion(0.005f);
+        if (onBlockMined) onBlockMined();
+    }
+}
+
+// 4.0.0 (Burnts and Glows): fire gets inside a flammable block: it glows and burns for a while, spreads to the
+// flammable blocks around it, then burns out and stays as a burnt block (mined, it crumbles into ash).
+void Session::igniteInside(int d, int x, int y, int z) {
+    World& w = worldAt(d);
+    if (w.burnAt(x, y, z) != 0 || !isFlammable(w.getBlock(x, y, z))) return;
+    w.setBurn(x, y, z, 2);
+    if (ticking_[d].insert(cellKey(x, y, z)).second) blockTicks_.push_back({d, x, y, z, 1.5f + fireRandom() * 2});
+}
+
+void Session::tickInsideFire(int d, int x, int y, int z) {
+    World& w = worldAt(d);
+    if (w.burnAt(x, y, z) != 2) return;
+    const bool rained = d == 0 && state_.raining && precipitation() == Precipitation::Rain && y + 1 >= w.skyHeight(x, z);
+    if (rained || fireRandom() < 0.2f) {
+        w.setBurn(x, y, z, 1);  // burnt out
+        return;
+    }
+    static const int k6[6][3] = {{0, -1, 0}, {0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+    if (blockTicks_.size() < 4000)
+        for (const auto& o : k6) {
+            const int nx = x + o[0], ny = y + o[1], nz = z + o[2];
+            const ItemId n = w.getBlock(nx, ny, nz);
+            if (!isFlammable(n) || w.burnAt(nx, ny, nz) != 0 || fireRandom() > (o[1] > 0 ? 0.45f : 0.25f)) continue;
+            if (isTnt(n) && d == dimIndex()) {
+                w.setBlock(nx, ny, nz, AIR);
+                igniteTnt(nx, ny, nz, 2.5f);
+                continue;
+            }
+            igniteInside(d, nx, ny, nz);
+        }
+    if (ticking_[d].insert(cellKey(x, y, z)).second) blockTicks_.push_back({d, x, y, z, 1.5f + fireRandom() * 2});
 }
 
 bool Session::lightFire(World& w, int x, int y, int z) {
@@ -3716,6 +3822,12 @@ void Session::breakBlock(const RayHit& hit) {
     }
     ItemId id = w.getBlock(hit.x, hit.y, hit.z);
     if (breakTime(id) < 0) return;
+    if (w.burnAt(hit.x, hit.y, hit.z) != 0) {
+        // 4.0.0: a burnt block crumbles - with everything burnt it holds - into ash.
+        hand_.swing();
+        crumbleToAsh(hit.x, hit.y, hit.z);
+        return;
+    }
     particles_.spawnBurst(w, hit.x, hit.y, hit.z, id);
     hand_.swing();
     // Fill with water again if this block touches water from the side or above.

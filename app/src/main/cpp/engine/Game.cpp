@@ -3003,7 +3003,7 @@ void Game::worldListScreen() {
             newWorldBounded_ = false, newWorldBoundSize_ = 0, newWorldSeedPreset_ = 0, newWorldStructSeed_ = 0, newWorldDevMap_ = 0, worldPicker_ = -1;
             newWorldPacks_ = packs_.enabledOrder(), newWorldPacksOpen_ = false;
             newWorldOld_ = newWorldFlat_ = newWorldCoords_ = newWorldKeepInventory_ = newWorldCommands_ = newWorldExpLiquids_ = newWorldExpMaps_ = newWorldExpOpen_ = false;
-            newWorldExpStorms_ = newWorldExpStars_ = newWorldExpBreeding_ = newWorldExpRails_ = false;
+            newWorldExpStorms_ = newWorldExpStars_ = newWorldExpBreeding_ = newWorldExpRails_ = newWorldExpBurnt_ = false;
             setScreen(Screen::CreateWorld);
         }
         // The Multiplayer tab is at the top; this place now imports a world (.vcworld).
@@ -3167,7 +3167,7 @@ void Game::createWorldScreen() {
         return;
     }
     // 1.5.1: Experimental Features, for everyone, saved with the world.
-    const int expCount = newWorldExpStorms_ + newWorldExpStars_ + newWorldExpBreeding_ + newWorldExpRails_;
+    const int expCount = newWorldExpBurnt_;
     if (!newWorldOld_ && ui_.button(x, cy + 128, col, 18, expCount ? trf("Experimentální funkce ({0})", {std::to_string(expCount)}) : tr("Experimentální funkce")))
         newWorldExpOpen_ = !newWorldExpOpen_;
     if (newWorldExpOpen_) {
@@ -3184,9 +3184,8 @@ void Game::createWorldScreen() {
             ui_.checkbox(ex + ew - 30, ry + 3, on);
         };
         // 1.9.0 build 3: flowing water and lava are standard now; three previews of 2.0.0 instead.
-        experiment(ey + 36, "2.0: Bouřky", "V dešti udeří blesk a může zapálit oheň.", newWorldExpStorms_);
-        experiment(ey + 60, "2.0: Padající hvězdy", "Za jasné noci přeletí po obloze hvězdy.", newWorldExpStars_);
-        experiment(ey + 84, "2.0: Chov zvířat", "Nakrm dvě zvířata (pšenice, semínka) a narodí se mládě.", newWorldExpBreeding_);
+        // 4.0.0: storms, shooting stars and breeding are part of every new world now; the new experiment:
+        experiment(ey + 36, "4.0: Spálené a žhnoucí", "Oheň nechá spálené bloky (vytěžené dají popel) a spálený biom.", newWorldExpBurnt_);
         // 2.1.0: the rails and trains are in every world of the preview edition, in none of the normal one.
         ui_.text(ex + 6, ey + 136, "Upozornění: experimenty se mohou změnit nebo zmizet.", Color{0.9f, 0.7f, 0.35f, 1}, 1, false, ew - 70);
         if (ui_.button(ex + ew - 66, ey + 140, 60, 16, "Hotovo")) newWorldExpOpen_ = false;
@@ -3207,9 +3206,10 @@ void Game::createWorldScreen() {
         wi.expFlowingLiquids = newWorldExpLiquids_;
         wi.expExplorationMaps = newWorldExpMaps_;
         // 1.9.5: the Old World takes none of the experiments.
-        wi.expStorms = newWorldExpStorms_ && !newWorldOld_;
-        wi.expStars = newWorldExpStars_ && !newWorldOld_;
-        wi.expBreeding = newWorldExpBreeding_ && !newWorldOld_;
+        wi.expStorms = !newWorldOld_;  // 4.0.0: the 2.0 experiments are standard in new worlds
+        wi.expStars = !newWorldOld_;
+        wi.expBreeding = !newWorldOld_;
+        wi.expBurnt = newWorldExpBurnt_ && !newWorldOld_;
         wi.expRails = !newWorldOld_;  // 2.1.0: rails and trains are part of the game
         // 2.0.0: the chosen packs, kept with the world (only when they differ from the global ones).
         if (newWorldPacks_ != packs_.enabledOrder()) {

@@ -183,6 +183,12 @@ void prepareChunkLights(const Chunk& c) {
             c.lightSrc.push_back((i << 4) | level);
         }
     }
+    // 4.0.0: a block burning inside glows like embers.
+    for (const auto& [i, state] : c.burn)
+        if (state == 2) {
+            c.lights = 1;
+            c.lightSrc.push_back((i << 4) | 12);
+        }
 }
 
 namespace {
@@ -284,11 +290,29 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
         return tile;
     };
 
+    // 4.0.0: a burnt block, one burning inside or an ash block: its vertices carry the state for the world
+    // shader (+ 4, 8 or 12 on the wave kind), set when the block's turn in the loop ends (any `continue`).
+    struct BurnMark {
+        std::vector<Vertex>* v[3];
+        size_t from[3];
+        int state = 0;
+        ~BurnMark() {
+            if (state <= 0) return;
+            for (int k = 0; k < 3; ++k)
+                for (size_t i = from[k]; i < v[k]->size(); ++i) (*v[k])[i].block += 8.0f * state;
+        }
+    };
     for (int x = 0; x < kChunkSize; ++x)
         for (int z = 0; z < kChunkSize; ++z)
             for (int y = 0; y < kChunkHeight; ++y) {
                 ItemId id = chunk.get(x, y, z);
                 if (id == AIR || id == BARRIER) continue;  // 1.9.5: barriers are invisible
+                BurnMark burnMark{{&out.opaque, &out.translucent, &out.portal}, {out.opaque.size(), out.translucent.size(), out.portal.size()}};
+                if (isAsh(id)) burnMark.state = 3;
+                else if (!chunk.burn.empty()) {
+                    auto bit = chunk.burn.find(Chunk::index(x, y, z));
+                    if (bit != chunk.burn.end()) burnMark.state = bit->second;
+                }
                 int wx = baseX + x, wz = baseZ + z;
                 auto& dst = isPortal(id) ? out.portal : isTranslucent(id) ? out.translucent : out.opaque;
 

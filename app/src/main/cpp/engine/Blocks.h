@@ -385,6 +385,9 @@ enum BlockId : uint16_t {
     DAY_TICKET = 60318,
     FIREWORK_ROCKET = 60320,     // 3.1.0: 60320..60323: red, blue, gold and green rockets (items)
     FIREWORK_LAUNCHER = 60324,
+    ASH_BLOCK = 60330,             // 4.0.0 (experiment Burnts and Glows): what a burnt block crumbles into
+    ASH_BRICKS = 60331,
+    COMPACTED_ASH_BRICKS = 60332,
     POWERSTONE_APPLE = 60325,    // 3.1.0: an apple charged with powerstone: heals, runs faster and mends for a while   // 3.1.0: launches a rocket of every colour when used or powered          // 2.8.0: rides for one game day (the day in `damage`)
     STEEL_AGED = 60309,          // 2.7.0: 60309..60313: steel rusting (waxed, rusty, waxed rusty, very rusty, waxed very rusty)           // 2.7.0: iron and coal, smelted into steel
     BACKPACK = 60302,            // 2.7.0: 60302..60307: leather, steel, steel-bronze, bronze-ruby, hardium, celestium
@@ -960,6 +963,7 @@ inline bool isShaped(ItemId id) {
            isBalloon(id) || id == PARTY_LANTERN || id == SNOW_LAYER || isTorch(id) || isCarpet(id) || id == CAMPFIRE || id == LEAF_LITTER || isRail(id) || id == CUSHION || id == BENCH || isBufferStop(id) || isCrossingSignal(id) || isCrossingGate(id) ||
            id == GRAVESTONE || id == BAT_LANTERN || id == STOCKING || id == TICKET_MACHINE || id == TURNSTILE || id == TURNSTILE + 1;
 }
+inline bool isAsh(ItemId id) { return id >= ASH_BLOCK && id <= COMPACTED_ASH_BRICKS; }
 inline bool isLeaves(ItemId id) { return id == LEAVES || id == SPRUCE_LEAVES || id == VOID_LEAVES || id == NETHERPERK_CAP || id == CELESTIAL_LEAVES ||
                                          (id >= RED_LEAVES && id <= YELLOW_LEAVES) || id == CRIMSONIUM_LEAVES || id == GLOWCAP_LEAVES; }
 inline bool isLog(ItemId id) {
@@ -1081,6 +1085,9 @@ inline int tileFor(ItemId id, Face face) {
         case WHEAT_RIPE: return T_WHEAT3;
         case PORTAL: return T_PORTAL;
         case NETHER_BRICK: return T_NETHER_BRICK;
+        case ASH_BLOCK: return T_SAND;  // 4.0.0: drawn grey by the world shader (ash)
+        case ASH_BRICKS: return T_STONE_BRICKS;
+        case COMPACTED_ASH_BRICKS: return T_DEEPSTONE_BRICKS;
         case HAY_BALE: return face == F_TOP || face == F_BOTTOM ? T_HAY_TOP : T_HAY_SIDE;
         case HOE: return T_HOE;
         case BOW: return T_BOW;
