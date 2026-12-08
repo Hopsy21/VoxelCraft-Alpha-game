@@ -2528,6 +2528,39 @@ SHOT(f11_nature) {
     });
 }
 
+// 3.5.0: the low-poly lighters - the flame flickers, the void shards circle; a strike flares the flame and
+// throws the shards out. At dusk so the glow shows; first person, then from behind and from the front.
+SHOT(t_lighters) {
+    Director d(out, "t_lighters");
+    d.openWorld("Lighters", 4242, GameMode::Creative);
+    Session& s = d.s();
+    World& w = s.currentWorld();
+    int x, y, z;
+    meadow(d, x, y, z);
+    Player& p = s.player();
+    p.pos = Vec3(x + 0.5f, (float)y, z + 0.5f);
+    p.yaw = 0;
+    p.pitch = -0.3f;
+    s.setTimeOfDay(13200);
+    s.inventory().clear();
+    d.give(0, FLINT_AND_STEEL);
+    d.give(1, VOID_FLINT_AND_STEEL);
+    for (int k = 2; k < 7; ++k) w.setBlock(x - 1 + k % 3, y - 1, z - k, NETHERRACK);
+    d.idle(30);
+    for (int cam = 0; cam <= 2; ++cam) {
+        d.settings().cameraMode = cam;
+        for (int slot = 0; slot < 2; ++slot) {
+            s.selectedSlot() = slot;
+            d.seconds(2.2f);  // idle: flame and shards
+            d.use(Vec3(x + 0.5f, (float)y, z - 3 + 0.5f - slot));  // strike
+            d.seconds(1.6f);
+            for (int dx = -1; dx <= 1; ++dx)
+                for (int k = 2; k < 7; ++k)
+                    if (w.getBlock(x + dx, y, z - k) == FIRE) w.setBlock(x + dx, y, z - k, AIR);
+        }
+    }
+}
+
 // 1.5.1 check: the tools in hand, still and swinging.
 SHOT(t_tools) {
     Director d(out, "t_tools");

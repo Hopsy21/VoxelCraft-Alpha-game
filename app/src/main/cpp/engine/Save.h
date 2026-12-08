@@ -34,7 +34,8 @@ struct WorldInfo {
     bool expExplorationMaps = false; // 1.5.7: explorer maps to mineshafts in chests and debris gravel
     // 1.9.0 build 3: previews of VoxelCraft 2.0.0.
     bool expStorms = false;    // thunderstorms: lightning strikes and sets fires
-    bool expStars = false;     // shooting stars streak over the night sky
+    bool expStars = false;
+    bool expBurnt = false;     // 4.0.0 Burnts and Glows: fire leaves burnt blocks (ash when mined), a burnt biome     // shooting stars streak over the night sky
     bool expBreeding = false;  // feed two animals and a young one is born
     bool expRails = false;     // 2.0.0: preview of 2.1.0: rails, curves and switches
     std::string packs;  // 2.0.0: the packs of this world, comma separated ("" = the global choice)

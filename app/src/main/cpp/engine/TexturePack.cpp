@@ -1,4 +1,5 @@
 #include "TexturePack.h"
+#include "ItemModel.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -905,6 +906,7 @@ Atlas loadTexturePack(const std::string& dir, const std::vector<uint8_t>& fallba
         }
     }
     fillOpaqueLeaves(atlas);
+    fillLighterPalette(atlas.rgba, atlas.size);
     return atlas;
 }
 

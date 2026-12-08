@@ -153,11 +153,13 @@ public:
                 int leaves = 0;
                 for (int y = kChunkHeight - 1; y >= 0; --y) {
                     if (isLeaves(n.get(x, y, z))) ++leaves;
-                    col[y] = y < top ? 0.45f : 1.0f - 0.13f * std::min(leaves, 4);
+                    // 3.5.0: under the ground the daylight fades with depth (a few blocks in it is gone), so caves
+                    // are dark and only lamps, torches, lava and glowing ores light them.
+                    col[y] = y < top ? std::max(0.0f, 0.45f - 0.06f * (float)(top - 1 - y)) : 1.0f - 0.13f * std::min(leaves, 4);
                 }
             }
     }
-    float at(int x, int y, int z) const { return y >= kChunkHeight ? 1.0f : y < 0 ? 0.45f : column(x, z)[y]; }
+    float at(int x, int y, int z) const { return y >= kChunkHeight ? 1.0f : y < 0 ? 0.0f : column(x, z)[y]; }
 
 private:
     float* column(int x, int z) { return &light_[((x + 1) * (kChunkSize + 2) + (z + 1)) * kChunkHeight]; }
@@ -181,6 +183,12 @@ void prepareChunkLights(const Chunk& c) {
             c.lightSrc.push_back((i << 4) | level);
         }
     }
+    // 4.0.0: a block burning inside glows like embers.
+    for (const auto& [i, state] : c.burn)
+        if (state == 2) {
+            c.lights = 1;
+            c.lightSrc.push_back((i << 4) | 12);
+        }
 }
 
 namespace {
@@ -282,11 +290,29 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
         return tile;
     };
 
+    // 4.0.0: a burnt block, one burning inside or an ash block: its vertices carry the state for the world
+    // shader (+ 4, 8 or 12 on the wave kind), set when the block's turn in the loop ends (any `continue`).
+    struct BurnMark {
+        std::vector<Vertex>* v[3];
+        size_t from[3];
+        int state = 0;
+        ~BurnMark() {
+            if (state <= 0) return;
+            for (int k = 0; k < 3; ++k)
+                for (size_t i = from[k]; i < v[k]->size(); ++i) (*v[k])[i].block += 8.0f * state;
+        }
+    };
     for (int x = 0; x < kChunkSize; ++x)
         for (int z = 0; z < kChunkSize; ++z)
             for (int y = 0; y < kChunkHeight; ++y) {
                 ItemId id = chunk.get(x, y, z);
                 if (id == AIR || id == BARRIER) continue;  // 1.9.5: barriers are invisible
+                BurnMark burnMark{{&out.opaque, &out.translucent, &out.portal}, {out.opaque.size(), out.translucent.size(), out.portal.size()}};
+                if (isAsh(id)) burnMark.state = 3;
+                else if (!chunk.burn.empty()) {
+                    auto bit = chunk.burn.find(Chunk::index(x, y, z));
+                    if (bit != chunk.burn.end()) burnMark.state = bit->second;
+                }
                 int wx = baseX + x, wz = baseZ + z;
                 auto& dst = isPortal(id) ? out.portal : isTranslucent(id) ? out.translucent : out.opaque;
 
@@ -401,6 +427,7 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                                                  : fd.shade * (onEdge ? sky.at(x + fd.dx, y + fd.dy, z + fd.dz) : sky.at(x, y, z));
                             float block = isEmissive(id) ? 1.0f
                                                          : fd.shade * (onEdge ? glow.at(x + fd.dx, y + fd.dy, z + fd.dz) : glow.at(x, y, z));
+                            if (isGemOre(id)) block = std::max(block, 0.8f * fd.shade);
                             int tile = tileFor(id, (Face)f);
                             if (kFeatures310 && isChest(id)) {
                                 // 3.1.0: the front where the chest looks; a large chest's halves meet at one latch.
@@ -526,7 +553,7 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
 
                     float light;
                     // Glowing blocks shine in the dark; the light of lamps falls on the faces around them.
-                    const float block = isEmissive(id) ? 1.0f : glow.at(lx, ly, lz) * fd.shade;
+                    const float block = isEmissive(id) ? 1.0f : isGemOre(id) ? std::max(0.8f * fd.shade, glow.at(lx, ly, lz) * fd.shade) : glow.at(lx, ly, lz) * fd.shade;
                     if (isEmissive(id)) light = 1.0f;
                     else if (nether) light = fd.shade * 0.7f;  // no sky in the Nether: a dim, warm ambient
                     else light = fd.shade * sky.at(lx, ly, lz);

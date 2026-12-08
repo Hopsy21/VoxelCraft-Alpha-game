@@ -2,9 +2,11 @@
 #include "ItemModel.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include "TexturePack.h"
+#include "LighterModels.inc"
 #include "AxeModel.inc"
 #include "ToolModels.inc"
 #include "ToolModels2.inc"
@@ -118,6 +120,32 @@ void taperBox(std::vector<float>& o, float z0, float hx0, float hy0, float z1, f
     }
 }
 }  // namespace
+
+namespace {
+// 3.5.0: the lighters' animation clock and the moment of the last strike.
+double g_lighterClock = -1;
+double lighterNow() {
+    if (g_lighterClock >= 0) return g_lighterClock;
+    using namespace std::chrono;
+    return duration<double>(steady_clock::now().time_since_epoch()).count();
+}
+double g_lighterStruck = -100;
+}  // namespace
+
+void setLighterClock(double seconds) { g_lighterClock = seconds; }
+void lighterIgnite() { g_lighterStruck = lighterNow(); }
+
+void fillLighterPalette(std::vector<uint8_t>& rgba, int atlasSize) {
+    const int res = atlasSize / kAtlasCols;
+    if (res <= 0 || rgba.size() < (size_t)atlasSize * atlasSize * 4) return;
+    const int ox = (T_LIGHTER_PALETTE % kAtlasCols) * res, oy = (T_LIGHTER_PALETTE / kAtlasCols) * res;
+    for (int y = 0; y < res; ++y)
+        for (int x = 0; x < res; ++x) {
+            const int i = std::min(lighters::kPaletteCount - 1, (y * 16 / res) / 2 * 8 + (x * 16 / res) / 2);
+            uint8_t* p = &rgba[((size_t)(oy + y) * atlasSize + ox + x) * 4];
+            p[0] = lighters::kPalette[i][0], p[1] = lighters::kPalette[i][1], p[2] = lighters::kPalette[i][2], p[3] = 255;
+        }
+}
 
 namespace {
 float g_bowDraw = 0;
@@ -272,6 +300,66 @@ void appendToolModel(Tool3D which, int headTile, int handleTile, float light, co
             add(tools3d::kFlintHandleV, nullptr, tools3d::kFlintHandleCount, handleTile);
             add(tools3d::kFlintHeadV, nullptr, tools3d::kFlintHeadCount, headTile);
             break;
+        case Tool3D::Lighter:
+        case Tool3D::VoidLighter: {
+            // 3.5.0: the low-poly lighters, in their own colours. The classic flame flickers; the void lighter's
+            // shards circle around it. A strike makes the flame flare up and throws the shards out.
+            const bool isVoid = which == Tool3D::VoidLighter;
+            const float* v = isVoid ? lighters::kVoidV : lighters::kClassicV;
+            const int count = isVoid ? lighters::kVoidCount : lighters::kClassicCount;
+            const double now = lighterNow();
+            const float t = (float)std::fmod(now, 1000.0), age = (float)(now - g_lighterStruck);
+            const float burst = age < 0.7f ? 1 - age / 0.7f : 0;
+            // The centre of every part (flame base, each shard), worked out once per model.
+            static float centre[2][12][3], flameBase[2];
+            static bool ready[2] = {false, false};
+            if (!ready[isVoid]) {
+                float sum[12][4] = {};
+                flameBase[isVoid] = 9;
+                for (int i = 0; i < count; ++i) {
+                    const float* a = v + i * 8;
+                    const int part = std::min(11, (int)a[7]);
+                    for (int k = 0; k < 3; ++k) sum[part][k] += a[k];
+                    sum[part][3] += 1;
+                    if (part == 1) flameBase[isVoid] = std::min(flameBase[isVoid], a[2]);
+                }
+                for (int p = 0; p < 12; ++p)
+                    for (int k = 0; k < 3; ++k) centre[isVoid][p][k] = sum[p][3] > 0 ? sum[p][k] / sum[p][3] : 0;
+                ready[isVoid] = true;
+            }
+            const float tu = (T_LIGHTER_PALETTE % kAtlasCols) * kTileUv, tv = (T_LIGHTER_PALETTE / kAtlasCols) * kTileUv;
+            const float flick = 1 + 0.13f * std::sin(t * 9.1f) + 0.07f * std::sin(t * 23.7f) + (isVoid ? 0.8f : 1.1f) * burst;
+            for (int i = 0; i < count; ++i) {
+                const float* a = v + i * 8;
+                const int colour = (int)a[6] % 64, part = (int)a[7];
+                const bool glows = a[6] >= 64;
+                float x = a[0], y = a[1], z = a[2], nx = a[3], ny = a[4], nz = a[5];
+                if (part == 1) {
+                    // The flame grows and sways from its base.
+                    const float* c = centre[isVoid][1];
+                    const float h = (z - flameBase[isVoid]) * flick;
+                    x = c[0] + (x - c[0]) * (1 + 0.25f * burst) + 0.05f * h * std::sin(t * 5.3f);
+                    y = c[1] + (y - c[1]) * (1 + 0.25f * burst);
+                    z = flameBase[isVoid] + h;
+                } else if (part >= 2) {
+                    // A shard turns about itself and circles the lighter; a strike throws it outwards.
+                    const float* c = centre[isVoid][std::min(part, 11)];
+                    const float spin = t * (1.7f + 0.3f * part), sc = std::cos(spin), ss = std::sin(spin);
+                    const float lx = x - c[0], lz = z - c[2];
+                    x = lx * sc - lz * ss, z = lx * ss + lz * sc, y -= c[1];
+                    const float nnx = nx * sc - nz * ss; nz = nx * ss + nz * sc, nx = nnx;
+                    const float orbit = t * (0.6f + 0.11f * part), oc = std::cos(orbit), os = std::sin(orbit);
+                    const float r = 1 + 1.6f * burst * burst;
+                    const float cx = (c[0] * oc - c[1] * os) * r, cy = (c[0] * os + c[1] * oc) * r;
+                    x += cx, y += cy, z += c[2] + 0.035f * std::sin(t * 2.1f + part) + 0.12f * burst;
+                }
+                const Vec3 m = map(local(x - g_gripX, y, z - g_gripZ));
+                const float shade = shadeOf(nx, ny, nz);
+                const float u = tu + ((colour % 8) * 2 + 1) * kTileUv / 16, w = tv + ((colour / 8) * 2 + 1) * kTileUv / 16;
+                out.push_back({m.x, m.y, m.z, u, w, shade * (glows ? std::max(light, 0.95f) : light), glows ? 0.95f * shade : 0.0f});
+            }
+            break;
+        }
     }
 }
 

@@ -23,6 +23,17 @@ constexpr bool kTesterEdition = true;
 #else
 constexpr bool kTesterEdition = false;
 #endif
+// 3.9.9: the normal release carries everything of the preview (built with VC_RELEASE and VC_PREVIEW).
+#ifdef VC_RELEASE
+constexpr bool kReleaseEdition = true;
+#else
+constexpr bool kReleaseEdition = false;
+#endif
+// The settings without the "Testing new features" tab (Tester and the release).
+constexpr bool kNoTestingTab = kTesterEdition || kReleaseEdition;
+// 3.5.0 final: VoxelCraft Preview's last version. Its support ends (VoxelCraft Tester takes its place):
+// no multiplayer, no mods and packs, no shaders.
+constexpr bool kPreviewEol = kPreviewEdition && !kTesterEdition && !kReleaseEdition;
 // VoxelCraft Classic 0.0.3 (built with VC_CLASSIC): the old game, its own small app.
 #ifdef VC_CLASSIC
 constexpr bool kClassicEdition = true;
@@ -385,6 +396,9 @@ enum BlockId : uint16_t {
     DAY_TICKET = 60318,
     FIREWORK_ROCKET = 60320,     // 3.1.0: 60320..60323: red, blue, gold and green rockets (items)
     FIREWORK_LAUNCHER = 60324,
+    ASH_BLOCK = 60330,             // 4.0.0 (experiment Burnts and Glows): what a burnt block crumbles into
+    ASH_BRICKS = 60331,
+    COMPACTED_ASH_BRICKS = 60332,
     POWERSTONE_APPLE = 60325,    // 3.1.0: an apple charged with powerstone: heals, runs faster and mends for a while   // 3.1.0: launches a rocket of every colour when used or powered          // 2.8.0: rides for one game day (the day in `damage`)
     STEEL_AGED = 60309,          // 2.7.0: 60309..60313: steel rusting (waxed, rusty, waxed rusty, very rusty, waxed very rusty)           // 2.7.0: iron and coal, smelted into steel
     BACKPACK = 60302,            // 2.7.0: 60302..60307: leather, steel, steel-bronze, bronze-ruby, hardium, celestium
@@ -847,6 +861,9 @@ enum Tile : uint16_t {
     T_LEAVES_SOLID, T_LEAVES_SOLID_LAST = T_LEAVES_SOLID + 9,
     T_COUNT
 };
+// 3.5.0: the colours of the low-poly lighters (2x2 pixel swatches, written by fillLighterPalette) in the atlas's very
+// last tile (the tile rows are full; mods stop one tile short of it).
+constexpr int T_LIGHTER_PALETTE = kAtlasCols * kAtlasCols - 1;
 static_assert(T_COUNT <= kAtlasCols * kAtlasCols, "the atlas has room for every tile");
 // The pixel-art tile of train palette colour ci (14 in the first block, 16 more at the end of the atlas).
 inline int trainTexTile(int ci) { return ci < 14 ? T_TRAIN_TEX + ci : T_TRAIN_TEX2 + std::min(ci - 14, 15); }
@@ -957,6 +974,7 @@ inline bool isShaped(ItemId id) {
            isBalloon(id) || id == PARTY_LANTERN || id == SNOW_LAYER || isTorch(id) || isCarpet(id) || id == CAMPFIRE || id == LEAF_LITTER || isRail(id) || id == CUSHION || id == BENCH || isBufferStop(id) || isCrossingSignal(id) || isCrossingGate(id) ||
            id == GRAVESTONE || id == BAT_LANTERN || id == STOCKING || id == TICKET_MACHINE || id == TURNSTILE || id == TURNSTILE + 1;
 }
+inline bool isAsh(ItemId id) { return id >= ASH_BLOCK && id <= COMPACTED_ASH_BRICKS; }
 inline bool isLeaves(ItemId id) { return id == LEAVES || id == SPRUCE_LEAVES || id == VOID_LEAVES || id == NETHERPERK_CAP || id == CELESTIAL_LEAVES ||
                                          (id >= RED_LEAVES && id <= YELLOW_LEAVES) || id == CRIMSONIUM_LEAVES || id == GLOWCAP_LEAVES; }
 inline bool isLog(ItemId id) {
@@ -979,6 +997,8 @@ inline bool isOpaque(ItemId id) {
            !(isModId(id) && modIsTransparent(id));
 }
 // Rendered at full brightness regardless of shading.
+// 3.5.0: the gem ores shine by themselves in the dark (their own faces), softer than a lamp.
+inline bool isGemOre(ItemId id) { return id == RUBY_ORE || id == HARDIUM_ORE || id == CELESTIUM_ORE; }
 inline bool isEmissive(ItemId id) {
     return id == LAVA || isPortal(id) || id == LIT_FURNACE || id == EYE_LOG || id == POWERSTONE_LIGHT ||
            id == POWERSTONE_LAMP_ON || bronzeBulbLit(id) || id == NETHERPERK_CAP || cableOn(id) || id == POWERSTONE_BLOCK ||
@@ -1012,8 +1032,8 @@ inline int lightLevel(ItemId id) {
         case STRING_LIGHTS: return 9;
         case XMAS_TREE: return 7;
         case COPPER_MOSS: return 5;
-        case RUBY_ORE: return 7;  // 3.5.0: the gem ores glow in the dark (seen from afar in a cave)
-        case HARDIUM_ORE: case CELESTIUM_ORE: return 8;
+        case RUBY_ORE: return 10;  // 3.5.0: the gem ores glow in the dark (seen from afar in a cave)
+        case HARDIUM_ORE: case CELESTIUM_ORE: return 11;
         case LAVA: return 14;
         case TORCH: case TORCH_WALL: case TORCH_WALL + 1: case TORCH_WALL + 2: case TORCH_WALL + 3: return 14;
         case LIT_FURNACE: case POWERSTONE_BLOCK: case POWERSTONE_FURNACE_ON: return 12;
@@ -1076,6 +1096,9 @@ inline int tileFor(ItemId id, Face face) {
         case WHEAT_RIPE: return T_WHEAT3;
         case PORTAL: return T_PORTAL;
         case NETHER_BRICK: return T_NETHER_BRICK;
+        case ASH_BLOCK: return T_SAND;  // 4.0.0: drawn grey by the world shader (ash)
+        case ASH_BRICKS: return T_STONE_BRICKS;
+        case COMPACTED_ASH_BRICKS: return T_DEEPSTONE_BRICKS;
         case HAY_BALE: return face == F_TOP || face == F_BOTTOM ? T_HAY_TOP : T_HAY_SIDE;
         case HOE: return T_HOE;
         case BOW: return T_BOW;

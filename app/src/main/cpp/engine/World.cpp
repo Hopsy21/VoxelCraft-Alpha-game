@@ -74,6 +74,73 @@ int World::facingAt(int x, int y, int z) const {
     return it == c->facing.end() ? -1 : it->second;
 }
 
+int World::burnAt(int x, int y, int z) const {
+    if (y < 0 || y >= kChunkHeight) return 0;
+    const Chunk* c = getChunk(floorDiv(x, kChunkSize), floorDiv(z, kChunkSize));
+    if (!c || c->burn.empty()) return 0;
+    auto it = c->burn.find(Chunk::index(floorMod(x, kChunkSize), y, floorMod(z, kChunkSize)));
+    return it == c->burn.end() ? 0 : it->second;
+}
+
+void World::setBurn(int x, int y, int z, int state) {
+    if (y < 0 || y >= kChunkHeight) return;
+    Chunk* c = getChunk(floorDiv(x, kChunkSize), floorDiv(z, kChunkSize));
+    if (!c) return;
+    const int i = Chunk::index(floorMod(x, kChunkSize), y, floorMod(z, kChunkSize));
+    if (state <= 0) c->burn.erase(i);
+    else c->burn[i] = (uint8_t)state;
+    c->lights = -1;
+    c->dirty = c->modified = true;
+    // The faces of the neighbours in the next chunks see the glow too.
+    if (floorMod(x, kChunkSize) == 0) markDirty(c->cx - 1, c->cz);
+    if (floorMod(x, kChunkSize) == kChunkSize - 1) markDirty(c->cx + 1, c->cz);
+    if (floorMod(z, kChunkSize) == 0) markDirty(c->cx, c->cz - 1);
+    if (floorMod(z, kChunkSize) == kChunkSize - 1) markDirty(c->cx, c->cz + 1);
+}
+
+// 4.0.0: the burnt clearings - in about one 64x64 region of six, a round patch of 9 to 17 blocks where
+// a fire went through: the grass, plants, trees and leaves are burnt, some leaves are gone.
+float World::burntPatchAt(int x, int z) const {
+    if (!burntPatches_ || dim_ != Dimension::Overworld) return -1;
+    const int rx0 = floorDiv(x, 64), rz0 = floorDiv(z, 64);
+    float best = -1;
+    for (int rx = rx0 - 1; rx <= rx0 + 1; ++rx)
+        for (int rz = rz0 - 1; rz <= rz0 + 1; ++rz) {
+            const uint32_t h = hash3(rx, 77, rz, seed_ ^ 0xB0A5u);
+            if (h % 6 != 0) continue;
+            const float cx = rx * 64 + 12 + (h >> 4) % 40, cz = rz * 64 + 12 + (h >> 10) % 40, r = 9.0f + (h >> 16) % 9;
+            const float d = std::sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+            if (d < r) best = std::max(best, 1 - d / r);
+        }
+    return best;
+}
+
+void World::burnPatches(Chunk& c) const {
+    for (int x = 0; x < kChunkSize; ++x)
+        for (int z = 0; z < kChunkSize; ++z) {
+            const int wx = c.cx * kChunkSize + x, wz = c.cz * kChunkSize + z;
+            const float in = burntPatchAt(wx, wz);
+            if (in < 0) continue;
+            const uint32_t h = hash3(wx, 5, wz, seed_ ^ 0xA5u);
+            if (in < 0.15f && h % 3 == 0) continue;  // a ragged edge
+            for (int y = kChunkHeight - 1; y > 1; --y) {
+                const ItemId b = c.get(x, y, z);
+                if (b == AIR) continue;
+                const bool burns = isLog(b) || isLeaves(b) || (isPlant(b) && b != FIRE) || b == GRASS || b == LEAF_LITTER || b == VINES;
+                if (!burns) {
+                    if (isOpaque(b)) break;  // the ground: nothing below burns
+                    continue;
+                }
+                if (isLeaves(b) && hash3(wx, y, wz, seed_ ^ 0x1EAFu) % 10 < 3) {
+                    c.set(x, y, z, AIR);  // burnt away
+                    continue;
+                }
+                c.burn[Chunk::index(x, y, z)] = 1;
+                if (b == GRASS) break;
+            }
+        }
+}
+
 void World::setFacing(int x, int y, int z, int face) {
     if (y < 0 || y >= kChunkHeight) return;
     Chunk* c = getChunk(floorDiv(x, kChunkSize), floorDiv(z, kChunkSize));
@@ -171,7 +238,10 @@ Chunk* World::generateChunk(int cx, int cz) {
         else if (dim_ == Dimension::Nether) generateNether(*chunk);
         else if (dim_ == Dimension::Void) generateVoid(*chunk);
         else if (dim_ == Dimension::Celestial) generateCelestial(*chunk);
-        else generateOverworld(*chunk);
+        else {
+            generateOverworld(*chunk);
+            if (burntPatches_) burnPatches(*chunk);
+        }
     }
     chunk->recalcHeightmap();
     Chunk* raw = chunk.get();
@@ -2773,6 +2843,16 @@ std::vector<uint8_t> encodeChunk(const Chunk& c) {
             runs.push_back(f);
         }
     }
+    if (!c.burn.empty()) {
+        // 4.0.0: "BURN", the count, then (cell index, state) pairs; older versions stop reading before this.
+        runs.insert(runs.end(), {'B', 'U', 'R', 'N'});
+        const uint32_t count = (uint32_t)c.burn.size();
+        for (int k = 0; k < 4; ++k) runs.push_back((uint8_t)(count >> (8 * k)));
+        for (const auto& [idx, b] : c.burn) {
+            for (int k = 0; k < 4; ++k) runs.push_back((uint8_t)((uint32_t)idx >> (8 * k)));
+            runs.push_back(b);
+        }
+    }
     uLongf packedSize = compressBound((uLong)runs.size());
     std::vector<uint8_t> out(8 + packedSize);
     out[0] = 'V', out[1] = 'C', out[2] = 'C', out[3] = '5';  // 2.2.0: VCC5, chunks 192 blocks high
@@ -2814,6 +2894,7 @@ bool decodeChunk(const std::vector<uint8_t>& data, Chunk& c, bool* legacyHeight 
     }
     if (pos != total) return false;
     c.facing.clear();
+    c.burn.clear();
     if (tall && at + 8 <= n && p[at] == 'F' && p[at + 1] == 'A' && p[at + 2] == 'C' && p[at + 3] == 'E') {
         // 3.1.0: which way the turning blocks look.
         const uint32_t count = p[at + 4] | p[at + 5] << 8 | p[at + 6] << 16 | (uint32_t)p[at + 7] << 24;
@@ -2821,6 +2902,16 @@ bool decodeChunk(const std::vector<uint8_t>& data, Chunk& c, bool* legacyHeight 
         for (uint32_t k = 0; k < count && q + 5 <= n; ++k, q += 5) {
             const uint32_t idx = p[q] | p[q + 1] << 8 | p[q + 2] << 16 | (uint32_t)p[q + 3] << 24;
             if (idx < total) c.facing[(int)idx] = p[q + 4] % 6;
+        }
+        at = q;
+    }
+    if (tall && at + 8 <= n && p[at] == 'B' && p[at + 1] == 'U' && p[at + 2] == 'R' && p[at + 3] == 'N') {
+        // 4.0.0: burnt blocks and blocks burning inside.
+        const uint32_t count = p[at + 4] | p[at + 5] << 8 | p[at + 6] << 16 | (uint32_t)p[at + 7] << 24;
+        size_t q = at + 8;
+        for (uint32_t k = 0; k < count && q + 5 <= n; ++k, q += 5) {
+            const uint32_t idx = p[q] | p[q + 1] << 8 | p[q + 2] << 16 | (uint32_t)p[q + 3] << 24;
+            if (idx < total && p[q + 4] >= 1 && p[q + 4] <= 2) c.burn[(int)idx] = p[q + 4];
         }
     }
     if (!tall) {

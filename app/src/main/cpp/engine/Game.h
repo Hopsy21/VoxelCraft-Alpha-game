@@ -457,6 +457,7 @@ private:
     int newWorldFlatPreset_ = 0;  // 1.9.0 the look of a flat world
     bool newWorldBounded_ = false;  // 1.9.5 build 2: the classic bounded world
     int newWorldBoundSize_ = 0, newWorldSeedPreset_ = 0, newWorldStructSeed_ = 0, newWorldDevMap_ = 0;  // 2.5.0: 1 + index of structureSeeds()
+    bool newWorldExpBurnt_ = false;  // 4.0.0
     bool newWorldExpStorms_ = false, newWorldExpStars_ = false, newWorldExpBreeding_ = false, newWorldExpRails_ = false;  // 1.9.0 build 3; 2.0.0 rails
     bool newWorldFlat_ = false, newWorldCoords_ = false, newWorldKeepInventory_ = false, newWorldCommands_ = false;
     bool newWorldExpLiquids_ = false, newWorldExpMaps_ = false, newWorldExpOpen_ = false;  // 1.5.1 Experimental Features
@@ -578,7 +579,9 @@ private:
     std::string typingTitle_, typingLive_;
     bool typingPassword_ = false;
     void typingBar();
-    bool newsOpen_ = false;  // build 6: the "What's new in 2.1.0" table on the title screen
+    bool newsOpen_ = false;
+    bool eolSeen_ = false;  // 3.5.0 final preview: the "Preview is closing" table was skipped
+    void previewEolScreen();  // build 6: the "What's new in 2.1.0" table on the title screen
     void newsPanel();
 };
 

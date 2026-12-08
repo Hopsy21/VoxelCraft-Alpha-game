@@ -14,10 +14,13 @@ out float v_dist;
 out float v_block;
 out vec4 v_shadow;
 out float v_kind;
+out float v_burn;
 out vec3 v_world;
 void main() {
     // 1.5.5: the mesher marks swaying vertices (leaves, plant tops) and water surfaces in a_block.
-    float kind = floor(a_block * 0.5);
+    float kindAll = floor(a_block * 0.5);
+    float burn = floor(kindAll * 0.25);  // 4.0.0: + 4 burnt, + 8 burning inside, + 12 ash
+    float kind = kindAll - 4.0 * burn;
     vec3 p = a_pos;
     if (u_wave > 0.0 && kind > 0.5) {
         float ph = u_waveTime * 1.7 + p.x * 0.55 + p.z * 0.45 + p.y * 0.3;
@@ -31,9 +34,10 @@ void main() {
     gl_Position = u_mvp * vec4(p, 1.0);
     v_uv = a_uv;
     v_light = a_light;
-    v_block = a_block - 2.0 * kind;
+    v_block = a_block - 2.0 * kindAll;
     v_dist = length(p.xz - u_cam.xz);
     v_shadow = u_lightMvp * vec4(p, 1.0);
     v_kind = kind;
+    v_burn = burn;
     v_world = p;
 }

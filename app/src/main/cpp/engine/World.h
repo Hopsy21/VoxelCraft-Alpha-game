@@ -67,6 +67,9 @@ struct Chunk {
     // 3.1.0: which way a block's front looks (Face), for the few blocks that turn (furnaces, the crafting
     // table, chests); kept only for those, by the cell index. Saved after the blocks in the chunk's data.
     std::unordered_map<int, uint8_t> facing;
+    // 4.0.0 (experiment Burnts and Glows): a block that fire went through keeps its kind but is burnt (1) or
+    // still burning inside (2); by the cell index, saved after the facings ("BURN"). Any new block clears it.
+    std::unordered_map<int, uint8_t> burn;
 
     Chunk(int cx, int cz) : cx(cx), cz(cz) {}
 
@@ -77,6 +80,7 @@ struct Chunk {
         const int i = index(x, y, z);
         if (!facing.empty() && !sameFacingFamily(blocks[i], id)) facing.erase(i);  // a furnace lighting up keeps its way
         blocks[i] = id;
+        if (!burn.empty()) burn.erase(i);
         lights = -1;
     }
     void recalcHeight(int x, int z);
@@ -138,6 +142,8 @@ public:
     bool setBlock(int x, int y, int z, ItemId id);
     // 3.1.0: the way a turning block's front looks (a Face), -1 when it has none (the old default).
     int facingAt(int x, int y, int z) const;
+    int burnAt(int x, int y, int z) const;  // 4.0.0: 0 none, 1 burnt, 2 burning inside
+    void setBurn(int x, int y, int z, int state);
     // 3.1.0: chests whose lid is up (drawn moving by the session, not in the chunk's mesh).
     std::set<std::array<int, 3>> openChests;
     void remeshAt(int x, int z);  // 3.1.0: the chunk holding (x, z) builds its mesh again
@@ -220,6 +226,9 @@ public:
     void putChunk(std::unique_ptr<Chunk> c);
     void saveModifiedChunks();  // also writes the region files
     uint32_t seed() const { return seed_; }
+    void setBurntPatches(bool on) { burntPatches_ = on; }  // 4.0.0 (new chunks only)
+    // 4.0.0: is (x, z) in one of the burnt clearings, and how far inside (0 at the edge, 1 in the middle)?
+    float burntPatchAt(int x, int z) const;
 
 private:
     static int64_t key(int cx, int cz) { return (int64_t)(((uint64_t)(uint32_t)cx << 32) | (uint32_t)cz); }
@@ -277,6 +286,8 @@ private:
 
     uint32_t seed_;
     Dimension dim_;
+    bool burntPatches_ = false;  // 4.0.0: the Burnts and Glows experiment: small burnt clearings
+    void burnPatches(Chunk& c) const;
     bool deep_ = false;  // 2.2.0: the lifted Overworld with the deep layers below
     void deepenOverworld(Chunk& c);
     void liftColumns(Chunk& c) const;

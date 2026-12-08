@@ -1,6 +1,7 @@
 #include <functional>
 #include <array>
 #include "Items.h"
+#include "ItemModel.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -3065,6 +3066,7 @@ std::vector<uint8_t> buildFallbackAtlas(int& sizeOut) {
     std::vector<uint8_t> result = a.image();
     applyZipTiles(result, size, kZipVoxel, sizeof(kZipVoxel) / sizeof(kZipVoxel[0]));
     applyZipTiles(result, size, kZipOres350, sizeof(kZipOres350) / sizeof(kZipOres350[0]));
+    fillLighterPalette(result, size);
     return result;
 }
 

@@ -23,7 +23,12 @@ void appendItemModel(int tile, float light, float depth, const std::function<Vec
 // into code). The handle uses `handleTile`, the head or blade `headTile` (a tile of the tool's material).
 // Same placement as appendItemModel: the handle's lower end at the origin, the handle running up and right,
 // length about 1.05, each corner passed through `map`.
-enum class Tool3D { Axe, Pickaxe, Shovel, Hoe, Sword, Bow, Flint };
+enum class Tool3D { Axe, Pickaxe, Shovel, Hoe, Sword, Bow, Flint, Lighter, VoidLighter };
+// 3.5.0: the low-poly lighters. lighterIgnite() starts the strike animation (flame burst, void shards fly out);
+// fillLighterPalette writes their colours into T_LIGHTER_PALETTE of an atlas (any resolution).
+void lighterIgnite();
+void setLighterClock(double seconds);  // tests and the film camera: drive the animation by game time (< 0: real time)
+void fillLighterPalette(std::vector<uint8_t>& rgba, int atlasSize);
 void setToolHoldAngle(float rad, float roll = -100.0f);
 void setToolGrip(float x, float z);  // third person: this model point (x across, z along the handle) sits in the fist (0, 0 = the handle end)  // third person: handle tilt above the forward axis (0 = first-person pose)
 void setBowArrow(bool on);  // show an arrow nocked on the string while the bow is drawn

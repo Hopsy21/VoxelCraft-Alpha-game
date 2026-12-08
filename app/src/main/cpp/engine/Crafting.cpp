@@ -1,3 +1,4 @@
+#include <utility>
 #include <cstring>
 #include "Crafting.h"
 #include "Lang.h"
@@ -118,6 +119,14 @@ const RecipeBook& RecipeBook::defaults() {
             r.cells.assign(9, (ItemId)POWERSTONE_DUST);
             r.cells[4] = APPLE;
             r.result = {POWERSTONE_APPLE, 1};
+            b.shaped.push_back(r);
+        }
+        // 4.0.0: four ash blocks make four ash bricks; four ash bricks press into compacted ones.
+        for (auto [from, to] : {std::pair<ItemId, ItemId>{ASH_BLOCK, ASH_BRICKS}, {ASH_BRICKS, COMPACTED_ASH_BRICKS}}) {
+            ShapedRecipe r;
+            r.w = r.h = 2;
+            r.cells.assign(4, from);
+            r.result = {to, 4};
             b.shaped.push_back(r);
         }
         return b;
