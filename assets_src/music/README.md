@@ -71,3 +71,9 @@ Ve hře se dají vyzkoušet jako `desert.mp3` ve složce hry `music/`.
 Do hry se dají zkusit jako `mountains.mp3` a `ocean.mp3` ve složce hry `music/` (tajga a led zatím vlastní slot nemají).
 
     python3 tools/dimension_soundtracks.py taiga mountains ice ocean
+
+| Biom | Soubor | Skladba | Hudba |
+|---|---|---|---|
+| Ash (popelavá krajina) | `ash.mp3` | **Popelavé pole** (2:35) | d moll, 60 BPM; tiché piano padající jako popel, nízký lesní roh, vítr, praskající uhlíky, vzdálené dunění |
+
+    python3 tools/dimension_soundtracks.py ash

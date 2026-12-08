@@ -870,11 +870,70 @@ def ocean():
     return s, "Vlny", 3.0, 0.42
 
 
+# --------------------------------------------------------------- Ash biome ---
+
+def embers(seconds, rate=1.5):
+    """Smouldering embers: now and then a few soft crackles."""
+    n = int(seconds * SR)
+    out = np.zeros(n)
+    t = 3.0
+    while t < seconds - 4:
+        for _ in range(int(rng.integers(2, 6))):
+            m = int(rng.uniform(0.004, 0.012) * SR)
+            c = rng.standard_normal(m) * np.exp(-np.arange(m) / (m / 4))
+            c = c - np.convolve(c, np.ones(4) / 4, mode="same")
+            i = int((t + rng.uniform(0, 0.4)) * SR)
+            out[i:i + m] += c * rng.uniform(0.3, 1.0)
+        t += rng.exponential(1 / rate) + 0.5
+    return out * 0.05
+
+
+def ash():
+    """'Popelavé pole': D minor, 60 BPM, quiet and sad - a burnt land under falling ash."""
+    CH = {"Dm": (38, (53, 57, 60, 62)), "Bbmaj7": (34, (53, 57, 62, 65)), "Gm7": (43, (53, 58, 62, 65)),
+          "A7sus": (45, (55, 57, 62, 64)), "Fmaj7": (41, (57, 60, 64, 65)), "C": (36, (55, 60, 64, 67))}
+    A = ["Dm", "Bbmaj7", "Gm7", "A7sus", "Dm", "Fmaj7", "Gm7", "A7sus"]
+    B = ["Bbmaj7", "Fmaj7", "C", "Dm", "Bbmaj7", "Fmaj7", "Gm7", "A7sus"]
+    form = [("intro", ["Dm", "Bbmaj7", "Dm", "A7sus"]), ("A", A), ("B", B), ("break", ["Dm", "Gm7", "Dm", "A7sus"]),
+            ("A", A), ("outro", ["Bbmaj7", "A7sus", "Dm", "Dm"])]
+    melA = notes("A4:2 D5:1 E5:1 | F5:3 E5:1 | D5:2 Bb4:2 | A4:4 | A4:1 C5:1 D5:1 F5:1 | E5:2 C5:2 | D5:1.5 C5:.5 Bb4:2 | C#5:4")
+    melB = notes("F5:3 G5:1 | A5:4 | G5:1 E5:1 C5:2 | D5:4 | D5:1 F5:1 Bb5:2 | A5:2 F5:2 | G5:1 F5:1 D5:1 Bb4:1 | A4:4")
+    s = Song(60, 4, sum(len(c) for _, c in form))
+    s.add(noise_wind(s.seconds - 8, 1.2, 300), 0)
+    s.add(embers(s.seconds - 8), 0, pan=0.3)
+    s.add(embers(s.seconds - 8, 1.0), 0, pan=-0.4)
+
+    def bar_fn(s, t0, bar, sec, i, b, v, last, fade):
+        hold = s.bar * (2.5 if last else 1)
+        for k, m in enumerate(v[:3]):
+            s.add(pad(m - 12, hold, 0.5 * fade), t0, pan=-0.5 + 0.5 * k)
+        if sec in ("A", "B") or last:
+            s.add(bass(b, s.bar * 0.95 if not last else hold, 0.6 * fade), t0)
+        if not last:  # slow falling piano figure, like ash coming down
+            for st, idx in enumerate((3, 2, 1, 0)):
+                if sec == "intro" and st % 2:
+                    continue
+                s.add(piano(v[idx] + 12, s.beat * 1.5, h(0.35, 0.05) * fade), h(t0 + st * s.beat), pan=0.3 - 0.2 * st)
+        else:
+            for k, m in enumerate(v):
+                s.add(piano(m, s.bar * 2, 0.4), t0 + k * 0.2, pan=-0.3 + 0.2 * k)
+        if sec == "break" and i % 2 == 0:
+            s.add(thud(0.35), t0)  # far away, something old falls
+
+    layered(s, form, CH, bar_fn, [(4, melA, piano, {"vel": 0.8, "pan": 0.1}),
+                                  (12, melB, horn, {"vel": 0.8, "shift": -12, "pan": 0.0}),
+                                  (12, melB, piano, {"vel": 0.45, "pan": 0.3}),
+                                  (24, melA, horn, {"vel": 0.7, "shift": -12, "pan": -0.1}),
+                                  (24, melA, music_box, {"vel": 0.4, "shift": 12, "pan": 0.3})])
+    return s, "Popelavé pole", 3.6, 0.45
+
+
 SONGS = {"cornerstone": cornerstone, "crimson_void": crimson_void,
          "celestial_reach": celestial_reach, "caves": caves,
          "stone": stone, "deepstone": deepstone,
          "dappled_forest": dappled_forest, "desert": desert,
-         "taiga": taiga, "mountains": mountains, "ice": ice, "ocean": ocean}
+         "taiga": taiga, "mountains": mountains, "ice": ice, "ocean": ocean,
+         "ash": ash}
 
 
 def render(name):
