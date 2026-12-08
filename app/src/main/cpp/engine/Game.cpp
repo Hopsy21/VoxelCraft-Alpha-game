@@ -54,7 +54,7 @@ namespace {
 #ifdef VC_FILM_RELEASE  // the store trailer is filmed as the release build
 const char* kVersion = "VoxelCraft 1.0.0.0";
 #else
-const char* kVersion = kClassicEdition ? "VoxelCraft Classic 0.0.3" : kPreviewEdition ? "VoxelCraft 3.5.0 Preview build 2" : "VoxelCraft 3.0.2";
+const char* kVersion = kClassicEdition ? "VoxelCraft Classic 0.0.3" : kPreviewEdition ? "VoxelCraft 3.5.0 Preview build 3" : "VoxelCraft 3.0.2";
 #endif
 
 // Splash texts under the logo; a different one every time the title screen opens.
@@ -6188,7 +6188,10 @@ bool Game::worldPickerScreen(float x, float y, float w, float h) {
     else if (worldPicker_ == 1) {
         for (int i = 0; i < kFlatPresets; ++i) cards.push_back({flatPresetName(i), kFlatPics[i]});
         // 2.5.0: the developer's test maps, for the developer only.
-        static const char* const kDevPics[kDevMaps] = {"village", "concrete", "bridges", "dappled", "arena", "flat_classic"};
+        // 3.5.0 fix: one picture per map. The 7th map (2.9.0, the VoxelSoftworks seat) had none, so its card held a
+        // null name and opening the flat world looks crashed for the developer.
+        static const char* const kDevPics[7] = {"village", "concrete", "bridges", "dappled", "arena", "flat_classic", "village"};
+        static_assert(kDevMaps <= 7, "a picture for every developer map");
         if (profile_.isDeveloper())
             for (int i = 1; i <= kDevMaps; ++i) cards.push_back({devMapName(i), kDevPics[i - 1]});
     }
