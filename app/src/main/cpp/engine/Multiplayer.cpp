@@ -77,6 +77,7 @@ bool Multiplayer::join(const std::string& address, int port, const std::string& 
     skin_ = skin;
     slim_ = slim;
     helloSent_ = lost_ = false;
+    joinWait_ = 0;
     welcome_ = {};
     chunkFiles_.clear();
     pendingEdits_.clear();
@@ -491,6 +492,13 @@ void Multiplayer::clientUpdate(Session* session, float dt, double now) {
     }
     std::vector<net::Packet> in;
     bool alive = server_.poll(in);
+    // 4.0 Serverovna: a host that never answers (another network, a Wi-Fi that keeps phones apart) fails clearly.
+    if (joinState_ == JoinState::Connecting || (joinState_ == JoinState::Downloading && welcome_.yourId == 0)) {
+        if ((joinWait_ += dt) > kJoinTimeout) {
+            error_ = server_.connected() ? "Hostitel neodpovídá" : "Server nenalezen: jiná síť nebo Wi-Fi odděluje zařízení (zkus hotspot)";
+            alive = false;
+        }
+    }
     for (net::Packet& pk : in) {
         net::Reader r(pk.data);
         switch (pk.type) {

@@ -154,6 +154,8 @@ private:
     // Client
     net::Connection server_;
     bool helloSent_ = false, lost_ = false;
+    float joinWait_ = 0;  // seconds since the join started without the world arriving (gives up after kJoinTimeout)
+    static constexpr float kJoinTimeout = 15;
     Welcome welcome_;
     std::vector<std::pair<std::string, std::vector<uint8_t>>> chunkFiles_;  // relative path, file contents
     struct Edit { int dim, x, y, z; ItemId id; };
