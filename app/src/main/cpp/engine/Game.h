@@ -172,7 +172,7 @@ private:
                     PromptJoinAddress = 13, PromptChat = 14, PromptCode = 15, PromptPublicIp = 16, PromptWorldImported = 17,
                     PromptShaderPackName = 18, PromptWaypoint = 19, PromptBookPage = 20, PromptBookTitle = 21,
                     PromptBlockText = 22, PromptBugTitle = 23, PromptBugText = 24, PromptCreatorName = 25, PromptAddonName = 26, PromptAddonText = 27, PromptShaderName = 28, PromptTesterCode = 29,
-                    PromptCreativeSearch = 30, PromptAddServer = 31 };  // 3.0.3  // 2.5.0: the bug report  // 1.9.5 build 3: command and structure blocks
+                    PromptCreativeSearch = 30, PromptAddServer = 31, PromptRelay = 32, PromptAddFriend = 33 };  // 3.0.3  // 2.5.0: the bug report  // 1.9.5 build 3: command and structure blocks
 
     void setScreen(Screen s);
     Settings playSettings() const;  // settings_ without developer options for normal players
@@ -457,6 +457,21 @@ private:
     int srvTab_ = 0, srvSel_ = 0;
     float srvScroll_ = 0;
     void serverovnaScreen();
+    // 4.0 VoxelSoftworks Relay: its address (relay.txt, "host:port"), the room code shown once, the room list for the
+    // server list and the friends, and the friends themselves (friends.txt, one name per line).
+    std::string relayHost_;
+    int relayPort_ = 25570;
+    bool relayLoaded_ = false;
+    std::string relayAnnounced_;
+    struct RelayRoom { std::string code, host, world; int players = 0, mode = 0; };
+    std::vector<RelayRoom> relayRooms_;
+    net::Connection relayList_;
+    std::vector<std::string> relayLines_;
+    double relayListAt_ = -100;
+    std::vector<std::string> friends_;
+    void loadRelay();
+    void pollRelayRooms();
+    void joinRelayCode(const std::string& code);
     void loadServers();
     void saveServers() const;  // open the world to the LAN once it has loaded
     int deleteIndex_ = -1;

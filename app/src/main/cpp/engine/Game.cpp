@@ -1270,6 +1270,27 @@ void Game::frame(double time) {
                     toast_ = tr("Neplatný kód nebo adresa");
                 }
                 toastUntil_ = time + 5;
+            } else if (id == PromptRelay) {
+                // 4.0: the relay's address ("host" or "host:port"); empty switches it off.
+                std::string h = text;
+                int port = 25570;
+                if (size_t c = h.rfind(':'); c != std::string::npos) port = std::atoi(h.c_str() + c + 1), h = h.substr(0, c);
+                while (!h.empty() && h.back() == ' ') h.pop_back();
+                while (!h.empty() && h.front() == ' ') h.erase(h.begin());
+                relayHost_ = h, relayPort_ = port > 0 ? port : 25570;
+                std::ofstream(dataDir_ + "/relay.txt") << (h.empty() ? std::string() : h + ":" + std::to_string(relayPort_)) << "\n";
+                relayListAt_ = -100;
+                toast_ = h.empty() ? tr("Relay vypnutý") : trf("Relay: {0}", {h});
+                toastUntil_ = time + 5;
+            } else if (id == PromptAddFriend && !text.empty()) {
+                loadRelay();
+                friends_.push_back(text.substr(0, 24));
+                std::ofstream out(dataDir_ + "/friends.txt");
+                for (const std::string& f : friends_) out << f << "\n";
+                toast_ = trf("Přítel přidán: {0}", {text.substr(0, 24)});
+                toastUntil_ = time + 5;
+            } else if (id == PromptJoinAddress && !text.empty() && (text.rfind("VX", 0) == 0 || text.rfind("vx", 0) == 0) && text.size() <= 8) {
+                joinRelayCode(text);  // 4.0: a relay room code
             } else if (id == PromptJoinAddress && !text.empty()) {
                 // A room code ("VC-7K3PA-QX2MD"), "address" or "address:port".
                 std::string address;
@@ -2091,6 +2112,12 @@ void Game::openToLan() {
     if (lan_.host(*session_, session_->info().name, playerName(), skin ? skin->rgba : std::vector<uint8_t>{},
                   skin && skin->slim, err)) {
         addChat(trf("Svět je otevřený v síti LAN (port {0})", {std::to_string(lan_.port())}));
+        loadRelay();
+        if (kTesterEdition && !relayHost_.empty()) {
+            lan_.startRelay(relayHost_, relayPort_);  // 4.0: and on the internet, through the VoxelSoftworks Relay
+            relayAnnounced_.clear();
+            addChat(tr("Otevírám místnost na VoxelSoftworks Relay..."));
+        }
     } else {
         addChat(tr(err));
     }
@@ -2122,6 +2149,10 @@ void Game::updateLan(float dt) {
         lan_.setOpenContainer(screen_ == Screen::Chest ? 0 : screen_ == Screen::Furnace ? 1 : -1,
                               screen_ == Screen::Furnace ? session_->openFurnace : session_->openChest);
     lan_.update(session_.get(), dt, now_);
+    if (lan_.role() == Multiplayer::Role::Host && !lan_.relayCode().empty() && lan_.relayCode() != relayAnnounced_) {
+        relayAnnounced_ = lan_.relayCode();
+        addChat(trf("Online kód místnosti: {0} (kamarádi se připojí odkudkoli)", {relayAnnounced_}));
+    }
     if (lan_.role() == Multiplayer::Role::Client) {
         if (lan_.joinState() == Multiplayer::JoinState::Failed) {
             std::string err = tr(lan_.error());
@@ -7011,6 +7042,7 @@ void Game::saveServers() const {
 
 void Game::serverovnaScreen() {
     loadServers();
+    pollRelayRooms();
     const float W = ui_.width(), H = ui_.height();
     const Color bg{0.055f, 0.07f, 0.095f, 1}, card{0.10f, 0.125f, 0.165f, 1}, edge{0.18f, 0.22f, 0.27f, 1},
                 green{0.36f, 0.78f, 0.35f, 1}, white{0.92f, 0.93f, 0.95f, 1}, dim{0.59f, 0.62f, 0.67f, 1},
@@ -7037,6 +7069,8 @@ void Game::serverovnaScreen() {
         std::string name, sub, address;
         int port = 0, players = 0, saved = -1, world = -1;
         bool online = false;
+        std::string code, host;  // 4.0: a room on the relay
+        bool isFriend = false;
     };
     std::vector<Entry> list;
     const std::vector<net::LanGame> lan = discovery_.games();
@@ -7057,7 +7091,22 @@ void Game::serverovnaScreen() {
             e.online = true, e.players = g.players;
             list.push_back(e);
         }
-    } else if (srvTab_ == 1) {
+    }
+    if (srvTab_ == 0)
+        for (const RelayRoom& r : relayRooms_) {  // rooms open on the relay: playable from anywhere
+            Entry e{r.world, trf("Online · hostitel {0} · {1}", {r.host, r.code})};
+            e.code = r.code, e.host = r.host, e.online = true, e.players = r.players;
+            list.push_back(e);
+        }
+    if (srvTab_ == 3)
+        for (const std::string& f : friends_) {
+            Entry e{f, tr("Nehraje")};
+            e.isFriend = true;
+            for (const RelayRoom& r : relayRooms_)
+                if (r.host == f) e.code = r.code, e.host = r.host, e.online = true, e.players = r.players, e.sub = trf("Hraje: {0}", {r.world});
+            list.push_back(e);
+        }
+    if (srvTab_ == 1) {
         for (size_t i = 0; i < worlds_.size(); ++i) {
             Entry e{worlds_[i].name.empty() ? "Svět" : worlds_[i].name, tr(modeName(worlds_[i].mode)) + " · " + tr("tvůj svět jako server")};
             e.world = (int)i;
@@ -7070,9 +7119,9 @@ void Game::serverovnaScreen() {
     const float rowH = 30;
     srvScroll_ -= ui_.dragY(m, top, lw, bottom - top);
     srvScroll_ = std::clamp(srvScroll_, 0.0f, std::max(0.0f, list.size() * (rowH + 4) - (bottom - top)));
-    if (srvTab_ == 3) {
+    if (srvTab_ == 3 && list.empty()) {
         ui_.frame(m, top, lw, bottom - top, card, edge);
-        ui_.textCentered(m + lw / 2, top + 30, "Přátelé přijdou s VoxelSoftworks Relay:", white);
+        ui_.textCentered(m + lw / 2, top + 30, relayHost_.empty() ? "Nastav VoxelSoftworks Relay (tlačítko Relay dole)," : "Přidej přátele podle jejich jména ve hře:", white);
         ui_.textCentered(m + lw / 2, top + 44, "uvidíš, kdo hraje, a připojíš se jedním ťuknutím.", dim);
     } else if (list.empty()) {
         ui_.frame(m, top, lw, bottom - top, card, edge);
@@ -7081,7 +7130,7 @@ void Game::serverovnaScreen() {
                          srvTab_ == 1 ? std::string(tr("Zatím nemáš žádný svět")) : tr("Hledám servery na tvé síti") + std::string(dots, '.'), dim);
         if (srvTab_ != 1) ui_.textCentered(m + lw / 2, top + 44, "Přidej server kódem nebo adresou dole.", dim);
     }
-    for (size_t i = 0; i < list.size() && srvTab_ != 3; ++i) {
+    for (size_t i = 0; i < list.size(); ++i) {
         const float ry = top + i * (rowH + 4) - srvScroll_;
         if (ry < top - 1 || ry + rowH > bottom + 1) continue;
         const Entry& e = list[i];
@@ -7107,7 +7156,7 @@ void Game::serverovnaScreen() {
     }
     // Details of the chosen server.
     ui_.frame(rx, top, rw, bottom - top, card, edge);
-    if (srvSel_ < (int)list.size() && srvTab_ != 3) {
+    if (srvSel_ < (int)list.size()) {
         const Entry& e = list[srvSel_];
         ui_.fill(rx + 6, top + 6, rw - 12, 34, {0.16f, 0.27f, 0.19f, 1});
         ui_.item(rx + rw / 2 - 12, top + 11, 24, e.world >= 0 ? GRASS : (e.online ? GRASS : STONE));
@@ -7122,13 +7171,20 @@ void Game::serverovnaScreen() {
             row("Režim", tr(modeName(worlds_[e.world].mode)));
             row("Síť", tr("Wi-Fi nebo hotspot"));
             ui_.text(rx + 6, dy + 2, "Spusť server a sdílej kód místnosti.", dim, 1, false, rw - 12);
+        } else if (!e.code.empty() || e.isFriend) {
+            row("Hostitel", e.host.empty() ? e.name : e.host);
+            row("Kód", e.code.empty() ? std::string("-") : e.code);
+            row("Stav", e.online ? trf("online · {0} hráčů", {std::to_string(e.players)}) : tr("nehraje"));
+            row("Síť", tr("VoxelSoftworks Relay"));
         } else {
             row("Adresa", e.address);
             row("Kód", net::roomCode(e.address, e.port));
             row("Stav", e.online ? trf("online · {0} hráčů", {std::to_string(e.players)}) : tr("neznámý"));
         }
         const std::string play = e.world >= 0 ? "SPUSTIT SERVER" : "HRÁT";
-        if (ui_.button(rx + 6, bottom - 28, rw - 12 - (e.saved >= 0 ? 26 : 0), 22, play, true, true)) {
+        if (e.isFriend && e.code.empty()) {
+            ui_.button(rx + 6, bottom - 28, rw - 12, 22, "HRÁT", false, true);
+        } else if (ui_.button(rx + 6, bottom - 28, rw - 12 - (e.saved >= 0 ? 26 : 0), 22, play, true, true)) {
             if (e.world >= 0) {
                 WorldInfo info;
                 PlayerState player;
@@ -7136,6 +7192,8 @@ void Game::serverovnaScreen() {
                     hostAfterLoad_ = true;  // opened to the network as soon as the terrain is ready
                     startSession(info, player);
                 }
+            } else if (!e.code.empty()) {
+                joinRelayCode(e.code);
             } else {
                 joinLan(e.address, e.port, e.name);
             }
@@ -7149,13 +7207,93 @@ void Game::serverovnaScreen() {
     }
     // The buttons below.
     const float bw = std::floor((lw - 16) / 3), by = H - 26;
-    if (ui_.button(m, by, bw, 22, "+ Přidat server") && onTextPrompt)
+    if (srvTab_ == 3) {
+        if (ui_.button(m, by, bw, 22, "+ Přidat přítele") && onTextPrompt) onTextPrompt(PromptAddFriend, tr("Jméno přítele ve hře"), "");
+    } else if (ui_.button(m, by, bw, 22, "+ Přidat server") && onTextPrompt) {
         onTextPrompt(PromptAddServer, tr("Název = kód místnosti nebo adresa"), "");
+    }
     if (ui_.button(m + bw + 8, by, bw, 22, "Připojit kódem") && onTextPrompt)
         onTextPrompt(PromptJoinAddress, tr("Kód místnosti nebo IP adresa"), "");
     if (ui_.button(m + 2 * (bw + 8), by, bw, 22, "Vytvořit server", true, srvTab_ != 1)) srvTab_ = 1, srvSel_ = 0;
-    if (ui_.button(rx, by, rw, 22, trf("Jméno: {0}", {playerName()})) && onTextPrompt)
+    const float hw = std::floor((rw - 6) / 2);
+    if (ui_.button(rx, by, hw, 22, relayHost_.empty() ? "Relay: VYP" : "Relay: ZAP") && onTextPrompt)
+        onTextPrompt(PromptRelay, tr("Adresa VoxelSoftworks Relay (IP nebo IP:port)"), relayHost_.empty() ? "" : relayHost_ + ":" + std::to_string(relayPort_));
+    if (ui_.button(rx + hw + 6, by, rw - hw - 6, 22, trf("Jméno: {0}", {playerName()})) && onTextPrompt)
         onTextPrompt(PromptPlayerName, "Jméno hráče", profile_.name);
     if (now_ < toastUntil_ && !toast_.empty()) ui_.textCentered(m + lw / 2, bottom - 10, toast_, gold);
+}
+
+// ---------------------------------------------------------------- 4.0 VoxelSoftworks Relay in the game
+
+// The relay the game uses until the player sets another (empty: none yet - set it in the Serverovna).
+static const char* const kDefaultRelay = "";
+
+void Game::loadRelay() {
+    if (relayLoaded_) return;
+    relayLoaded_ = true;
+    std::string line;
+    if (std::ifstream in(dataDir_ + "/relay.txt"); in && std::getline(in, line)) {
+    } else {
+        line = kDefaultRelay;
+    }
+    if (size_t c = line.rfind(':'); c != std::string::npos) relayPort_ = std::max(1, std::atoi(line.c_str() + c + 1)), line = line.substr(0, c);
+    relayHost_ = line;
+    friends_.clear();
+    std::ifstream f(dataDir_ + "/friends.txt");
+    while (std::getline(f, line))
+        if (!line.empty()) friends_.push_back(line);
+}
+
+void Game::pollRelayRooms() {
+    // Every 5 seconds the room list from the relay (non-blocking: it arrives over a few frames).
+    loadRelay();
+    if (relayHost_.empty()) return;
+    if (relayList_.open()) {
+        const bool alive = relayList_.pollLines(relayLines_);
+        if (alive && now_ - relayListAt_ < 4) return;
+        relayList_.close();
+        if (!relayLines_.empty() && relayLines_[0].rfind("ROOMS", 0) == 0) {
+            relayRooms_.clear();
+            for (size_t i = 1; i < relayLines_.size(); ++i) {
+                std::vector<std::string> f;
+                std::string cur;
+                for (char c : relayLines_[i]) {
+                    if (c == '\t') f.push_back(cur), cur.clear();
+                    else cur += c;
+                }
+                f.push_back(cur);
+                if (f.size() >= 5) relayRooms_.push_back({f[0], f[1], f[2], std::atoi(f[3].c_str()), std::atoi(f[4].c_str())});
+            }
+        }
+        relayLines_.clear();
+        return;
+    }
+    if (now_ - relayListAt_ < 5) return;
+    relayListAt_ = now_;
+    std::string err;
+    if (relayList_.connect(relayHost_, relayPort_, err)) relayList_.sendLine("VXR1 LIST");
+}
+
+void Game::joinRelayCode(const std::string& rawCode) {
+    loadRelay();
+    std::string code;
+    for (char c : rawCode)
+        if (std::isalnum((unsigned char)c)) code += (char)std::toupper((unsigned char)c);
+    if (code.rfind("VX", 0) == 0) code = code.substr(2);
+    code = "VX-" + code;
+    if (relayHost_.empty()) {
+        toast_ = tr("Nejdřív nastav VoxelSoftworks Relay (tlačítko Relay v Serverovně)");
+        toastUntil_ = now_ + 6;
+        return;
+    }
+    const Skin* skin = currentSkin();
+    std::string err;
+    if (!lan_.joinRelay(relayHost_, relayPort_, code, playerName(), skin ? skin->rgba : std::vector<uint8_t>{}, skin && skin->slim, err)) {
+        toast_ = trf("Nepodařilo se připojit: {0}", {tr(err)});
+        toastUntil_ = now_ + 6;
+        return;
+    }
+    joinLabel_ = code;
+    setScreen(Screen::Joining);
 }
 }  // namespace vc
