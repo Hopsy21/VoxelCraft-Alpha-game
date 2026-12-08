@@ -278,7 +278,7 @@ std::map<std::string, std::string> gShaderFiles;
 void setVcShaderDir(const std::string& dir) { gShaderDir = dir, gShaderFiles.clear(); }
 
 const char* vcShaderSource(const char* name, const char* fallback) {
-    if (!kFeatures280 || gShaderDir.empty()) return fallback;
+    if (!kFeatures280 || kPreviewEol || gShaderDir.empty()) return fallback;  // the final preview: no shader packs
     auto it = gShaderFiles.find(name);
     if (it == gShaderFiles.end()) {
         std::ifstream in(gShaderDir + "/shaders/" + name);

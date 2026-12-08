@@ -35,15 +35,18 @@ android {
     productFlavors {
         create("normal") {
             dimension = "edition"
+            versionName = "3.9.9"  // 3.9.9: the release carries everything of the preview and the Tester
+            versionCode = 99
             resValue("string", "app_name", "VoxelCraft")
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+            externalNativeBuild { cmake { arguments += listOf("-DVC_PREVIEW=ON", "-DVC_RELEASE=ON") } }
         }
         create("preview") {
             dimension = "edition"
             applicationIdSuffix = ".preview"
             versionName = "3.5.0"  // the preview runs ahead of the normal edition
-            versionCode = 90
-            versionNameSuffix = "-preview"
+            versionCode = 91  // 3.5.0 final: the last preview (end of support; VoxelCraft Tester replaces it)
+            versionNameSuffix = "-preview-final"
             resValue("string", "app_name", "VoxelCraft Preview")
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
             externalNativeBuild { cmake { arguments += listOf("-DVC_PREVIEW=ON") } }
@@ -102,7 +105,7 @@ android {
     // Classic leaves out the big assets (its sounds are synthesized, as they were back then).
     sourceSets {
         getByName("classic") { assets.srcDirs("src/classic/assets") }
-        getByName("devtest") { assets.srcDirs("src/preview/assets") }  // the same game contents files as the preview
+        getByName("devtest") { assets.srcDirs("src/preview/assets") }
     }
     applicationVariants.all {
         if (flavorName == "classic") {

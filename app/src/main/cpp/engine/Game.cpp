@@ -54,7 +54,7 @@ namespace {
 #ifdef VC_FILM_RELEASE  // the store trailer is filmed as the release build
 const char* kVersion = "VoxelCraft 1.0.0.0";
 #else
-const char* kVersion = kClassicEdition ? "VoxelCraft Classic 0.0.3" : kPreviewEdition ? "VoxelCraft 3.5.0 Preview build 6" : "VoxelCraft 3.0.2";
+const char* kVersion = kClassicEdition ? "VoxelCraft Classic 0.0.3" : kReleaseEdition ? "VoxelCraft 3.9.9" : kTesterEdition ? "VoxelCraft Tester 3.5.0" : kPreviewEdition ? "VoxelCraft 3.5.0 Preview (final)" : "VoxelCraft 3.0.2";
 #endif
 
 // Splash texts under the logo; a different one every time the title screen opens.
@@ -91,6 +91,7 @@ Game::Game(const std::string& dataDir)
       soundsDir_(dataDir + "/sounds"),
       structuresDir_(dataDir + "/structures") {
     settings_ = loadSettings(settingsPath_);
+    if (kPreviewEol) settings_.graphics = GraphicsMode::Classic;  // the final preview: no shaders
     splash_ = (int)(std::time(nullptr) % kSplashCount);  // the first splash differs between launches too
     setLanguage(languageFromCode(settings_.language));
     packs_.ensureDefaultPack();
@@ -581,6 +582,8 @@ void Game::updateMusic(float dt) {
             if (deep > stone && deep >= 6) context = "deepstone";
             else if (stone >= 6) context = "stone";
         }
+        // 4.0.0: in a burnt clearing (the Burnts and Glows experiment), the ash biome's own song.
+        if (context == "overworld" && w.burntPatchAt(px, pz) >= 0) context = "ash";
         if (kFeatures310 && context == "overworld") {
             // 3.1.0: biomes with songs of their own: the Dappled Forest, the desert, the taiga, the mountains,
             // the ice plains and the ocean.
@@ -679,7 +682,7 @@ void Game::updateMusic(float dt) {
     }
     // 3.1.0: the stone and the deep rock have songs of their own (a player's own "stone" / "deepstone" tracks win).
     if (context == "stone" || context == "deepstone" || context == "dappled_forest" || context == "desert" || context == "taiga" ||
-        context == "mountains" || context == "ice" || context == "ocean") {
+        context == "mountains" || context == "ice" || context == "ocean" || context == "ash") {
         std::string own = findMusic(context);
         play(own.empty() ? "asset:music/" + context + ".mp3" : own, true);
         return;
@@ -1191,7 +1194,7 @@ void Game::frame(double time) {
                     toast_ = foreign ? tr("Shader pack z jiné hry: soubory schovány v shaders/original, vzhled nastavíš v shader.json")
                                      : tr("Shader pack nainstalován");
                     toastUntil_ = time + 8;
-                    if (settings_.graphics != GraphicsMode::Enhanced) settings_.graphics = GraphicsMode::Enhanced;
+                    if (!kPreviewEol && settings_.graphics != GraphicsMode::Enhanced) settings_.graphics = GraphicsMode::Enhanced;
                     shadersDirty_ = true;
                 }
                 packs_.setEnabled(packId, true);  // an imported pack is switched on right away
@@ -1334,7 +1337,7 @@ void Game::frame(double time) {
                 const std::string packId = packs_.createPack(text.substr(0, 40));
                 writeShaderPackFiles(packs_.packDir(packId), text.substr(0, 40));
                 packs_.setEnabled(packId, true);
-                settings_.graphics = GraphicsMode::Enhanced;
+                if (!kPreviewEol) settings_.graphics = GraphicsMode::Enhanced;
                 rebuildFromPacks();
             }
         }
@@ -1685,7 +1688,7 @@ void Game::presentsScreen(float dt) {
     y += 14;
     const float big = ui_.textWidth("VOXELCRAFT 1.8.0", 3) < W - 20 && H >= 260 ? 3 : 2;
     // 2.5.0: the version and the name of the update (they stayed at 2.1.0 for a long time).
-    const char* title = kClassicEdition ? "VOXELCRAFT CLASSIC" : kPreviewEdition ? "VOXELCRAFT 3.1.0 PREVIEW" : "VOXELCRAFT 3.0.0";
+    const char* title = kClassicEdition ? "VOXELCRAFT CLASSIC" : kReleaseEdition ? "VOXELCRAFT 3.9.9" : kPreviewEdition ? "VOXELCRAFT 3.1.0 PREVIEW" : "VOXELCRAFT 3.0.0";
     ui_.textCentered(W / 2, y, title, faded(gold, 0.2f), ui_.textWidth(title, big) < W - 20 ? big : 2);
     y += 10 * big + 4;
     ui_.textCentered(W / 2, y, tr(kFeatures290 ? "Bez železa, úhelný kámen celý svůj" : kFeatures270 ? "Batohy a doplňky" : "Cornerstone a svátky"), faded(white, 0.5f), 1);
@@ -2258,6 +2261,7 @@ void Game::titleScreen() {
             // Classic 0.0.3: only what the old game had.
             if (ui_.button(bx, y, bw, bh, "Ukončit hru") && onQuit) onQuit();
             ui_.text(3, H - 10, kVersion, {1, 1, 1, 1});
+        if (kPreviewEol) ui_.text(3, H - 20, tr("Konec podpory: poslední Preview. Nahradí ji VoxelCraft Tester."), {1, 0.45f, 0.35f, 1});
             const std::string note = "VoxelSoftworks";
             ui_.text(W - ui_.textWidth(note) - 3, H - 10, note, {1, 1, 1, 1});
             return;
@@ -2265,12 +2269,13 @@ void Game::titleScreen() {
         if (ui_.button(bx, y, hw, bh, "Obchod")) setScreen(Screen::Store);
         if (ui_.button(bx + hw + gap, y, bw - hw - gap, bh, "Profil a skiny")) setScreen(Screen::Skins);
         y += bh + gap;
-        if (ui_.button(bx, y, hw, bh, "Módy a balíčky")) packsReturn_ = Screen::Title, setScreen(Screen::Packs);
+        if (ui_.button(bx, y, hw, bh, "Módy a balíčky", !kPreviewEol)) packsReturn_ = Screen::Title, setScreen(Screen::Packs);
         if (ui_.button(bx + hw + gap, y, bw - hw - gap, bh, "Encyklopedie")) encCat_ = encSel_ = 0, encScroll_ = 0, setScreen(Screen::Encyclopedia);
         y += bh + gap;
         if (ui_.button(bx, y, bw, bh, "Ukončit hru") && onQuit) onQuit();
         if (now_ < toastUntil_ && !toast_.empty()) ui_.textCentered(W / 2, y + bh + 8, toast_, {1, 1, 0.33f, 1});
         ui_.text(3, H - 10, kVersion, {1, 1, 1, 1});
+        if (kPreviewEol) ui_.text(3, H - 20, tr("Konec podpory: poslední Preview. Nahradí ji VoxelCraft Tester."), {1, 0.45f, 0.35f, 1});
         const std::string note = "VoxelSoftworks";
         ui_.text(W - ui_.textWidth(note) - 3, H - 10, note, {1, 1, 1, 1});
         if (ui_.tapped(W - ui_.textWidth(note) - 8, H - 16, ui_.textWidth(note) + 8, 16)) {
@@ -2337,7 +2342,7 @@ void Game::titleScreen() {
     if (ui_.menuButton(x, y, bw, bh, "Obchod", St::Normal, Font::Bag, live)) setScreen(Screen::Store);
     if (ui_.menuButton(x + bw + 8, y, bw, bh, "Profil a skiny", St::Normal, Font::Person, live)) setScreen(Screen::Skins);
     y += bh + gap;
-    if (ui_.menuButton(x, y, bw, bh, "Módy a balíčky", St::Normal, Font::Cube, live)) packsReturn_ = Screen::Title, setScreen(Screen::Packs);
+    if (ui_.menuButton(x, y, bw, bh, "Módy a balíčky", St::Normal, Font::Cube, live && !kPreviewEol)) packsReturn_ = Screen::Title, setScreen(Screen::Packs);
     if (ui_.menuButton(x + bw + 8, y, bw, bh, "Encyklopedie", St::Normal, Font::Star, live)) encCat_ = encSel_ = 0, encScroll_ = 0, setScreen(Screen::Encyclopedia);
     y += bh + gap;
     if (ui_.menuButton(x, y, pw - 18, bh, "Ukončit hru", St::Danger, Font::ExitDoor, live) && onQuit) onQuit();
@@ -2358,6 +2363,7 @@ void Game::titleScreen() {
     }
     if (newsOpen_) newsPanel();
     ui_.text(3, H - 10, kVersion, kText);
+    if (kPreviewEol) ui_.text(3, H - 20, tr("Konec podpory: poslední Preview. Nahradí ji VoxelCraft Tester."), {1, 0.45f, 0.35f, 1});
     std::string note = "VoxelSoftworks";
     ui_.text(W - ui_.textWidth(note) - 3, H - 10, note, kAccent);
     // 1.5.7: the studio name opens the credits.
@@ -2869,7 +2875,9 @@ void Game::worldListScreen() {
     const int tabCount = kFeatures250 && profile_.isDeveloper() ? 3 : 2;
     if (playTab_ >= tabCount) playTab_ = 0;
     float tx = x;
+    if (kPreviewEol && playTab_ == 1) playTab_ = 0;  // the final preview: no multiplayer
     for (int t = 0; t < tabCount; ++t) {
+        if (kPreviewEol && t == 1) continue;
         float tw = ui_.textWidth(tabs[t]) + 18;
         if (ui_.button(tx, y - 1, tw, 15, tabs[t], true, playTab_ == t)) {
             playTab_ = t;
@@ -3402,9 +3410,9 @@ void Game::settingsScreen() {
     const char* tabs[] = {"Dotyk", "Video", "Zvuk", "Profil", "Globální zdroje", "Grafika", "Zobrazení", "Testování novinek"};
     // 3.5.0: VoxelCraft Tester has no Testing tab; its switches sit in Video and Display as in IMGMINE's builds.
     const int order8[] = {0, 1, 5, 6, 7, 2, 3, 4}, order7[] = {0, 1, 5, 6, 2, 3, 4};
-    const int nTabs = kTesterEdition ? 7 : 8;
-    const int* order = kTesterEdition ? order7 : order8;
-    if (kTesterEdition && settingsTab_ == 7) settingsTab_ = 1;
+    const int nTabs = kNoTestingTab ? 7 : 8;
+    const int* order = kNoTestingTab ? order7 : order8;
+    if (kNoTestingTab && settingsTab_ == 7) settingsTab_ = 1;
     const float tabW = std::min(150.0f, std::floor(w * 0.3f));
     const float tabStep = std::min(26.0f, std::floor((h - 4) / nTabs));
     for (int i = 0; i < nTabs; ++i)
@@ -3485,7 +3493,7 @@ void Game::settingsScreen() {
         if (ui_.dropdown(cx - 100, ry + 2, 100, 18, cams[settings_.cameraMode])) settings_.cameraMode = (settings_.cameraMode + 1) % 3;
         endRow();
         check("Pohupování kamery", "", settings_.viewBobbing);
-        if (kTesterEdition) {  // 3.5.0 Tester: as in IMGMINE's builds
+        if (kNoTestingTab) {  // 3.5.0 Tester: as in IMGMINE's builds
             row("Barva menu", "Zelená, modrá, fialová, červená, oranžová, šedá, černá");
             {
                 const char* tn[] = {"Zelená", "Modrá", "Fialová", "Červená", "Oranžová", "Šedá", "Černá"};
@@ -3526,7 +3534,7 @@ void Game::settingsScreen() {
         check("Padající listí", "Ze stromů se snáší listí", settings_.fallingLeaves);
         if (!kClassicEdition) check("Písmo Voxel", "Čitelné pixelové písmo s malými písmeny", settings_.voxelFont);
         if (kFeatures220 && !settings_.voxelFont) check("Písmo Tiny Caps", "Nové písmo z balíčku Specific txt", settings_.tinyCaps);
-        if (kTesterEdition) {  // 3.5.0 Tester: as in IMGMINE's builds
+        if (kNoTestingTab) {  // 3.5.0 Tester: as in IMGMINE's builds
             check("Živý pohled portálem (zkušební)", "Druhý svět je vidět v portálu a cesta je plynulá", settings_.portalView);
             const bool was = settings_.fastLeaves;
             check("Rychlé listí", "Plné koruny stromů, plynulejší na slabších zařízeních", settings_.fastLeaves);
@@ -3568,7 +3576,7 @@ void Game::settingsScreen() {
             endRow();
         }
         row("Grafika", settings_.graphics == GraphicsMode::Enhanced ? tr("Vibrant shadery, živější barvy") : tr("Původní vzhled"));
-        if (ui_.dropdown(cx - 100, ry + 4, 100, 18, settings_.graphics == GraphicsMode::Enhanced ? "Vylepšená" : "Klasická")) {
+        if (ui_.dropdown(cx - 100, ry + 4, 100, 18, settings_.graphics == GraphicsMode::Enhanced ? "Vylepšená" : "Klasická") && !kPreviewEol) {
             settings_.graphics = settings_.graphics == GraphicsMode::Enhanced ? GraphicsMode::Classic : GraphicsMode::Enhanced;
             if (settings_.graphics == GraphicsMode::Enhanced) settings_.shadersAutoOff = false;  // 2.7.0: tried again
             shadersDirty_ = true;

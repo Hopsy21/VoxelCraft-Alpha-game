@@ -23,6 +23,17 @@ constexpr bool kTesterEdition = true;
 #else
 constexpr bool kTesterEdition = false;
 #endif
+// 3.9.9: the normal release carries everything of the preview (built with VC_RELEASE and VC_PREVIEW).
+#ifdef VC_RELEASE
+constexpr bool kReleaseEdition = true;
+#else
+constexpr bool kReleaseEdition = false;
+#endif
+// The settings without the "Testing new features" tab (Tester and the release).
+constexpr bool kNoTestingTab = kTesterEdition || kReleaseEdition;
+// 3.5.0 final: VoxelCraft Preview's last version. Its support ends (VoxelCraft Tester takes its place):
+// no multiplayer, no mods and packs, no shaders.
+constexpr bool kPreviewEol = kPreviewEdition && !kTesterEdition && !kReleaseEdition;
 // VoxelCraft Classic 0.0.3 (built with VC_CLASSIC): the old game, its own small app.
 #ifdef VC_CLASSIC
 constexpr bool kClassicEdition = true;
