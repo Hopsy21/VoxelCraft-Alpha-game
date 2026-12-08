@@ -29,18 +29,22 @@ jobs:
         with:
           packages: "platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1"
 
+      - name: Tests (engine and UI on the host)
+        run: |
+          export ANDROID_HOME="$ANDROID_SDK_ROOT"
+          bash tests/run_tests.sh
       - name: Stamp the build tag
         run: printf '#pragma once\n// Stamped by the test-build workflow with the short commit hash; "dev" for local builds.\n#define VC_BUILD_TAG "%s"\n' "${GITHUB_SHA::7}" > app/src/main/cpp/engine/Build.h
 
-      - name: Build the preview edition (debug key)
+      - name: Build VoxelCraft Tester (debug key)
         run: |
           chmod +x gradlew
           export VC_TEST_VERSION=${{ github.run_number }}
-          ./gradlew --no-daemon assemblePreviewRelease
-          VERSION=$(sed -n 's/.*versionName = "\(.*\)"  \/\/ the preview.*/\1/p' app/build.gradle.kts | head -1)-preview
+          ./gradlew --no-daemon assembleDevtestRelease
+          VERSION=3.5.0-tester
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir -p imgmine-builds
-          cp app/build/outputs/apk/preview/release/app-preview-release.apk "imgmine-builds/VoxelCraft-$VERSION-test-${GITHUB_SHA::7}.apk"
+          cp app/build/outputs/apk/devtest/release/app-devtest-release.apk "imgmine-builds/VoxelCraft-$VERSION-test-${GITHUB_SHA::7}.apk"
 
       - name: Keep the APK as a build artifact
         uses: actions/upload-artifact@v4
