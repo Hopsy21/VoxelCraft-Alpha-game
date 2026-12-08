@@ -1068,7 +1068,9 @@ void Session::updateDoppel(float dt) {
 }
 
 void Session::launchFirework(const Vec3& from) {
-    if (rockets_.size() < 24) rockets_.push_back({from, 0});
+    // 3.5.0: every rocket bursts in a different colour from the one before it.
+    lastRocketColour_ = (lastRocketColour_ + 1 + (int)(fireRandom() * 8)) % 9;
+    if (rockets_.size() < 24) rockets_.push_back({from, 0, lastRocketColour_});
     sound(Sound::Fuse);
 }
 
@@ -4798,11 +4800,11 @@ void Session::update(float dt, double time, float guiW, float guiH, const Settin
         r.time += dt;
         r.pos.y += 18 * dt;
         if (r.time >= 1.3f) {
-            fireworkAt(r.pos, 110);
+            fireworkAt(r.pos, 110, r.colour);
             sound(Sound::Explode);
             rockets_.erase(rockets_.begin() + i);
         } else {
-            particles_.spawnFirework(*world_, r.pos, 2);
+            particles_.spawnFirework(*world_, r.pos, 2, r.colour);
             ++i;
         }
     }

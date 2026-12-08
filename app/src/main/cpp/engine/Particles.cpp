@@ -69,9 +69,10 @@ void ParticleSystem::spawnBurst(const World& world, int x, int y, int z, ItemId 
             }
 }
 
-void ParticleSystem::spawnFirework(const World& world, const Vec3& centre, int count) {
+void ParticleSystem::spawnFirework(const World& world, const Vec3& centre, int count, int colour) {
     // One colour of the confetti tile per burst; the sparks fly out evenly in a ball.
-    const int px = (int)(random() * 3) * 4, py = (int)(random() * 3) * 4;
+    if (colour < 0 || colour > 8) colour = (int)(random() * 9) % 9;
+    const int px = (colour % 3) * 4, py = (colour / 3) * 4;
     for (int i = 0; i < count; ++i) {
         const float a = random() * 6.2831853f, b = std::acos(1 - 2 * random()), sp = 5 + random() * 2;
         const Vec3 v(std::sin(b) * std::cos(a) * sp, std::cos(b) * sp, std::sin(b) * std::sin(a) * sp);
