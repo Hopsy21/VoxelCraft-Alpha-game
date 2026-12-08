@@ -15,8 +15,8 @@ android {
         versionName = "3.0.2"
         // Test builds (test-build.yml sets VC_TEST_VERSION): own app id ".imgmine" so they sit beside the real game
         // with separate worlds, and a rising versionCode so each test APK updates over the one before.
+        // 3.5.0: the tester edition has an id of its own, so no suffix here any more.
         System.getenv("VC_TEST_VERSION")?.let { v ->
-            applicationIdSuffix = ".imgmine"
             versionCode = 9000 + v.toInt()
         }
     }
@@ -42,11 +42,22 @@ android {
             dimension = "edition"
             applicationIdSuffix = ".preview"
             versionName = "3.5.0"  // the preview runs ahead of the normal edition
-            versionCode = 89
+            versionCode = 90
             versionNameSuffix = "-preview"
             resValue("string", "app_name", "VoxelCraft Preview")
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
             externalNativeBuild { cmake { arguments += listOf("-DVC_PREVIEW=ON") } }
+        }
+        // 3.5.0: VoxelCraft Tester, IMGMINE's test builds (test-build.yml): the preview's features under an id,
+        // a name, an icon and a manifest of its own (src/devtest), so it never mixes with the game or the preview.
+        create("devtest") {
+            dimension = "edition"
+            applicationId = "com.voxelsoftworks.tester"
+            versionName = "3.5.0"
+            versionNameSuffix = "-tester"
+            resValue("string", "app_name", "VoxelCraft Tester")
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+            externalNativeBuild { cmake { arguments += listOf("-DVC_PREVIEW=ON", "-DVC_TESTER=ON") } }
         }
         // VoxelCraft Classic 0.0.3: the old game as its own small app (at most 20 MB): the old world,
         // the old look and the textures of the first HTML version; no music files, no Rozhlas voice.
@@ -91,6 +102,7 @@ android {
     // Classic leaves out the big assets (its sounds are synthesized, as they were back then).
     sourceSets {
         getByName("classic") { assets.srcDirs("src/classic/assets") }
+        getByName("devtest") { assets.srcDirs("src/preview/assets") }  // the same game contents files as the preview
     }
     applicationVariants.all {
         if (flavorName == "classic") {

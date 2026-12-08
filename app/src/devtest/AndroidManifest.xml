@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VoxelCraft Tester (IMGMINE's test builds): its own manifest, merged over src/main/AndroidManifest.xml.
+     Own name and icon; the app id is com.voxelsoftworks.tester (app/build.gradle.kts), so it is installed beside
+     VoxelCraft and VoxelCraft Preview with worlds of its own. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:label="VoxelCraft Tester"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        tools:replace="android:label,android:allowBackup">
+
+        <activity
+            android:name=".VoxelActivity"
+            android:label="VoxelCraft Tester"
+            tools:node="merge" />
+    </application>
+</manifest>
