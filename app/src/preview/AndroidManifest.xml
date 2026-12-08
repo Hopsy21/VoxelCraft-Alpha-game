@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 3.5.0 final: VoxelCraft Preview ends its support and does not support Android 17 (API 37) or newer. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-sdk android:maxSdkVersion="36" tools:ignore="MaxSdkVersion" />
+</manifest>

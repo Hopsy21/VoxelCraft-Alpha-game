@@ -345,10 +345,11 @@ void Game::loadTextures() {
     if (texturesOld_) applyLegacyTiles(rgba, size);
     if (kClassicEdition) applyClassicTiles(rgba, size);
     Atlas atlas = loadTexturePack(texturePackDir_, rgba, size);
-    for (const std::string& dir : packs_.textureDirs()) atlas = loadTexturePack(dir, atlas.rgba, atlas.size);
+    if (!kPreviewEol)  // the final preview: add-ons have ended
+        for (const std::string& dir : packs_.textureDirs()) atlas = loadTexturePack(dir, atlas.rgba, atlas.size);
     // 2.8.0 preview (VC language): the creatures' GLB models, from the packs first, then the game's data.
     {
-        std::vector<std::string> dirs = packs_.textureDirs();
+        std::vector<std::string> dirs = kPreviewEol ? std::vector<std::string>() : packs_.textureDirs();
         std::reverse(dirs.begin(), dirs.end());
         if (!texturePackDir_.empty()) dirs.insert(dirs.begin(), texturePackDir_);
         dirs.push_back(dataDir_ + "/vc");
@@ -470,7 +471,7 @@ void Game::loadTextures() {
 void Game::applyShaders() {
     shadersDirty_ = false;
     appliedGraphics_ = playSettings().graphics;
-    const std::string dir = packs_.shaderPackDir();
+    const std::string dir = kPreviewEol ? std::string() : packs_.shaderPackDir();
     shaderProfile_ = dir.empty() ? ShaderProfile{} : loadShaderPack(dir, &packWarnings_);
     if (!renderer_.setShader(appliedGraphics_, shaderProfile_))
         packWarnings_.push_back(shaderProfile_.name + ": world.fsh did not compile, the Vibrant shader is used");
@@ -497,7 +498,7 @@ void Game::rebuildFromPacks() {
     // Mods first: recipes name their blocks and items.
     std::vector<std::string> modDirs;
     for (const PackInfo& p : packList_)
-        if (p.enabled) modDirs.push_back(p.dir);
+        if (p.enabled && !kPreviewEol) modDirs.push_back(p.dir);  // the final preview: mods and add-ons have ended
     ModRegistry::get().load(modDirs, dataDir_ + "/mod_ids.txt", &packWarnings_);
     if (kFeatures280) {
         // 2.8.0 preview: blocks, items and loot from the VC files: the game's, then each enabled pack's vc/.
@@ -2057,6 +2058,10 @@ void Game::setLanActive(bool active) {
 }
 
 void Game::openToLan() {
+    if (kPreviewEol) {
+        addChat(tr("Nelze: multiplayer v Preview skončil"));
+        return;
+    }
     if (!session_ || lan_.active()) return;
     const Skin* skin = currentSkin();
     std::string err;
@@ -2069,6 +2074,11 @@ void Game::openToLan() {
 }
 
 void Game::joinLan(const std::string& address, int port, const std::string& label) {
+    if (kPreviewEol) {  // the final preview: multiplayer is shut down - the connection fails at once
+        toast_ = tr("Nepodařilo se připojit: multiplayer v Preview skončil");
+        toastUntil_ = now_ + 6;
+        return;
+    }
     const Skin* skin = currentSkin();
     std::string err;
     if (!lan_.join(address, port, playerName(), skin ? skin->rgba : std::vector<uint8_t>{}, skin && skin->slim, err)) {
@@ -2228,8 +2238,70 @@ void Game::coinsPill(float right, float y) {
     ui_.text(right - w + 16, y + 4, text, kGold, 1, false);
 }
 
+// 3.5.0 final: the table "VoxelCraft Preview is closing" before the title of the last preview; Skip goes on.
+void Game::previewEolScreen() {
+    const float W = ui_.width(), H = ui_.height();
+    ui_.fill(0, 0, W, H, {0.06f, 0.08f, 0.13f, 1});
+    const Color red{1.0f, 0.42f, 0.3f, 1}, gold{1.0f, 0.8f, 0.4f, 1}, white{0.95f, 0.95f, 0.97f, 1}, dim{0.72f, 0.74f, 0.8f, 1},
+                card{0.13f, 0.15f, 0.21f, 1}, edge{0.22f, 0.25f, 0.32f, 1}, green{0.45f, 0.85f, 0.35f, 1};
+    const float m = std::max(8.0f, std::floor(W * 0.04f)), cw = (W - 2 * m - 8) / 2;
+    float y = 8;
+    ui_.text(m, y, "VOXELCRAFT", green, 1);
+    const std::string vs = "VS";
+    ui_.text(W - m - ui_.textWidth(vs), y, vs, green, 1);
+    y += 12;
+    const float tw = ui_.textWidth("VoxelCraft Preview ", 2);
+    ui_.text(m, y, "VoxelCraft Preview ", white, 2);
+    ui_.text(m + tw, y, "is closing", red, 2);
+    const std::string eos = " END OF SUPPORT ";
+    ui_.fill(W - m - ui_.textWidth(eos) - 2, y + 2, ui_.textWidth(eos) + 2, 12, red);
+    ui_.text(W - m - ui_.textWidth(eos) - 1, y + 4, eos, {0.15f, 0.05f, 0.05f, 1}, 1, false);
+    y += 22;
+    ui_.text(m, y, "Starting with version 4.0.0 - this is the final Preview update", gold, 1, false, W - 2 * m);
+    y += 14;
+    struct Card { const char* title; const char* body; };
+    static const Card cards[6] = {
+        {"No more test builds", "VoxelCraft will no longer be released as a Preview / testing build. 4.0.0 is the last update in its lifetime."},
+        {"OpenGL shaders removed", "Shader mode for modern devices is gone from Preview. Only the Lite mode remains - almost no shaders, made for weaker devices."},
+        {"Preview APK: end of support", "The Preview APK is no longer supported and will be removed soon. It is replaced by the dev-test version built with IMGMINE."},
+        {"No Android 17 support", "Preview will not support Android 17 or newer Android versions in the future."},
+        {"Multiplayer ends", "Multiplayer is shut down in the Preview version."},
+        {"Mods & add-ons end", "Support for mods and add-ons in Preview has ended."},
+    };
+    const float footer = 26, whyH = 34;
+    const float ch = std::min(56.0f, std::floor((H - y - whyH - footer) / 3) - 4);
+    for (int i = 0; i < 6; ++i) {
+        const float cx = m + (i % 2) * (cw + 8), cy = y + (i / 2) * (ch + 4);
+        ui_.frame(cx, cy, cw, ch, card, edge);
+        ui_.fill(cx, cy, 2, ch, red);
+        ui_.text(cx + 7, cy + 4, cards[i].title, white, 1, false, cw - 12);
+        float ly = cy + 14;
+        for (const std::string& line : wrapText(cards[i].body, cw - 14)) {
+            if (ly > cy + ch - 8) break;
+            ui_.text(cx + 7, ly, line, dim, 1, false);
+            ly += 8;
+        }
+    }
+    y += 3 * (ch + 4);
+    ui_.frame(m, y, W - 2 * m, whyH, card, edge);
+    ui_.fill(m, y, 2, whyH, green);
+    ui_.text(m + 7, y + 4, "Why?", white, 1, false);
+    float wy = y + 14;
+    for (const std::string& line : wrapText("VoxelSoftworks now works as a team. The new dev-test version replaces Preview - thank you to everyone who played and tested it!", W - 2 * m - 14)) {
+        if (wy > y + whyH - 9) break;
+        ui_.text(m + 7, wy, line, dim, 1, false);
+        wy += 9;
+    }
+    ui_.text(m, H - 12, "VoxelSoftworks - Hoppy_Hopsy21 & IMGMINE", dim, 1, false);
+    if (ui_.button(W - m - 80, H - 22, 80, 18, "Skip", true, true)) eolSeen_ = true;
+}
+
 void Game::titleScreen() {
     const float W = ui_.width(), H = ui_.height();
+    if (kPreviewEol && !eolSeen_) {
+        previewEolScreen();
+        return;
+    }
     if (kFeatures290 && !welcomeChecked_) {
         // 3.0.0: the welcome (the news of 3.0.0) opens by itself the first time.
         welcomeChecked_ = true;
@@ -2269,7 +2341,7 @@ void Game::titleScreen() {
         if (ui_.button(bx, y, hw, bh, "Obchod")) setScreen(Screen::Store);
         if (ui_.button(bx + hw + gap, y, bw - hw - gap, bh, "Profil a skiny")) setScreen(Screen::Skins);
         y += bh + gap;
-        if (ui_.button(bx, y, hw, bh, "Módy a balíčky", !kPreviewEol)) packsReturn_ = Screen::Title, setScreen(Screen::Packs);
+        if (ui_.button(bx, y, hw, bh, "Módy a balíčky")) packsReturn_ = Screen::Title, setScreen(Screen::Packs);
         if (ui_.button(bx + hw + gap, y, bw - hw - gap, bh, "Encyklopedie")) encCat_ = encSel_ = 0, encScroll_ = 0, setScreen(Screen::Encyclopedia);
         y += bh + gap;
         if (ui_.button(bx, y, bw, bh, "Ukončit hru") && onQuit) onQuit();
@@ -2342,7 +2414,7 @@ void Game::titleScreen() {
     if (ui_.menuButton(x, y, bw, bh, "Obchod", St::Normal, Font::Bag, live)) setScreen(Screen::Store);
     if (ui_.menuButton(x + bw + 8, y, bw, bh, "Profil a skiny", St::Normal, Font::Person, live)) setScreen(Screen::Skins);
     y += bh + gap;
-    if (ui_.menuButton(x, y, bw, bh, "Módy a balíčky", St::Normal, Font::Cube, live && !kPreviewEol)) packsReturn_ = Screen::Title, setScreen(Screen::Packs);
+    if (ui_.menuButton(x, y, bw, bh, "Módy a balíčky", St::Normal, Font::Cube, live)) packsReturn_ = Screen::Title, setScreen(Screen::Packs);
     if (ui_.menuButton(x + bw + 8, y, bw, bh, "Encyklopedie", St::Normal, Font::Star, live)) encCat_ = encSel_ = 0, encScroll_ = 0, setScreen(Screen::Encyclopedia);
     y += bh + gap;
     if (ui_.menuButton(x, y, pw - 18, bh, "Ukončit hru", St::Danger, Font::ExitDoor, live) && onQuit) onQuit();
@@ -2875,9 +2947,7 @@ void Game::worldListScreen() {
     const int tabCount = kFeatures250 && profile_.isDeveloper() ? 3 : 2;
     if (playTab_ >= tabCount) playTab_ = 0;
     float tx = x;
-    if (kPreviewEol && playTab_ == 1) playTab_ = 0;  // the final preview: no multiplayer
     for (int t = 0; t < tabCount; ++t) {
-        if (kPreviewEol && t == 1) continue;
         float tw = ui_.textWidth(tabs[t]) + 18;
         if (ui_.button(tx, y - 1, tw, 15, tabs[t], true, playTab_ == t)) {
             playTab_ = t;
@@ -3707,6 +3777,23 @@ void Game::settingsScreen() {
 }
 
 void Game::packsScreen() {
+    if (kPreviewEol) {
+        // The final preview: mods and add-ons have ended. The screen stays, empty; whatever is tapped cannot be done.
+        float x, y, w, h;
+        menuWindow(x, y, w, h, false);
+        ui_.text(x + 2, y + 2, "Módy a balíčky", kTitle, 1, false);
+        ui_.text(x + 2, y + 14, "Podpora módů a doplňků v Preview skončila.", {1, 0.45f, 0.35f, 1}, 1, false, w);
+        const float listY = y + 28, listH = h - 28 - 32;
+        ui_.frame(x, listY, w, listH, kPanelInner, kSeparator);
+        ui_.textCentered(x + w / 2, listY + listH / 2 - 4, "Žádné balíčky", kTextDim);
+        if (ui_.tapped(x, listY, w, listH) || ui_.button(x, y + h - 26, 140, 22, "Přidat balíček")) {
+            toast_ = tr("Nelze: módy a doplňky v Preview skončily");
+            toastUntil_ = now_ + 4;
+        }
+        if (now_ < toastUntil_ && !toast_.empty()) ui_.textCentered(x + w / 2, listY + listH / 2 + 10, toast_, {1, 0.45f, 0.35f, 1});
+        if (ui_.button(x + w - 100, y + h - 26, 100, 22, "Zpět")) setScreen(packsReturn_);
+        return;
+    }
     if (kFeatures270) {  // 2.7.0: the new add-on manager; the old screen stays in the older editions
         addonManagerScreen();
         return;

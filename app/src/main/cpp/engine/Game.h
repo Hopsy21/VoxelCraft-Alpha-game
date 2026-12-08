@@ -579,7 +579,9 @@ private:
     std::string typingTitle_, typingLive_;
     bool typingPassword_ = false;
     void typingBar();
-    bool newsOpen_ = false;  // build 6: the "What's new in 2.1.0" table on the title screen
+    bool newsOpen_ = false;
+    bool eolSeen_ = false;  // 3.5.0 final preview: the "Preview is closing" table was skipped
+    void previewEolScreen();  // build 6: the "What's new in 2.1.0" table on the title screen
     void newsPanel();
 };
 
