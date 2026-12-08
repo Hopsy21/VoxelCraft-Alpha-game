@@ -36,6 +36,14 @@ World::World(uint32_t seed, Dimension dim, const GenConfig& config)
             !config.biomes.empty();
 }
 
+void World::replaceChunks(std::vector<std::unique_ptr<Chunk>>&& cs) {
+    chunks_.clear();
+    for (auto& c : cs) {
+        const int64_t k = key(c->cx, c->cz);
+        chunks_[k] = std::move(c);
+    }
+}
+
 Chunk* World::getChunk(int cx, int cz) const {
     auto it = chunks_.find(key(cx, cz));
     return it == chunks_.end() ? nullptr : it->second.get();

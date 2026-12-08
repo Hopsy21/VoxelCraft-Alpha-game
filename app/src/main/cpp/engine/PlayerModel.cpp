@@ -6,6 +6,11 @@
 #include "Blocks.h"
 #include "Items.h"
 #include "ItemModel.h"
+#include "FirstPerson.h"
+
+#ifndef TP_STYLE
+#define TP_STYLE 0  // 0 = A (Minecraft-like), 1 = B (raised arm)
+#endif
 
 namespace vc {
 
@@ -102,6 +107,32 @@ float rightArmAngle(const PlayerPose& pose) {
     // 2.5.0: waving hello: the arm straight up; swimming: a slow breaststroke ahead.
     if (pose.wave >= 0) return 2.9f;
     if (pose.swim > 0.5f) return 2.6f + 0.5f * std::sin(pose.time * 3.0f);
+    // A held tool, bow or flint: the arm is raised forward with the handle in the fist, and a strike lifts the whole arm
+    // up and brings it down in front (the tool follows the arm rigidly), like the third-person hold in Minecraft.
+    {
+        Tool3D m3;
+        int h1, h2;
+        if (pose.held && toolModelFor(pose.held, m3, h1, h2)) {
+            auto ease = [](float x) { x = std::min(1.0f, std::max(0.0f, x)); return x * x * (3 - 2 * x); };
+#if TP_STYLE == 0
+            // Variant A (Minecraft-like): the arm hangs down a little forward, a strike swings it forward and down
+            // from the shoulder (about 90 degrees) and back. A bow is held out forward, string towards the player.
+            if (pose.held == BOW) return 1.45f - pose.headPitch * 0.3f;
+            const float rest = 0.2f - pose.swing * 0.15f;
+            if (pose.attack >= 1) return pose.place < 1 ? rest + std::sin(pose.place * 3.14159265f) * 0.5f : rest;
+            const float ta = pose.attack;
+            if (ta < 0.3f) return rest + (1.55f - rest) * ease(ta / 0.3f);
+            return 1.55f + (rest - 1.55f) * ease((ta - 0.3f) / 0.7f);
+#else
+            const float rest = 0.95f - pose.swing * 0.25f;
+            if (pose.attack >= 1) return pose.place < 1 ? rest + std::sin(pose.place * 3.14159265f) * 0.4f : rest;
+            const float t = pose.attack;
+            if (t < 0.25f) return rest + (2.3f - rest) * ease(t / 0.25f);   // wind-up: arm up
+            if (t < 0.55f) return 2.3f + (0.2f - 2.3f) * ease((t - 0.25f) / 0.30f);  // the blow: down in front
+            return 0.2f + (rest - 0.2f) * ease((t - 0.55f) / 0.45f);        // back to the hold
+#endif
+        }
+    }
     // Positive angles swing the arm forward (towards -Z, where the model looks).
     float a = -pose.swing;
     if (pose.attack < 1) a += std::sin(std::sqrt(pose.attack) * 3.14159265f) * 1.5f;
@@ -255,7 +286,34 @@ std::vector<Vertex> buildPlayerExtras(const PlayerPose& pose) {
             const ToolKind kind = toolKind(pose.held);
             const bool tool = kind != ToolKind::None || pose.held == HOE || pose.held == BRUSHER || pose.held == BOW;
             const Vec3 grip = tool ? Vec3(2.5f / 16 - 0.5f, 0.5f - 13.5f / 16, 0) : Vec3(0, -0.3f, 0);
-            const float size = tool ? 11 : 8;  // model pixels across the sprite
+            const float size = tool ? 14 : 8;  // model pixels across the sprite
+            Tool3D m3;
+            int headTile = 0, handleTile = 0;
+            if (toolModelFor(pose.held, m3, headTile, handleTile)) {
+                // 3D tool, bow or flint: the same model and angle as in first person, handle in the fist.
+                // Tools and flint sit in the hand exactly as in first person (same tilt and roll). The bow is held out
+                // upright instead: the belly curves away from the player and the string is on the player's side.
+                if (pose.held == BOW) {
+#if TP_STYLE == 0
+                    setToolHoldAngle(0.17f, 3.14159265f);
+#else
+                    setToolHoldAngle(0.62f, 3.14159265f);
+#endif
+                    setBowDraw(pose.bow);
+                    setToolGrip(0.17f + 0.05f * pose.bow, 0.5f);  // the thick middle of the stave sits in the fist
+                    setBowArrow(pose.bowArrow);
+                } else {
+                    setToolHoldAngle(0);
+                    setToolGrip(0, 0);
+                }
+                appendToolModel(m3, headTile, handleTile, 0.95f, [&](const Vec3& q) {
+                    const Vec3 d = q * size;
+                    Vec3 p(hand.x + d.z, hand.y + d.y, hand.z - d.x);
+                    return modelToWorld(pose, p, {6, 22, 0}, ra, rightArmRoll(pose));
+                }, out);
+                setToolHoldAngle(0);
+                setToolGrip(0, 0);
+            } else
             appendItemModel(tileFor(pose.held, F_SOUTH), 0.95f, 1 / 16.0f, [&](const Vec3& q) {
                 // Sprite x runs forward (-z), sprite y up, its thickness across the hand (x).
                 const Vec3 d = (q - grip) * size;

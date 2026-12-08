@@ -12,7 +12,8 @@ int atlasSize = 0, guiW_px = 0, guiH_px = 0;
 std::vector<uint8_t> skins, playerSkin;
 int skinsW = 0, skinsH = 0, modelVertices = 0, particleVertices = 0, remoteModels = 0;
 std::vector<Vertex> handSkin, handAtlas;
-std::vector<uint8_t> map;
+std::vector<uint8_t> map, logo;
+int logoW = 0, logoH = 0;
 int mapW = 64, mapH = 64;
 std::vector<uint8_t> logo;
 int logoW = 1, logoH = 1;
@@ -46,6 +47,7 @@ int Renderer::updateMeshes(World& world, int budget) {
         if (c->dirty && built < budget && canMesh(world, c->cx, c->cz)) { c->dirty = false; ++built; }
     return built;
 }
+int Renderer::updateMeshesAsync(World& world, int, int) { return updateMeshes(world, 1); }
 void Renderer::dropUnloadedMeshes(const World&) {}
 void Renderer::clearMeshes() {}
 bool Renderer::portalViewInit() { return false; }
@@ -71,10 +73,10 @@ void Renderer::setMapTexture(const std::vector<uint8_t>& rgba, int width, int he
     capture::mapW = width;
     capture::mapH = height;
 }
-void Renderer::setLogoTexture(const std::vector<uint8_t>& rgba, int w, int h) {
+void Renderer::setLogoTexture(const std::vector<uint8_t>& rgba, int width, int height) {
     capture::logo = rgba;
-    capture::logoW = w;
-    capture::logoH = h;
+    capture::logoW = width;
+    capture::logoH = height;
 }
 void Renderer::drawParticles(const std::vector<Vertex>& verts) { capture::particleVertices = (int)verts.size(); }
 void Renderer::drawFirstPerson(const std::vector<Vertex>& skinVerts, const std::vector<Vertex>& atlasVerts) {

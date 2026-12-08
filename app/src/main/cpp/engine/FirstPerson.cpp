@@ -34,9 +34,46 @@ struct Transform {
 // Offsets for the arm and held items: swing, place, walk bob, idle and equip.
 // The arm strikes by lifting towards the middle of the view, a held block or item
 // tips forward like a hit.
-Transform animate(const HandAnimator& h, Transform base, bool arm, bool tool = false) {
+Transform animate(const HandAnimator& h, Transform base, bool arm, bool tool = false, int style = 0) {
     const float s = h.swingProgress(), p = h.placeProgress();
-    if (s < 1 && tool) {
+    if (s < 1 && tool && (style == 1 || style == 2)) {
+        // A chop: the axe is raised and tipped back, comes down fast with the head leading (the
+        // strongest part), bites, and returns. f: +1 raised, -1 at the bottom of the blow.
+        auto ease = [](float x) { return x * x * (3 - 2 * x); };
+        float f;
+        if (s < 0.3f) f = ease(s / 0.3f);
+        else if (s < 0.5f) f = 1 - 2.1f * ease((s - 0.3f) / 0.2f);
+        else if (s < 0.58f) f = -1.1f + 0.1f * ((s - 0.5f) / 0.08f);  // a short hold in the wood
+        else f = -1.0f * (1 - ease((s - 0.58f) / 0.42f));
+        const float up = std::max(0.0f, f), down = std::max(0.0f, -f);
+        base.t = base.t + Vec3(-0.05f * down - 0.02f * up, 0.1f * up - 0.05f * down, -0.1f * down);
+        const float k = style == 2 ? 0.85f : 1.0f;  // the pickaxe swings a little smaller
+        base.rx += k * (0.5f * up - 0.95f * down);
+        base.rz += 0.2f * down - 0.1f * up;
+    } else if (s < 1 && tool && style == 3) {
+        // A sword slash: drawn back to the right, then a quick cut across to the lower left and back.
+        auto ease = [](float x) { return x * x * (3 - 2 * x); };
+        float f;
+        if (s < 0.25f) f = ease(s / 0.25f);                      // 0..1 wind-up to the right
+        else if (s < 0.5f) f = 1 - 2.0f * ease((s - 0.25f) / 0.25f);  // 1..-1 the cut
+        else f = -1.0f * (1 - ease((s - 0.5f) / 0.5f));
+        const float back = std::max(0.0f, f), cut = std::max(0.0f, -f);
+        base.t = base.t + Vec3(0.1f * back - 0.22f * cut, 0.05f * back - 0.03f * cut, -0.1f * cut);
+        base.rx += -0.3f * cut + 0.15f * back;
+        base.ry += 0.3f * back - 0.55f * cut;
+        base.rz += -0.5f * back + 0.7f * cut;
+    } else if (s < 1 && tool && style == 4) {
+        // Shovel and hoe: lifted a little, pushed forward and down into the ground, pulled back.
+        auto ease = [](float x) { return x * x * (3 - 2 * x); };
+        float f;
+        if (s < 0.25f) f = ease(s / 0.25f);
+        else if (s < 0.5f) f = 1 - 2.0f * ease((s - 0.25f) / 0.25f);
+        else f = -1.0f * (1 - ease((s - 0.5f) / 0.5f));
+        const float up = std::max(0.0f, f), down = std::max(0.0f, -f);
+        base.t = base.t + Vec3(-0.04f * down, 0.08f * up - 0.06f * down, -0.16f * down + 0.03f * up);
+        base.rx += 0.35f * up - 0.8f * down;
+        base.rz += 0.15f * down;
+    } else if (s < 1 && tool) {
         // A tool chops: it tips forward and down about the hand and comes back.
         const float a = std::sin(std::sqrt(s) * kPi), b = std::sin(s * kPi);
         base.t = base.t + Vec3(-0.06f * a, 0.04f * a, -0.08f * b);
@@ -107,18 +144,66 @@ void heldBlock(const Transform& tr, ItemId id, float light, std::vector<Vertex>&
     }
 }
 
+// The tile of a 3D tool's head or blade: the block of the tool's own material.
+int toolHeadTile(ItemId id) {
+    switch (id) {
+        case WOOD_AXE: case WOOD_PICKAXE: case WOOD_SHOVEL: case WOOD_SWORD: return T_PLANKS;
+        case STONE_AXE: case STONE_PICKAXE: case STONE_SHOVEL: case STONE_SWORD: return T_STONE;
+        case BRONZE_AXE: case BRONZE_PICKAXE: case BRONZE_SHOVEL: case BRONZE_SWORD: return T_BRONZE_BLOCK;
+        case RUBY_AXE: case RUBY_PICKAXE: case RUBY_SHOVEL: case RUBY_SWORD: return T_RUBY_BLOCK;
+        case HARDIUM_AXE: case HARDIUM_PICKAXE: case HARDIUM_SHOVEL: case HARDIUM_SWORD: return T_HARDIUM;
+        case CELESTIUM_AXE: case CELESTIUM_PICKAXE: case CELESTIUM_SHOVEL: case CELESTIUM_SWORD: return T_CELESTIUM;
+        default: return T_STEEL_BLOCK;  // iron, steel, the hoe
+    }
+}
+
 void heldFlat(const Transform& tr, ItemId id, float light, std::vector<Vertex>& out) {
     // A 3D item: the sprite extruded one pixel deep, held like a tool.
     const float s = 0.55f;
+    if (!kClassicEdition && (id == BOW || id == FLINT_AND_STEEL || id == VOID_FLINT_AND_STEEL)) {
+        // 3D models: the bow (wood, with a pale string) and flint and steel (a steel striker and a flint).
+        const Vec3 mid(0.37f, 0.37f, 0);
+        const Tool3D m3 = id == BOW ? Tool3D::Bow : Tool3D::Flint;
+        const int head = id == BOW ? T_WOOL : id == FLINT_AND_STEEL ? T_FLINT : T_OBSIDIAN;
+        const int handle = id == BOW ? T_LOG_SIDE : T_STEEL_BLOCK;
+        appendToolModel(m3, head, handle, light, [&](const Vec3& q) { return tr.apply((q - mid) * s); }, out);
+        return;
+    }
     // Classic 0.0.3: the old flat item, a sprite with (almost) no depth.
     appendItemModel(tileFor(id, F_SOUTH), light, kClassicEdition ? 1 / 512.0f : 1 / 16.0f, [&](const Vec3& q) { return tr.apply(q * s); }, out);
 }
 
 }  // namespace
 
+namespace {
+float swingTimeFor(ItemId id) {
+    const ToolKind k = toolKind(id);
+    if (k == ToolKind::Axe) return HandAnimator::kAxeSwingTime;
+    if (k == ToolKind::Pickaxe) return 0.38f;
+    if (k == ToolKind::Shovel || id == HOE) return 0.36f;
+    return HandAnimator::kSwingTime;  // sword and everything else: the same 0.3 s
+}
+}  // namespace
+
+bool toolModelFor(ItemId id, Tool3D& model, int& headTile, int& handleTile) {
+    if (kClassicEdition) return false;
+    const ToolKind kind = toolKind(id);
+    handleTile = T_LOG_SIDE;
+    if (id == BOW) { model = Tool3D::Bow; headTile = T_WOOL; return true; }
+    if (id == FLINT_AND_STEEL || id == VOID_FLINT_AND_STEEL) {
+        model = Tool3D::Flint; headTile = id == FLINT_AND_STEEL ? T_FLINT : T_OBSIDIAN; handleTile = T_STEEL_BLOCK; return true;
+    }
+    if (kind == ToolKind::None && id != HOE) return false;
+    model = kind == ToolKind::Axe ? Tool3D::Axe : kind == ToolKind::Pickaxe ? Tool3D::Pickaxe
+          : kind == ToolKind::Shovel ? Tool3D::Shovel : kind == ToolKind::Sword ? Tool3D::Sword : Tool3D::Hoe;
+    headTile = toolHeadTile(id);
+    return true;
+}
+
 void HandAnimator::update(float dt, float walkSpeed, bool onGround, bool mining, ItemId held, int slot) {
     time_ += dt;
-    swing_ = std::min(1.0f, swing_ + dt / kSwingTime);
+    // Tools with a wind-up (axe, pickaxe, shovel, hoe) swing a little slower.
+    swing_ = std::min(1.0f, swing_ + dt / swingTimeFor(shown_));
     place_ = std::min(1.0f, place_ + dt / kPlaceTime);
     // Mining keeps striking for as long as the player really digs.
     if (mining && swing_ >= 1) swing_ = 0;
@@ -209,9 +294,21 @@ void buildFirstPerson(const HandAnimator& hand, float light, std::vector<Vertex>
         base.rx = -0.1f;
         base.ry = -0.55f;
         base.rz = 0.12f;
-        const Transform tr = animate(hand, base, false, true);
+        const int style = kind == ToolKind::Axe ? 1 : kind == ToolKind::Pickaxe ? 2 : kind == ToolKind::Sword ? 3
+                          : (kind == ToolKind::Shovel || id == HOE) ? 4 : 0;
+        const Transform tr = animate(hand, base, false, true, style);
         const float size = 0.6f;
         const Vec3 grip(2.5f / 16 - 0.5f, 0.5f - 13.5f / 16, 0);
+        {
+            // The 3D tool: handle in the hand (model origin), head or blade matching the material.
+            const Tool3D m3 = kind == ToolKind::Axe ? Tool3D::Axe : kind == ToolKind::Pickaxe ? Tool3D::Pickaxe
+                             : kind == ToolKind::Shovel ? Tool3D::Shovel : kind == ToolKind::Sword ? Tool3D::Sword
+                             : id == HOE ? Tool3D::Hoe : Tool3D::Axe;
+            if (kind != ToolKind::None || id == HOE) {
+                appendToolModel(m3, toolHeadTile(id), T_LOG_SIDE, light, [&](const Vec3& q) { return tr.apply(q * size); }, atlas);
+                return;
+            }
+        }
         appendItemModel(tileFor(id, F_SOUTH), light, 1 / 16.0f, [&](const Vec3& q) { return tr.apply((q - grip) * size); }, atlas);
         return;
     }
@@ -223,7 +320,9 @@ void buildFirstPerson(const HandAnimator& hand, float light, std::vector<Vertex>
         base.t = {0.3f - 0.1f * c + shake, -0.34f + 0.05f * c, -1.25f + 0.15f * c};
         base.ry = -0.25f - 0.25f * c;
         base.rz = 0.15f + 0.55f * c;
+        setBowDraw(c);
         heldFlat(base, id, light, atlas);
+        setBowDraw(0);
         return;
     }
     if (isItemOnly(id) || isPlant(id) || (kFeatures270 && id == BRONZE_DOOR_ITEM)) {

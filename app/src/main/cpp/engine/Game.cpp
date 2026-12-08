@@ -39,6 +39,8 @@
 
 #include "Mobs.h"
 
+#include "LogoImage.inc"
+
 namespace vc {
 bool validTesterCode(std::string code);
 std::string newTesterCode();
@@ -146,7 +148,7 @@ bool Game::onSurfaceCreated() {
     hasSurface_ = true;
     loadTextures();
     renderer_.setGuiTexture(font_.rgba(), Font::kTexW, Font::kTexH);
-    uploadTitleLogo();
+    logoUploaded_ = false;  // a new GL context: the title logo is uploaded again when the title opens
     loadSkins();  // uploads the skin atlas and the worn skin
     meshedWorld_ = nullptr;  // GPU meshes were lost together with the old context
     for (Multiplayer::Player& p : lan_.players()) p.skinDirty = true;
@@ -1427,7 +1429,7 @@ void Game::frame(double time) {
                 // to be announced as the Overworld).
                 const Dimension d = session_->currentWorld().dimension();
                 bool seamless = false;
-                if (((settings_.immersivePortal && settings_.perfTier != 1) || settings_.portalView) && !kClassicEdition && session_->travelSeamless) {
+                if (!kClassicEdition && session_->travelSeamless) {
                     World& w = session_->currentWorld();
                     const Vec3 pp = session_->player().pos;
                     const int pcx = floorDiv((int)std::floor(pp.x), kChunkSize), pcz = floorDiv((int)std::floor(pp.z), kChunkSize);
@@ -2298,26 +2300,20 @@ void Game::titleScreen() {
         const float bob = std::round((float)std::sin(now_ * 1.6) * 2);
         const float logoY = std::floor(H * 0.07f) + bob;
         const Color cream{0.96f, 0.88f, 0.66f, 1};
-        // 3.1.0: the stone-and-moss picture logo (logo 6), whole pixels so it stays sharp.
-        if (logoW_ > 0) {
-            const float lw = std::floor(std::min(W * 0.62f, 380.0f)), lh = std::floor(lw * logoH_ / logoW_);
-            ui_.image(TexLogo, std::floor(W / 2 - lw / 2), logoY, lw, lh, 0, 0, 1, 1);
-            ui_.textCentered(W / 2, logoY + lh + 4, "BY VOXELSOFTWORKS", Color{1.0f, 0.82f, 0.3f, 1}, 1);
-        } else {
-            ui_.textCentered(W / 2, logoY, "VOXELCRAFT", cream, 4);
-            ui_.textCentered(W / 2, logoY + 44, "BY VOXELSOFTWORKS", Color{0.9f, 0.75f, 0.35f, 1}, 1);
+        // The title is a picture now (the mossy VoxelCraft logo). It is as wide as fits (at most 300 units), its height
+        // follows the picture, and it ends above "VOXEL SURVIVAL" so nothing overlaps.
+        const float lw = std::floor(std::min(300.0f, W - 24)), lh = std::floor(lw * kLogoH / kLogoW);
+        if (!logoUploaded_) {
+            renderer_.setLogoTexture(std::vector<uint8_t>(kLogoRgba, kLogoRgba + sizeof(kLogoRgba)), kLogoW, kLogoH);
+            logoUploaded_ = true;
         }
+        ui_.image(TexLogo, std::floor(W / 2 - lw / 2), logoY + std::floor((40 - lh) / 2), lw, lh, 0, 0, 1, 1);
+        ui_.textCentered(W / 2, logoY + 44, "VOXEL SURVIVAL", cream, 1.5f);
+        ui_.textCentered(W / 2, logoY + 58, "BY VOXELSOFTWORKS", Color{0.9f, 0.75f, 0.35f, 1}, 1);
         const float lift = (float)std::sin(now_ * 2.2) * 3, pulse = 1 + 0.05f * (float)std::sin(now_ * 4.4);
         const std::string splash = kSplashes[splash_ % kSplashCount];
-        if (logoW_ > 0) {
-            // 3.1.0: under the picture logo, right-aligned to it, below "BY VOXELSOFTWORKS" - never over the letters.
-            const float lw = std::floor(std::min(W * 0.62f, 380.0f)), lh = std::floor(lw * logoH_ / logoW_);
-            const float sx = std::floor(W / 2 + lw / 2 - ui_.textWidth(splash, pulse));
-            ui_.text(std::max(4.0f, sx), std::floor(logoY + lh + 15 + lift * 0.5f), splash, {1, 1, 0.4f, 1}, pulse, true);
-        } else {
-            const float logoRight = W / 2 + ui_.textWidth("VOXELCRAFT", 4) / 2;
-            ui_.text(std::floor(logoRight - ui_.textWidth(splash, pulse) * 0.55f), std::floor(logoY + 33 + lift), splash, {1, 1, 0.4f, 1}, pulse, true);
-        }
+        const float logoRight = W / 2 + std::floor(std::min(300.0f, W - 24)) / 2;
+        ui_.text(std::floor(logoRight - ui_.textWidth(splash, pulse) * 0.55f), std::floor(logoY + 33 + lift), splash, {1, 1, 0.4f, 1}, pulse, true);
     } else {
     // 1.7.0 preview UI: the logo in cream with a dark outline, the subtitle and the splash
     // under it, the menu in a rounded glass panel.

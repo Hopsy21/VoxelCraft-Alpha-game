@@ -19,7 +19,8 @@ RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float ma
 class Player {
 public:
     static constexpr float kWidth = 0.6f, kHeight = 1.8f, kEyeHeight = 1.62f;
-    static constexpr float kReach = 6.0f;  // Pocket Edition reach distance
+    static constexpr float kReach = 6.0f;  // Pocket Edition reach distance (hitting mobs, boats and players)
+    static constexpr float kBlockReach = 10.0f;  // 3.0.2 test: breaking and placing blocks reach farther (was 6)
 
     Vec3 pos;  // feet position
     Vec3 vel;

@@ -4,6 +4,8 @@
 
 #include "Mesher.h"
 #include "Blocks.h"
+#include "ItemModel.h"
+#include "Items.h"
 
 namespace vc {
 
@@ -13,11 +15,13 @@ namespace vc {
 class HandAnimator {
 public:
     static constexpr float kSwingTime = 0.3f;   // one punch / mining stroke
+    static constexpr float kAxeSwingTime = 0.42f;  // an axe chop (wind-up, blow, return)
     static constexpr float kPlaceTime = 0.22f;  // short push forward when a block is placed
     static constexpr float kEquipSpeed = 7.0f;  // lowering + raising when the held item changes
 
     // `held` is the item in the selected slot right now (AIR for an empty hand).
     void update(float dt, float walkSpeed, bool onGround, bool mining, ItemId held, int slot);
+    void strike() { if (swing_ >= 0.7f) swing_ = 0; }  // a mining hit: restarts a swing that is nearly done
     void swing();  // a punch: restarts only when the previous one is past half way
     void place();  // a block was placed
     void use();    // an item was used (eating, flint and steel)
@@ -46,5 +50,8 @@ private:
 void buildFirstPerson(const HandAnimator& hand, float light, std::vector<Vertex>& skin, std::vector<Vertex>& atlas, float bowCharge = 0);
 // 1.5.7: a shield or torch in the off hand, appended to `atlas` (other items are not shown).
 void buildOffhandFirstPerson(ItemId id, bool raised, const HandAnimator& hand, float light, std::vector<Vertex>& atlas);
+
+// The 3D model, head tile and handle tile used for a held tool, bow or flint and steel (false: a flat item).
+bool toolModelFor(ItemId id, Tool3D& model, int& headTile, int& handleTile);
 
 }  // namespace vc

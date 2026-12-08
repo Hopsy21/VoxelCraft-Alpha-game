@@ -17,6 +17,6 @@ void collapsePortal(World& world, int x, int y, int z);
 // Looks for an existing portal near (x, z); if there is none, builds a new
 // one at a safe spot. Returns the feet position for a player standing in it.
 // Chunks around (x, z) must already be generated.
-Vec3 findOrBuildPortal(World& world, int x, int z, bool voidPortal = false);
+Vec3 findOrBuildPortal(World& world, int x, int z, bool voidPortal = false, int searchRadius = 16);
 
 }  // namespace vc

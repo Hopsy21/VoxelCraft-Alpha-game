@@ -31,7 +31,7 @@ constexpr double kBreakRepeat = 0.25;   // creative: repeated breaking while hol
 constexpr double kSurvivalDelay = 0.15; // survival: mining starts after this
 constexpr double kDoubleTap = 0.3;      // double-tap jump toggles creative flight
 constexpr float kLookPerGuiPixel = 0.016f;
-constexpr float kPortalDelay = 2.0f;
+constexpr float kPortalDelay = 0.5f;  // short: a normal walk through the opening always travels, no waiting inside
 constexpr float kMaxHealth = 20, kMaxFood = 20, kMaxAir = 15;
 constexpr float kAutosave = 60;
 
@@ -790,7 +790,7 @@ bool Session::useBucket(ItemStack& held) {
     // Water is invisible to the normal crosshair ray, so march along the view.
     const Vec3 eye = camera_.eye(), dir = camera_.forward();
     if (held.id == BUCKET) {
-        for (float t = 0.5f; t < Player::kReach + cameraDistance_; t += 0.1f) {
+        for (float t = 0.5f; t < Player::kBlockReach + cameraDistance_; t += 0.1f) {
             Vec3 p = eye + dir * t;
             int x = (int)std::floor(p.x), y = (int)std::floor(p.y), z = (int)std::floor(p.z);
             ItemId b = w.getBlock(x, y, z);
@@ -813,7 +813,7 @@ bool Session::useBucket(ItemStack& held) {
         }
         return false;
     }
-    RayHit hit = raycast(w, eye, dir, Player::kReach + cameraDistance_);
+    RayHit hit = raycast(w, eye, dir, Player::kBlockReach + cameraDistance_);
     if (!hit.hit) return false;
     int x = hit.x + hit.nx, y = hit.y + hit.ny, z = hit.z + hit.nz;
     ItemId there = w.getBlock(x, y, z);
@@ -2061,7 +2061,7 @@ void Session::touchMove(int id, float x, float y) {
     if (!t) return;
     t->x = x;
     t->y = y;
-    if (std::hypot(x - t->startX, y - t->startY) > 4) t->moved = true;
+    if (std::hypot(x - t->startX, y - t->startY) > 12) t->moved = true;  // a resting finger always wobbles a little
     if (t->kind == Touch::Look) {
         float k = kLookPerGuiPixel * sensitivity_ * (fov_ / 70.0f);
         player_.yaw += (x - t->lastX) * k;
@@ -2085,7 +2085,10 @@ void Session::touchUp(int id, float x, float y, double time) {
         case Touch::Look:
             if (state_.inventory.slots[state_.selectedSlot].id == BOW) {
                 // Hold to draw the bow, let go to shoot where the finger points.
-                if (bowCharge_ >= 0.15f) shootArrow(rayThroughScreen(x, y), bowCharge_);
+                if (bowCharge_ >= 0.15f) {
+                    shootArrow(rayThroughScreen(x, y), bowCharge_);
+                    bowReleaseFrom_ = bowCharge_, bowRelease_ = 0.18f;
+                }
                 bowCharge_ = 0;
                 break;
             }
@@ -3048,7 +3051,7 @@ void Session::exitBoat() {
 }
 
 RayHit Session::pick(float sx, float sy) const {
-    return raycast(*world_, camera_.eye(), rayThroughScreen(sx, sy), Player::kReach + cameraDistance_);
+    return raycast(*world_, camera_.eye(), rayThroughScreen(sx, sy), Player::kBlockReach + cameraDistance_);
 }
 
 // ---------------------------------------------------------------- blocks
@@ -3795,6 +3798,7 @@ void Session::breakBlock(const RayHit& hit) {
 }
 
 void Session::updateMining(float dt, double time) {
+    bowRelease_ = std::max(0.0f, bowRelease_ - dt);
     if (state_.inventory.slots[state_.selectedSlot].id == BOW) {
         // Drawing the bow while a finger rests on the world (it takes a second to draw fully).
         bool holding = false;
@@ -3848,18 +3852,32 @@ void Session::updateMining(float dt, double time) {
             }
         }
         if (!survival()) {
-            if (time - t.startTime >= kHoldToBreak * 0.5) miningNow_ = pick(t.x, t.y).hit;
-            if (time - t.startTime >= kHoldToBreak * 0.5 && (chipTimer_ += dt) >= 0.08f) {
-                // Chips while the finger rests, before the block pops.
-                chipTimer_ = 0;
-                RayHit h = pick(t.x, t.y);
-                if (h.hit)
-                    particles_.spawnChips(*world_, h.x, h.y, h.z, h.nx, h.ny, h.nz, world_->getBlock(h.x, h.y, h.z), 2);
+            // Creative: the same cracks, swing and chips as in survival, but quick (about 0.35 s per block).
+            if (time - t.startTime < kSurvivalDelay) return;
+            RayHit hit = pick(t.x, t.y);
+            if (!hit.hit || !target_.hit || hit.x != target_.x || hit.y != target_.y || hit.z != target_.z) breakProgress_ = 0;
+            target_ = hit;
+            if (!hit.hit) return;
+            const ItemId block = world_->getBlock(hit.x, hit.y, hit.z);
+            miningNow_ = true;
+            if ((digHitTimer_ -= dt) <= 0) {
+                digHitTimer_ = 0.18f;
+                hand_.strike();
+                styledSound(digSound(soundMaterial(block)), block);
             }
-            if (time - t.startTime >= kHoldToBreak && time - t.lastBreak >= kBreakRepeat) {
-                target_ = pick(t.x, t.y);
-                breakBlock(target_);
+            if (breakProgress_ == 0) {
+                particles_.spawnChips(*world_, hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, block, 4);
+                chipTimer_ = 0;
+            } else if ((chipTimer_ += dt) >= 0.08f) {
+                chipTimer_ = 0;
+                particles_.spawnChips(*world_, hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, block, 2);
+            }
+            breakProgress_ += dt / 0.3f;
+            if (breakProgress_ >= 1) {
+                breakBlock(hit);
                 t.lastBreak = time;
+                breakProgress_ = 0;
+                target_ = {};
             }
             return;
         }
@@ -3877,6 +3895,7 @@ void Session::updateMining(float dt, double time) {
         if ((digHitTimer_ -= dt) <= 0) {
             // 2.0.0: each hit of the tool sounds like the block being dug.
             digHitTimer_ = 0.27f;
+            hand_.strike();  // the tool swings with every hit on the block
             styledSound(digSound(soundMaterial(block)), block);
         }
         if (breakProgress_ == 0) {
@@ -4068,15 +4087,28 @@ void Session::updatePortal(float dt) {
     if (portalCelestial_) {
         if (portalCooldown_) return;
         portalTime_ += dt;
-        if (portalTime_ >= kPortalDelay) travelCelestial();
+        if (portalTime_ >= (settings_.portalView ? 0.15f : kPortalDelay)) travelCelestial();
         return;
     }
     portalVoid_ = player_.touchesBlock(*world_, VOID_PORTAL);
-    dbgIn_ = portalVoid_ || player_.touchesBlock(*world_, PORTAL);
+    // 3.0.2 test: any portal block a link names counts, not only the two built-in ones (a pack's own portal used to be
+    // ignored here: the player walked through it and nothing happened).
+    portalTouched_ = portalVoid_ ? VOID_PORTAL : player_.touchesBlock(*world_, PORTAL) ? PORTAL : (ItemId)0;
+    if (!portalTouched_)
+        for (const PortalLink& l : portalLinks_.links())
+            if (l.enabled && l.portalBlock && l.portalBlock != PORTAL && l.portalBlock != VOID_PORTAL && l.portalBlock != CELESTIAL_PORTAL &&
+                player_.touchesBlock(*world_, l.portalBlock)) {
+                portalTouched_ = l.portalBlock;
+                break;
+            }
+    dbgIn_ = portalTouched_ != 0;
     if (dbgLastTravel_ >= 0) dbgLastTravel_ += dt;
     // 3.0.2 test: with the live view on, the trip happens the moment the body crosses the portal's plane (no 2 s wait,
     // no cut): the player lands on the far side exactly where the picture showed, with the same direction and speed.
-    if (settings_.portalView && pvDraw_ && pvAnchor_ && pvGenReady_ && pvFar_ && !portalCooldown_ &&
+    // 3.0.2 test: the crossing is tracked whenever the portal is known, not only while the live picture is ready. If the
+    // picture is ready the trip is the seamless one; if it is not (far land still streaming, view skipped), walking through
+    // the plane still travels at once, the classic way, instead of passing through with nothing happening.
+    if (settings_.portalView && pvAnchor_ && pvFar_ && !portalCooldown_ &&
         pvNearBlock_ && pvFar_ != world_ && player_.touchesBlock(*world_, pvNearBlock_)) {
         const Vec3 r = player_.pos - pvNearRef_;
         const float s = r.x * pvAn_[0] + r.z * pvAn_[1];
@@ -4085,14 +4117,19 @@ void Session::updatePortal(float dt) {
         constexpr float kLead = 0.3f;
         if (pvPrevOk_ && ((pvPrevS_ > 0 && s <= 0) || (pvPrevS_ < 0 && s >= 0) || (std::fabs(s) < kLead && std::fabs(s) < std::fabs(pvPrevS_)))) {
             pvPrevOk_ = false;
-            crossPortalLive(s > 0 || (s == 0 && pvPrevS_ > 0) ? -1 : 1);
+            if (pvDraw_ && pvGenReady_) {
+                crossPortalLive(s > 0 || (s == 0 && pvPrevS_ > 0) ? -1 : 1);
+            } else {
+                travelSeamless = false;
+                travelThroughPortal();
+            }
             return;
         }
         pvPrevS_ = s, pvPrevOk_ = true;
     } else {
         pvPrevOk_ = false;
     }
-    if (!portalVoid_ && !player_.touchesBlock(*world_, PORTAL)) {
+    if (!portalTouched_) {
         portalTime_ = 0;
         portalCooldown_ = false;
         return;
@@ -4100,12 +4137,12 @@ void Session::updatePortal(float dt) {
     if (portalCooldown_) return;
     portalTime_ += dt;
     travelSeamless = false;
-    if (settings_.immersivePortal && portalTime_ > 0.2f) {
+    if (!kClassicEdition && portalTime_ > 0.0f) {  // the far side's land is prepared at once, so there is no loading screen
         // Update 5 (test, setting off by default): get the far side's land ready while the swirl builds up,
         // so the trip needs no loading screen. Only chunks are made here; the portal itself is built on arrival.
         // If the land is not ready 3 seconds after the usual delay, the trip goes the old way (loading screen).
         float factor = 1.0f;
-        World* target = portalTarget(portalVoid_ ? VOID_PORTAL : PORTAL, factor);
+        World* target = portalTarget(portalTouched_, factor);
         bool ready = false;
         if (target) {
             const int tcx = floorDiv((int)std::floor(player_.pos.x * factor), kChunkSize), tcz = floorDiv((int)std::floor(player_.pos.z * factor), kChunkSize);
@@ -4114,12 +4151,14 @@ void Session::updatePortal(float dt) {
             for (int dx = -2; dx <= 2 && ready; ++dx)
                 for (int dz = -2; dz <= 2 && ready; ++dz)
                     if (!target->getChunk(tcx + dx, tcz + dz)) ready = false;
-            if (portalTime_ >= kPortalDelay && !ready && portalTime_ < kPortalDelay + 3.0f) return;  // still getting ready
+            if (portalTime_ >= kPortalDelay && !ready && portalTime_ < kPortalDelay + 1.0f) return;  // still getting ready
         }
         travelSeamless = ready;
         dbgReady_ = ready;
     }
-    if (portalTime_ >= kPortalDelay) travelThroughPortal();
+    // 3.0.2 test: with the live view on, a body that is inside the portal travels after a short moment (0.15 s), so a
+    // quick walk or a slow frame rate cannot carry him through the opening untouched.
+    if (portalTime_ >= (settings_.portalView ? 0.15f : kPortalDelay)) travelThroughPortal();
 }
 
 // 3.0.3: a mob in the portal's opening crosses to the other side the same way the player does (the window
@@ -4265,18 +4304,41 @@ void Session::travelThroughPortal() {
     // re-point, re-scale or switch one off. The built-in links reproduce the classic trips exactly:
     // one block in the Nether equals eight in the Overworld, the Crimson Void joins block for block.
     float factor = 1.0f;
-    World* target = portalTarget(portalVoid_ ? VOID_PORTAL : PORTAL, factor);
+    const ItemId pb = portalTouched_ ? portalTouched_ : portalVoid_ ? VOID_PORTAL : PORTAL;
+    World* target = portalTarget(pb, factor);
     if (!target) {  // a pack pointed this portal at a dimension the engine does not know
         portalCooldown_ = true;
         return;
     }
     int tx = (int)std::floor(player_.pos.x * factor), tz = (int)std::floor(player_.pos.z * factor);
-    target->ensureChunksAround(floorDiv(tx, kChunkSize), floorDiv(tz, kChunkSize), 3, 64);
-    const Vec3 base = findOrBuildPortal(*target, tx, tz, portalVoid_);
+    // The way back: a portal that was just arrived through leads to the portal it was entered from, and the other
+    // way round. (Before, the return trip searched only 16 blocks around the scaled spot, and from the Nether that is
+    // up to 8 times too close, so it built a new Overworld portal instead of using the old one.)
+    Vec3 base;
+    bool linked = false;
+    auto flat = [](const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.z - b.z); };
+    for (auto it = portalPairs_.rbegin(); it != portalPairs_.rend(); ++it) {  // newest trip first
+        const PortalPair& pr = *it;
+        const bool fwd = pr.a == world_ && pr.b == target && flat(player_.pos, pr.aBase) < 8.0f;
+        const bool back = pr.b == world_ && pr.a == target && flat(player_.pos, pr.bBase) < 8.0f;
+        if (!fwd && !back) continue;
+        const Vec3 to = fwd ? pr.bBase : pr.aBase;
+        target->ensureChunksAround(floorDiv((int)std::floor(to.x), kChunkSize), floorDiv((int)std::floor(to.z), kChunkSize), 3, 64);
+        if (target->getBlock((int)std::floor(to.x), (int)std::floor(to.y), (int)std::floor(to.z)) != pb) continue;  // it was broken
+        base = to;
+        linked = true;
+        break;
+    }
+    if (!linked) {
+        const int radius = factor < 1.0f ? (int)(16.0f / factor) : 16;
+        target->ensureChunksAround(floorDiv(tx, kChunkSize), floorDiv(tz, kChunkSize), factor < 1.0f ? 5 : 3, 64);
+        base = findOrBuildPortal(*target, tx, tz, pb == VOID_PORTAL, std::min(radius, 64));
+        portalPairs_.push_back({world_, player_.pos, target, base});
+        if (portalPairs_.size() > 24) portalPairs_.erase(portalPairs_.begin());
+    }
     // 3.0.3: the window rule for the classic trip too - the same transform the live view and the seamless
     // trip use: he steps out through the matching face of the far portal, facing the matching way, so what
     // he saw through the window is where he arrives. Without the pair of clusters the old behaviour stays.
-    const ItemId pb = portalVoid_ ? VOID_PORTAL : PORTAL;
     bool nearX = true, farX = true;
     Vec3 nc, fcen;
     if (portalCluster(*world_, player_.pos.x, player_.pos.y, player_.pos.z, pb, nearX, nc) &&
@@ -5010,7 +5072,7 @@ void Session::portalView(Renderer& renderer, const Settings& settings) {
     // The weak-phone tier no longer blocks it (he switched it on himself): a smaller picture and nearer land instead.
     const bool weak = settings.perfTier == 1 || pvCheap_;  // 3.0.3: manual cheap mode takes the weak path
     renderer.setPortalViewDiv(weak ? 3 : 2);
-    renderer.setHidePortals(pvDraw_ ? 18.0f : 0);
+    renderer.setHidePortals(0);  // 3.0.2 test: the live window is off, the portals show their normal swirl
     const bool want = settings.portalView && !portalCelestial_ && portalLinks_.anyFrom(dimKey(world_));
     dbgTier_ = settings.perfTier;
     dbgSet_ = settings.portalView;
@@ -5219,16 +5281,12 @@ void Session::portalView(Renderer& renderer, const Settings& settings) {
         renderer.setFarClipPlane(snx, 0.0f, snz, pw);
         renderer.setPortalViewDiv(weak ? (close ? 3 : 4) : (close ? 2 : 3));
         // The far side's mobs and dropped items show in the picture, animated like the near ones.
-        mobs_.buildVertices(fdi, clock_, pvFarEntVerts_);
-        drops_.buildVertices(fdi, clock_, pvFarDropVerts_);
-        pvFarEntVerts_.insert(pvFarEntVerts_.end(), pvFarDropVerts_.begin(), pvFarDropVerts_.end());
-        renderer.drawFarView(fc, far->dimension(), std::min(settings.renderDistance, weak ? 3 : 4) * (float)kChunkSize, settings.fov,
-                             &pvFarEntVerts_);
+        // 3.0.2 test: the far picture itself is not drawn any more (live window removed); the step bookkeeping stays.
         pvLastFc_ = fc.pos, pvLastYaw_ = fc.yaw;
         pvFarDrawn_ = true;
     }
     ++pvFrameNo_;
-    renderer.setHidePortals(18.0f);
+    renderer.setHidePortals(0);
     pvDraw_ = true;
     dbgPv_ = 4;
 }
@@ -5237,7 +5295,12 @@ void Session::render(Renderer& renderer, Ui& ui, const Settings& settings, bool 
     g_meshSolidLeaves = settings.fastLeaves;
     renderer.dropUnloadedMeshes(*world_);
     renderer.setMeshFocus(player_.pos.x, player_.pos.z);
-    if (kFeatures270) {
+    if (renderer.asyncMeshing()) {
+        // 3.0.3: meshes are built on a background thread; here only the finished ones are uploaded (2 per frame,
+        // 1 on a weak device) and new ones handed over. No more 30-50 ms frames while terrain streams in or after an edit.
+        const bool weak = settings.perfTier == 1;
+        renderer.updateMeshesAsync(*world_, weak ? 1 : 2, weak ? 2 : 3);
+    } else if (kFeatures270) {
         // 2.7.0: meshes the same way: as many as fit in about 4 ms (2.5 ms on a weak device), at least one.
         const auto t0 = std::chrono::steady_clock::now();
         const double budget = settings.perfTier == 1 ? 2.5 : 4.0;
@@ -5337,7 +5400,8 @@ void Session::render(Renderer& renderer, Ui& ui, const Settings& settings, bool 
     portalView(renderer, settings);
     renderer.drawWorld(camera_, world_->dimension(), target_, breakProgress_, settings.renderDistance * (float)kChunkSize,
                        settings.fov);
-    if (pvDraw_) renderer.drawPortalQuads(pvQuads_);
+    // 3.0.2 test: the live window picture is no longer drawn on the portal faces (the normal portal blocks show). The
+    // tracking and the far-land warm-up stay as they were, so the trip itself is unchanged.
     if (particles_.count()) {
         Vec3 f = camera_.forward();
         Vec3 right = cross(f, {0, 1, 0}).normalized();
@@ -5461,6 +5525,12 @@ void Session::render(Renderer& renderer, Ui& ui, const Settings& settings, bool 
         float light = world_->dimension() != Dimension::Overworld ? 0.8f
                       : (int)std::floor(e.y) >= world_->skyHeight((int)std::floor(e.x), (int)std::floor(e.z)) ? 1.0f
                                                                                                              : 0.55f;
+        {
+            // The nocked arrow shows only when a shot is possible (creative shoots for free).
+            bool haveArrow = !survival();
+            for (const ItemStack& st : state_.inventory.slots) haveArrow |= st.id == ARROW && st.count > 0;
+            setBowArrow(haveArrow);
+        }
         buildFirstPerson(hand_, light, handSkin_, handAtlas_, kFeatures220 ? bowCharge_ : 0);
         buildOffhandFirstPerson(state_.offhand.id, player_.sneaking, hand_, light, handAtlas_);
         renderer.drawFirstPerson(handSkin_, handAtlas_);
@@ -5508,7 +5578,12 @@ PlayerPose Session::pose() const {
         // 2.2.0 preview: the arms breathe, the body dips as the legs stride apart, a bow is drawn.
         pose.lively = true;
         pose.time = clock_;
-        pose.bow = pose.held == BOW ? bowCharge_ : 0;
+        {
+            bool haveArrow = !survival();
+            for (const ItemStack& st : state_.inventory.slots) haveArrow |= st.id == ARROW && st.count > 0;
+            pose.bow = pose.held == BOW ? (bowCharge_ > 0 ? bowCharge_ : bowReleaseFrom_ * bowRelease_ / 0.18f) : 0;
+            pose.bowArrow = pose.held == BOW && bowCharge_ > 0.04f && haveArrow;
+        }
         if (!pose.riding) pose.feet.y -= std::fabs(std::sin(pose.swing)) * 0.06f;
     }
     return pose;
@@ -5954,7 +6029,7 @@ void Session::drawHud(Ui& ui) const {
     Layout l = layout();
     const float W = guiW_, H = guiH_;
 
-    if (portalTime_ > 0 && !pvDraw_) ui.fill(0, 0, W, H, {0.45f, 0.1f, 0.75f, std::min(portalTime_ / kPortalDelay, 1.0f) * 0.75f});
+    // No purple wash while standing in a portal any more: the portal blocks show their normal swirl.
     if (state_.inventory.slots[state_.selectedSlot].id == BOSS_COMPASS) {
         // The arena compass: an arrow towards the nearest arena whose boss still lives.
         const float cx = W / 2, cy = 52, r = 13;

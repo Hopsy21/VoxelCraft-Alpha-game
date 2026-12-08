@@ -1215,6 +1215,26 @@ void drawUpdate13(Canvas& a, int tile) {
 
 }  // namespace
 
+namespace {
+// 3.0.2 test: tiles from the VoxelCraft_textury pack, placed pixel for pixel by their file name (tileFilePath).
+// Only tiles that differ from the built-in drawing are listed; every other tile stays as it was.
+struct ZipTile {
+    const char* name;
+    uint8_t px[16 * 16 * 4];
+};
+#include "ZipTiles.inc"
+void applyZipTiles(std::vector<uint8_t>& img, int size, const ZipTile* list, size_t n) {
+    if (size < 16 * kAtlasCols) return;
+    for (size_t i = 0; i < n; ++i)
+        for (int t = 0; t < T_COUNT; ++t) {
+            if (tileFilePath(t) != list[i].name) continue;
+            for (int y = 0; y < 16; ++y)
+                std::copy_n(&list[i].px[y * 16 * 4], 16 * 4, &img[((size_t)((t / kAtlasCols) * 16 + y) * size + (t % kAtlasCols) * 16) * 4]);
+            break;
+        }
+}
+}  // namespace
+
 std::vector<uint8_t> buildFallbackAtlas(int& sizeOut) {
     // Procedural textures of our own. Real textures can come from a texture pack the
     // player installs (see TexturePack.h); these are what VoxelCraft looks like without one.
@@ -3041,7 +3061,9 @@ std::vector<uint8_t> buildFallbackAtlas(int& sizeOut) {
                 std::copy_n(&kForgottenTiles[k][y * 16 * 4], 16 * 4,
                             &img[((size_t)((kTiles[k] / kAtlasCols) * 16 + y) * size + (kTiles[k] % kAtlasCols) * 16) * 4]);
     }
-    return a.image();
+    std::vector<uint8_t> result = a.image();
+    applyZipTiles(result, size, kZipVoxel, sizeof(kZipVoxel) / sizeof(kZipVoxel[0]));
+    return result;
 }
 
 namespace {
@@ -4223,6 +4245,7 @@ void applyLegacyTiles(std::vector<uint8_t>& rgba, int size) {
                 put(T_SOULED_DIRT, px, py, face ? 52 : 92 + n, face ? 38 : 70 + n, face ? 30 : 56 + n);
             }
     }
+    applyZipTiles(rgba, size, kZipRetro, sizeof(kZipRetro) / sizeof(kZipRetro[0]));
 }
 
 }  // namespace vc
@@ -4324,5 +4347,6 @@ void applyClassicTiles(std::vector<uint8_t>& rgba, int size) {
     tool(WOOD_AXE, 1, wood), tool(STONE_AXE, 1, stone), tool(IRON_AXE, 1, iron);
     tool(WOOD_SHOVEL, 2, wood), tool(STONE_SHOVEL, 2, stone), tool(IRON_SHOVEL, 2, iron);
     tool(WOOD_SWORD, 3, wood), tool(STONE_SWORD, 3, stone), tool(IRON_SWORD, 3, iron);
+    applyZipTiles(rgba, size, kZipClassic, sizeof(kZipClassic) / sizeof(kZipClassic[0]));
 }
 }  // namespace vc

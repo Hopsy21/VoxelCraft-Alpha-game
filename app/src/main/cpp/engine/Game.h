@@ -385,6 +385,7 @@ private:
     Font font_;
     Ui ui_;
     Renderer renderer_;
+    bool logoUploaded_ = false;  // the title logo picture is in the renderer
     Settings settings_;
     PackManager packs_;
     Profile profile_;

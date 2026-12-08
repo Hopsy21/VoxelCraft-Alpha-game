@@ -539,6 +539,7 @@ private:
     std::vector<Vertex> tntVerts_, arrowVerts_;
     std::vector<Arrow> arrows_;
     float bowCharge_ = 0, forcedBow_ = -1;
+    float bowRelease_ = 0, bowReleaseFrom_ = 0;  // after a shot the drawn string snaps back over a moment (third person)
     void updateArrows(float dt);
     // 1.5.0: fireballs spat by Huskings.
     struct Fireball {
@@ -619,6 +620,8 @@ private:
     double lastJumpTap_ = -1;
     float portalTime_ = 0;
     bool portalCooldown_ = false;
+    struct PortalPair { World* a; Vec3 aBase; World* b; Vec3 bBase; };  // a trip made: the portal entered and the portal arrived at
+    std::vector<PortalPair> portalPairs_;
     // Portal view (test): the other world live inside a lit portal.
     void portalView(Renderer& renderer, const Settings& settings);
     std::vector<float> pvQuads_;
@@ -663,6 +666,7 @@ private:
     int dbgIn_ = 0, dbgReady_ = -1, dbgTravels_ = 0, dbgNear_ = 0;  // portal debug line (test builds)
     float dbgLastTravel_ = -1;
     bool portalVoid_ = false;
+    ItemId portalTouched_ = 0;  // the portal block the body touches this frame (any link's block), 0 = none
     bool portalCelestial_ = false;  // 1.7.0: standing in a Celestial portal
     Vec3 celestialReturn_{};        // where in the Crimson Void the player stepped into the Celestial Reach
     bool hasCelestialReturn_ = false;

@@ -6,6 +6,10 @@
 #include <unordered_map>
 #include <vector>
 
+#include <chrono>
+#include <unordered_set>
+
+#include "AsyncMesh.h"
 #include "Math.h"
 #include "Mesher.h"
 #include "Player.h"
@@ -38,7 +42,7 @@ public:
     void setSkinAtlas(const std::vector<uint8_t>& rgba, int width, int height);
     // The minimap image (UiTex TexMap).
     void setMapTexture(const std::vector<uint8_t>& rgba, int width, int height);
-    // 3.1.0: the title logo picture (UiTex TexLogo).
+    // The title logo picture (UiTex TexLogo).
     void setLogoTexture(const std::vector<uint8_t>& rgba, int width, int height);
     // Skins of other players in a LAN game, slots 0..kRemoteSkins-1.
     static constexpr int kRemoteSkins = 8;
@@ -52,6 +56,10 @@ public:
     void drawFirstPerson(const std::vector<Vertex>& skinVerts, const std::vector<Vertex>& atlasVerts);
 
     // Rebuilds up to `budget` dirty chunk meshes; returns how many were built.
+    // 3.0.3: the same, built on a background thread (falls back to updateMeshes by itself when the thread is not
+    // available): at most `maxUploads` finished meshes go to the GPU per call and at most `maxInflight` are being built.
+    int updateMeshesAsync(World& world, int maxUploads, int maxInflight);
+    bool asyncMeshing() const { return async_.available(); }
     int updateMeshes(World& world, int budget);
     // 2.6.0: where the player is: the dirty chunks nearest to it are rebuilt first (falling snow kept
     // far chunks dirty, and a placed block could wait for ever to show).
@@ -103,7 +111,14 @@ public:
     void uploadFarMesh(int cx, int cz, const ChunkMesh& mesh);
     // After a trip: the far meshes become the meshes of the world the player is in, and the other way round, so the
     // new surroundings are on screen on the first frame and the old ones are ready for the view back.
-    void swapMeshSets() { std::swap(meshes_, meshes2_); }
+    void swapMeshSets() {
+        cancelAsync();  // what is being built there belongs to the world the player just left
+        std::swap(meshes_, meshes2_);
+    }
+    void cancelAsync() {
+        async_.cancelAll();
+        asyncInflight_.clear();
+    }
     bool hasMesh(int cx, int cz) const { return meshes_.count(((int64_t)cx << 32) | (uint32_t)cz) > 0; }
     // While the live view shows the other world in the portals, the purple blocks within this distance (0: none are
     // hidden) of the player are not drawn: the picture is in their place, and from inside a block they would fill the screen.
@@ -155,7 +170,7 @@ private:
 
     int width_ = 1, height_ = 1;
     int atlasSize_ = 0;
-    GLuint worldProg_ = 0, uiProg_ = 0, atlas_ = 0, gui_ = 0, skin_ = 0, skinAtlas_ = 0, map_ = 0, logo_ = 0;
+    GLuint worldProg_ = 0, uiProg_ = 0, atlas_ = 0, gui_ = 0, skin_ = 0, skinAtlas_ = 0, map_ = 0, logo_ = 0, crackTex_ = 0;
     GLuint remoteSkins_[kRemoteSkins] = {};
     GLuint modelVao_ = 0, modelVbo_ = 0;
     Mat4 lastMvp_;
@@ -170,6 +185,9 @@ private:
     GLuint uiVao_ = 0, uiVbo_ = 0, lineVao_ = 0, lineVbo_ = 0;
     std::unordered_map<int64_t, GpuMesh> meshes_;
     ChunkMesh scratch_;
+    AsyncMesher async_;                    // 3.0.3: the background mesh builder
+    std::chrono::steady_clock::time_point asyncSince_ = std::chrono::steady_clock::now();
+    std::unordered_set<int64_t> asyncInflight_;  // chunks whose mesh is being built there
     std::unordered_map<int64_t, GpuMesh> meshes2_;
     std::unordered_map<int64_t, GpuMesh>* meshSrc_ = &meshes_;
     bool farPass_ = false;

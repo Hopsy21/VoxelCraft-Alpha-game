@@ -168,6 +168,7 @@ net::Writer Multiplayer::poseOf(Session& session) const {
     w.f32(p.attack).f32(p.place).u16(p.held);
     for (ItemId a : p.armor) w.u16(a);
     w.u8(p.riding);
+    w.u8((uint8_t)std::lround(std::clamp(p.bow, 0.0f, 1.0f) * 255)).u8(p.bowArrow);  // optional tail: older builds ignore it
     return w;
 }
 
@@ -179,6 +180,9 @@ void Multiplayer::handlePose(net::Reader& r, int id) {
     ItemId armor[4];
     for (ItemId& a : armor) a = r.u16();
     bool riding = r.u8() != 0;
+    float bow = 0;
+    bool bowArrow = false;
+    if (r.ok() && !r.atEnd()) bow = r.u8() / 255.0f, bowArrow = r.u8() != 0;
     Player* p = player(id);
     if (!r.ok() || !p) return;
     if (!p->posed || p->dim != dim || (pos - p->pos).length() > 16) {
@@ -195,6 +199,8 @@ void Multiplayer::handlePose(net::Reader& r, int id) {
     p->held = held;
     std::copy(armor, armor + 4, p->armor);
     p->riding = riding;
+    p->bow = bow;
+    p->bowArrow = bowArrow;
 }
 
 void Multiplayer::applyBlock(Session* session, int dim, int x, int y, int z, ItemId id) {
@@ -245,6 +251,8 @@ void Multiplayer::update(Session* session, float dt, double now) {
             a.pose.held = p.held;
             std::copy(p.armor, p.armor + 4, a.pose.armor);
             a.pose.riding = p.riding;
+            a.pose.bow = p.held == BOW ? p.bow : 0;
+            a.pose.bowArrow = p.bowArrow;
             session->remotePlayers.push_back(std::move(a));
         }
     }

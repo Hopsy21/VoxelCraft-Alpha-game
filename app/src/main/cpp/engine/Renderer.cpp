@@ -5,6 +5,7 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 
@@ -268,6 +269,8 @@ void Renderer::shutdown() {
     if (skinAtlas_) glDeleteTextures(1, &skinAtlas_);
     if (map_) glDeleteTextures(1, &map_);
     if (logo_) glDeleteTextures(1, &logo_);
+    if (crackTex_) glDeleteTextures(1, &crackTex_);
+    crackTex_ = 0;
     for (GLuint& t : remoteSkins_) {
         if (t) glDeleteTextures(1, &t);
         t = 0;
@@ -352,6 +355,7 @@ int Renderer::updateMeshes(World& world, int budget) {
     std::vector<std::pair<float, decltype(&*world.chunks().begin())>> dirty;
     for (auto& kv : world.chunks()) {
         if (!kv.second->dirty || !canMesh(world, kv.second->cx, kv.second->cz)) continue;
+        if (asyncInflight_.count(kv.first)) continue;  // the background thread has it
         const float dx = kv.second->cx * 16 + 8 - meshFocusX_, dz = kv.second->cz * 16 + 8 - meshFocusZ_;
         dirty.push_back({dx * dx + dz * dz, &kv});
     }
@@ -372,7 +376,72 @@ int Renderer::updateMeshes(World& world, int budget) {
     return built;
 }
 
+// 3.0.3: meshes built on a background thread (see AsyncMesh.h). Per call: first the finished ones go to the GPU
+// (a few per call, so a burst of results never makes one long frame), then new chunks are handed to the thread,
+// edited chunks (they already have a mesh on screen) before new terrain, nearest first.
+int Renderer::updateMeshesAsync(World& world, int maxUploads, int maxInflight) {
+    if (!async_.available()) asyncInflight_.clear();  // a thread that failed may have lost jobs: nothing waits for them now
+    if (!async_.available() || meshSrc_ != &meshes_) return updateMeshes(world, 1);
+    // A job that never comes back (a hung thread): after 6 s give the thread up and mesh on the game thread again.
+    const auto now = std::chrono::steady_clock::now();
+    if (async_.inflight() == 0) asyncSince_ = now;
+    else if (now - asyncSince_ > std::chrono::seconds(6)) {
+        cancelAsync();
+        return updateMeshes(world, 1);
+    }
+    int uploaded = 0;
+    AsyncMesher::Result r;
+    while (uploaded < maxUploads && async_.poll(r)) {
+        asyncInflight_.erase(r.key);
+        asyncSince_ = now;
+        const int cx = (int)(r.key >> 32), cz = (int32_t)(uint32_t)r.key;
+        Chunk* c = world.getChunk(cx, cz);
+        if (!c || c->uid != r.chunkUid) continue;  // unloaded (or replaced) while it was being built
+        GpuMesh& m = meshes_[r.key];
+        uploadPart(m, 0, r.mesh.opaque);
+        uploadPart(m, 1, r.mesh.translucent);
+        uploadPart(m, 2, r.mesh.portal);
+        if (c->dirty.rev == r.rev) c->dirty.value = false;  // touched again while it was built: stays dirty, builds again
+        ++uploaded;
+    }
+    if (async_.inflight() < maxInflight) {
+        struct Cand {
+            float key;
+            Chunk* chunk;
+        };
+        std::vector<Cand> cands;
+        for (auto& kv : world.chunks()) {
+            Chunk* c = kv.second.get();
+            if (!c->dirty || asyncInflight_.count(kv.first) || !canMesh(world, c->cx, c->cz)) continue;
+            const float dx = c->cx * 16 + 8 - meshFocusX_, dz = c->cz * 16 + 8 - meshFocusZ_;
+            cands.push_back({dx * dx + dz * dz + (meshes_.count(kv.first) ? 0.0f : 1e7f), c});
+        }
+        std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.key < b.key; });
+        for (const Cand& cd : cands) {
+            if (async_.inflight() >= maxInflight) break;
+            const int64_t key = ((int64_t)cd.chunk->cx << 32) | (uint32_t)cd.chunk->cz;
+            if (async_.submit(world, *cd.chunk, g_meshSolidLeaves)) {
+                asyncInflight_.insert(key);
+            } else if (!async_.available()) {
+                break;
+            } else {
+                // Could not be handed over (a lot of liquid in motion): build this one right here, as before.
+                buildChunkMesh(world, *cd.chunk, scratch_);
+                GpuMesh& m = meshes_[key];
+                uploadPart(m, 0, scratch_.opaque);
+                uploadPart(m, 1, scratch_.translucent);
+                uploadPart(m, 2, scratch_.portal);
+                cd.chunk->dirty = false;
+                break;
+            }
+        }
+    }
+    glBindVertexArray(0);
+    return uploaded;
+}
+
 void Renderer::clearMeshes() {
+    cancelAsync();
     for (auto& [k, m] : meshes_) freeMesh(m);
     meshes_.clear();
 }
@@ -560,6 +629,85 @@ void Renderer::drawShadowMap(const Mat4& lightMvp, const Vec3& centre, float wav
     glViewport(0, 0, width_, height_);
 }
 
+namespace {
+// 3.0.2 test: the block-breaking crack pictures, style C (dark cracks with a light edge, chips falling out at the end).
+// Ten stages side by side in a 160 x 16 strip, drawn by code, transparent except for the cracks.
+std::vector<uint8_t> buildCrackStrip() {
+    const int W = 160, H = 16;
+    std::vector<uint8_t> img((size_t)W * H * 4, 0);
+    uint32_t rng = 20260612u;
+    auto rnd = [&](int n) { rng = rng * 1664525u + 1013904223u; return (int)((rng >> 16) % (uint32_t)n); };
+    struct Px { int x, y, birth; };
+    std::vector<Px> pts;
+    auto walk = [&](int x, int y, int dx, int dy, int len, int birth0) {
+        for (int i = 0; i < len; ++i) {
+            pts.push_back({x, y, birth0 + i});
+            const int r = rnd(6);
+            if (r == 0) dx = std::max(-1, std::min(1, dx + (rnd(2) ? 1 : -1)));
+            if (r == 1) dy = std::max(-1, std::min(1, dy + (rnd(2) ? 1 : -1)));
+            if (dx == 0 && dy == 0) dx = 1;
+            // one step along x or y, so the crack stays a connected line of pixels
+            if (rnd(2)) x += dx; else y += dy;
+            if (x < 0 || x > 15 || y < 0 || y > 15) break;
+        }
+    };
+    walk(8, 8, 1, 1, 34, 0);
+    walk(8, 8, -1, -1, 26, 0);
+    walk(pts[10].x, pts[10].y, 1, -1, 14, 10);
+    walk(pts[22].x, pts[22].y, -1, 1, 12, 22);
+    walk(pts[40].x, pts[40].y, 1, 1, 10, 6);
+    walk(3, 12, 1, -1, 16, 12);
+    walk(12, 3, -1, 1, 16, 18);
+    walk(2, 3, 1, 1, 14, 24);
+    walk(13, 13, -1, -1, 14, 30);
+    std::vector<int> dark((size_t)16 * 16, 99);
+    for (int stage = 0; stage < 10; ++stage) {
+        const int reveal = (stage + 1) * 45 / 10 + 1;  // crack pixels with birth < reveal show
+        auto put = [&](int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+            if (x < 0 || x > 15 || y < 0 || y > 15) return;
+            uint8_t* p = &img[((size_t)y * W + stage * 16 + x) * 4];
+            p[0] = r, p[1] = g, p[2] = b, p[3] = a;
+        };
+        std::vector<char> on(256, 0);
+        for (const Px& p : pts)
+            if (p.birth < reveal) on[p.y * 16 + p.x] = 1;
+        // light edge below and to the right of the crack: it looks like a cut with depth
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x)
+                if (on[y * 16 + x]) {
+                    if (x < 15 && !on[y * 16 + x + 1]) put(x + 1, y, 255, 255, 255, 70);
+                    if (y < 15 && !on[(y + 1) * 16 + x]) put(x, y + 1, 255, 255, 255, 70);
+                }
+        // chips: from stage 7 on, little pieces next to the crack are gone (dark) with a light rim
+        if (stage >= 6) {
+            const int chips = (stage - 5) * 2;
+            int seed = 7;
+            for (int c = 0; c < chips; ++c) {
+                seed = seed * 31 + 11;
+                const Px& base = pts[(size_t)((seed & 0x7fff) % pts.size())];
+                if (base.birth >= reveal) continue;
+                const int cx = base.x + ((seed >> 3) & 1 ? 1 : -1), cy = base.y + ((seed >> 4) & 1 ? 1 : -1);
+                for (int oy = 0; oy < 2; ++oy)
+                    for (int ox = 0; ox < 2; ++ox)
+                        if (cx + ox >= 0 && cx + ox < 15 && cy + oy >= 0 && cy + oy < 15 && !on[(cy + oy) * 16 + cx + ox]) put(cx + ox, cy + oy, 10, 10, 10, 170);
+                put(cx + 2, cy, 255, 255, 255, 60);
+            }
+        }
+        // 2.3.x: the lines are two pixels thick (a fat dark crack, readable on a phone screen)
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x)
+                if (on[y * 16 + x]) {
+                    if (x < 15 && !on[y * 16 + x + 1]) put(x + 1, y, 30, 30, 30, 200);
+                    if (y > 0 && !on[(y - 1) * 16 + x]) put(x, y - 1, 30, 30, 30, 140);
+                }
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x)
+                if (on[y * 16 + x]) put(x, y, 8, 8, 8, 255);
+    }
+    return img;
+}
+}  // namespace
+
 void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& selection, float breakProgress,
                          float renderDistance, float fovDegrees) {
     // Under water the fog turns blue and much denser; the Nether has thick red haze.
@@ -660,14 +808,39 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
     std::vector<float> visibleHoriz;
     visible.reserve(meshSrc_->size());
     visibleHoriz.reserve(meshSrc_->size());
+    // 3.0.3 performance: a real view-frustum test (six planes out of the view-projection matrix) per chunk box.
+    // The old test only dropped chunks behind the camera, so about half of the ring was still sent to the GPU.
+    float fp[6][4];
+    {
+        const float* q = mvp.m;
+        for (int r = 0; r < 4; ++r) {
+            fp[0][r] = q[3 + 4 * r] + q[0 + 4 * r];  // left
+            fp[1][r] = q[3 + 4 * r] - q[0 + 4 * r];  // right
+            fp[2][r] = q[3 + 4 * r] + q[1 + 4 * r];  // bottom
+            fp[3][r] = q[3 + 4 * r] - q[1 + 4 * r];  // top
+            fp[4][r] = q[3 + 4 * r] + q[2 + 4 * r];  // near
+            fp[5][r] = q[3 + 4 * r] - q[2 + 4 * r];  // far
+        }
+    }
     for (auto& [key, m] : *meshSrc_) {
         int cx = (int)(key >> 32), cz = (int32_t)(uint32_t)key;
         Vec3 center(cx * kChunkSize + 8.0f, eye.y, cz * kChunkSize + 8.0f);
         Vec3 rel = center - eye;
         float horiz = std::sqrt(rel.x * rel.x + rel.z * rel.z);
         if (horiz > renderDistance + 12) continue;
-        // Cheap culling: skip chunks clearly behind the camera.
-        if (horiz > 24 && dot(rel, Vec3(fwd.x, 0, fwd.z)) < -12) continue;
+        if (horiz > 24) {
+            // The box of the whole chunk column (one block of slack): out if it lies fully outside one plane.
+            const float x0 = cx * kChunkSize - 1.0f, x1 = x0 + kChunkSize + 2.0f;
+            const float z0 = cz * kChunkSize - 1.0f, z1 = z0 + kChunkSize + 2.0f;
+            const float y0 = -1.0f, y1 = (float)kChunkHeight + 1.0f;
+            bool outside = false;
+            for (int i = 0; i < 6 && !outside; ++i) {
+                const float* a = fp[i];
+                const float px = a[0] >= 0 ? x1 : x0, py = a[1] >= 0 ? y1 : y0, pz = a[2] >= 0 ? z1 : z0;
+                outside = a[0] * px + a[1] * py + a[2] * pz + a[3] < 0;
+            }
+            if (outside) continue;
+        }
         visible.push_back(&m);
         visibleHoriz.push_back(horiz);
     }
@@ -732,17 +905,31 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
         glDrawArrays(GL_LINES, 0, 24);
 
         if (breakProgress > 0) {
-            // Mining feedback: the block gets darker as it cracks.
+            // Mining feedback: cracks that grow in ten stages on every face of the block (style C), and a faint darkening.
+            if (!crackTex_) {
+                const std::vector<uint8_t> strip = buildCrackStrip();
+                uploadNearest(crackTex_, strip, 160, 16);
+            }
             const int faces[6][4] = {{4, 7, 6, 5}, {0, 1, 2, 3}, {0, 4, 5, 1}, {3, 2, 6, 7}, {1, 5, 6, 2}, {0, 3, 7, 4}};
+            const int stage = std::max(0, std::min(9, (int)(breakProgress * 10.0f)));
+            const float u0 = stage / 10.0f, u1 = (stage + 1) / 10.0f;
+            const float uv[4][2] = {{u0, 1}, {u1, 1}, {u1, 0}, {u0, 0}};
             UiVertex tris[36];
             int n = 0;
-            float a = 0.15f + 0.55f * breakProgress;
             for (auto& f : faces)
-                for (int idx : {f[0], f[1], f[2], f[0], f[2], f[3]})
-                    tris[n++] = {c[idx][0], c[idx][1], c[idx][2], 0, 0, 0, 0, 0, a};
+                for (int k : {0, 1, 2, 0, 2, 3})
+                    tris[n++] = {c[f[k]][0], c[f[k]][1], c[f[k]][2], uv[k][0], uv[k][1], 1, 1, 1, 1};
             glEnable(GL_POLYGON_OFFSET_FILL);
             glPolygonOffset(-1, -1);
             glDisable(GL_CULL_FACE);
+            glUniform1i(uUiUseTex_, 0);
+            UiVertex dim6[36];
+            for (int i = 0; i < 36; ++i) dim6[i] = {tris[i].x, tris[i].y, tris[i].z, 0, 0, 0, 0, 0, 0.08f + 0.30f * breakProgress};
+            glBufferData(GL_ARRAY_BUFFER, sizeof dim6, dim6, GL_STREAM_DRAW);
+            glDrawArrays(GL_TRIANGLES, 0, 36);
+            glUniform1i(uUiUseTex_, 1);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, crackTex_);
             glBufferData(GL_ARRAY_BUFFER, sizeof tris, tris, GL_STREAM_DRAW);
             glDrawArrays(GL_TRIANGLES, 0, 36);
             glEnable(GL_CULL_FACE);
