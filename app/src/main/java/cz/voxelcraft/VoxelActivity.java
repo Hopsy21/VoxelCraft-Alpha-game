@@ -196,6 +196,21 @@ public class VoxelActivity extends NativeActivity {
         });
     }
 
+    /** 4.0, called from native code (VoxelCraft Server): the server started or stopped; the status is the notification's text. */
+    @SuppressWarnings("unused")
+    public void setServerRunning(boolean running, String status) {
+        runOnUiThread(() -> {
+            if (running && Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 4000);
+            try {
+                ServerService.update(this, running, status);
+            } catch (RuntimeException e) {
+                // the service is only declared in the server app
+            }
+        });
+    }
+
     public void setLanguage(String code) {
         android.content.res.Configuration config = new android.content.res.Configuration(getResources().getConfiguration());
         config.setLocale(new Locale(code));

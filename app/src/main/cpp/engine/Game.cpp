@@ -93,6 +93,7 @@ Game::Game(const std::string& dataDir)
     settings_ = loadSettings(settingsPath_);
     if (kPreviewEol) settings_.graphics = GraphicsMode::Classic;  // the final preview: no shaders
     splash_ = (int)(std::time(nullptr) % kSplashCount);  // the first splash differs between launches too
+    if (kServerEdition) skipSplash();  // 4.0: the server app opens on its dashboard: no intro, no game menu
     setLanguage(languageFromCode(settings_.language));
     packs_.ensureDefaultPack();
     rebuildFromPacks();
@@ -204,11 +205,17 @@ void Game::onAppPause() {
     profile_.save(profilePath_);
     if (session_) {
         session_->save();
+        if (kServerEdition) return;  // the server keeps running (in the background too)
         if (screen_ != Screen::Pause && screen_ != Screen::Death && screen_ != Screen::Settings) setScreen(Screen::Pause);
     }
 }
 
 bool Game::onBack() {
+    if (kServerEdition) {
+        // 4.0: Back on the server app: a running server goes to the background and keeps running.
+        if (session_ && onMinimize) onMinimize();
+        return session_ != nullptr;
+    }
     if (layoutEdit_) {  // update 4 (test): Back closes the layout editor first
         layoutEdit_ = false;
         saveSettings(settingsPath_, settings_);
@@ -601,6 +608,7 @@ void Game::updateMusic(float dt) {
     }
     // 2.6.0: /music off silences the world's songs.
     if (session_ && screen_ != Screen::Title && session_->musicOff) context = "off";
+    if (kServerEdition) context = "off";  // the server app is silent
     // 1.8.0: an Old World is as quiet as the versions it comes from.
     if (session_ && screen_ != Screen::Title && session_->currentWorld().config().oldWorld) context = "old";
     auto play = [&](const std::string& source, bool loop) {
@@ -1578,6 +1586,8 @@ void Game::frame(double time) {
     }
     const bool typingNow = typing();
     if (typingNow) ui_.holdTaps(true);  // build 6: the screen under the input bar takes no taps
+    // 4.0: the server app has its dashboard and the world's loading bar only, never a game screen.
+    if (kServerEdition && screen_ != Screen::Title && screen_ != Screen::Loading) setScreen(Screen::Title);
     switch (screen_) {
         case Screen::Title: titleScreen(); break;
         case Screen::WorldList: worldListScreen(); break;
@@ -7347,6 +7357,14 @@ void Game::serverAppScreen() {
                 green{0.36f, 0.78f, 0.35f, 1}, white{0.92f, 0.93f, 0.95f, 1}, dim{0.59f, 0.62f, 0.67f, 1},
                 gold{0.98f, 0.78f, 0.35f, 1}, red{0.94f, 0.37f, 0.31f, 1}, ink{0.04f, 0.05f, 0.07f, 1};
     loadRelay();
+    {
+        // Tell the platform (the foreground service and its notification) whether the server runs.
+        const std::string status = serverStatus();
+        if (onServerState && (serverRunning() != srvStateSent_ || status != srvStateText_)) {
+            srvStateSent_ = serverRunning(), srvStateText_ = status;
+            onServerState(srvStateSent_, status);
+        }
+    }
     // The world runs here: it is never drawn, only kept alive.
     const double dt = srvLastFrame_ > 0 ? std::clamp(now_ - srvLastFrame_, 0.0, 0.25) : 1 / 60.0;
     srvLastFrame_ = now_;
@@ -7549,5 +7567,32 @@ void Game::serverAppScreen() {
             srvLogLine(tr("Bany zrušeny"));
         }
     }
+}
+
+// 4.0 VoxelCraft Server: the world and the network without a window (the app is in the background or closed).
+void Game::serverTick(double time) {
+    if (!serverRunning()) return;
+    const double dt = srvLastFrame_ > 0 ? std::clamp(time - srvLastFrame_, 0.0, 0.25) : 0.05;
+    srvLastFrame_ = time;
+    now_ = time;
+    session_->update((float)dt, time, 600, 270, playSettings());
+    if (session_->dead()) session_->respawn();
+    updateLan((float)dt);
+    srvTps_ = srvTps_ * 0.95f + 0.05f * (float)std::min(20.0, 1.0 / std::max(dt, 1e-3));
+}
+
+std::string Game::serverStatus() const {
+    if (!session_) return "";
+    std::string s = session_->info().name + " · " + std::to_string(lan_.active() ? lan_.playerCount() - 1 : 0) + " " + tr("hráčů");
+    if (!lan_.relayCode().empty()) s += " · " + lan_.relayCode();
+    return s;
+}
+
+void Game::clearPlatformCallbacks() {
+    onTexturePackButton = nullptr, onTextPrompt = nullptr, onShowKeyboard = nullptr, onHideKeyboard = nullptr;
+    onEditText = nullptr, onImportPack = nullptr, onVibrate = nullptr, onQuit = nullptr, onOpenBugReport = nullptr;
+    onPlayFile = nullptr, onPlaySound = nullptr, onMusicVolume = nullptr, onPlayMusic = nullptr, onPlayVideo = nullptr;
+    onImportSkin = nullptr, onLanguage = nullptr, onLanActive = nullptr, onPasswordPrompt = nullptr;
+    onImportStructure = nullptr, onImportWorld = nullptr, onExportWorld = nullptr, onMinimize = nullptr, onServerState = nullptr;
 }
 }  // namespace vc

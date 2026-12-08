@@ -5,6 +5,8 @@
 #include <jni.h>
 
 #include <atomic>
+#include <chrono>
+#include <thread>
 #include <ctime>
 #include <memory>
 #include <string>
@@ -181,10 +183,33 @@ int32_t onInput(android_app* android, AInputEvent* event) {
 
 }  // namespace
 
+// 4.0 VoxelCraft Server: when the app's window closes while a server runs, the game is kept here and a thread
+// keeps ticking the world and the network (the foreground service keeps the process alive). The next start of
+// the app takes the game back.
+static std::unique_ptr<vc::Game> g_kept;
+static std::thread g_keeper;
+static std::atomic<bool> g_keeperRun{false};
+
 void android_main(android_app* android) {
     App app;
-    app.game = std::make_unique<vc::Game>(android->activity->internalDataPath);
+    if (g_kept) {
+        g_keeperRun = false;
+        if (g_keeper.joinable()) g_keeper.join();
+        app.game = std::move(g_kept);
+    } else {
+        app.game = std::make_unique<vc::Game>(android->activity->internalDataPath);
+    }
     app.game->onTexturePackButton = [android] { showTexturePackMenu(android); };
+    app.game->onMinimize = [android] {
+        callActivity(android, "moveTaskToBack", "(Z)Z", [&](JNIEnv* env, jobject obj, jmethodID m) { env->CallBooleanMethod(obj, m, (jboolean)true); });
+    };
+    app.game->onServerState = [android](bool running, const std::string& status) {
+        callActivity(android, "setServerRunning", "(ZLjava/lang/String;)V", [&](JNIEnv* env, jobject obj, jmethodID m) {
+            jstring s = toJavaString(env, status);
+            env->CallVoidMethod(obj, m, (jboolean)running, s);
+            env->DeleteLocalRef(s);
+        });
+    };
     // Build 6: one-line texts are typed in the game (Game draws the input bar), not in a dialog.
     vc::Game* gamePtr = app.game.get();
     app.game->onTextPrompt = [gamePtr](int id, const std::string& title, const std::string& initial) {
@@ -289,7 +314,8 @@ void android_main(android_app* android) {
         int events;
         android_poll_source* source;
         bool active = app.focused && app.surface != EGL_NO_SURFACE;
-        while (ALooper_pollOnce(active ? 0 : -1, nullptr, &events, (void**)&source) >= 0) {
+        // A running server is ticked 20 times a second even without a window.
+        while (ALooper_pollOnce(active ? 0 : app.game->serverRunning() ? 50 : -1, nullptr, &events, (void**)&source) >= 0) {
             if (source) source->process(android, source);
             if (android->destroyRequested) break;
             active = app.focused && app.surface != EGL_NO_SURFACE;
@@ -297,7 +323,10 @@ void android_main(android_app* android) {
         if (android->destroyRequested) break;
         for (int n = g_backRequests.exchange(0); n > 0; --n)
             if (!app.game->onBack()) ANativeActivity_finish(android->activity);
-        if (app.surface == EGL_NO_SURFACE) continue;
+        if (app.surface == EGL_NO_SURFACE) {
+            app.game->serverTick(now());
+            continue;
+        }
 
         EGLint w, h;
         eglQuerySurface(app.display, app.surface, EGL_WIDTH, &w);
@@ -316,6 +345,19 @@ void android_main(android_app* android) {
     g_game = nullptr;
     app.game->onSurfaceDestroyed();
     termEgl(app);
+    if (app.game->serverRunning()) {
+        // The app was closed, the server goes on (see g_kept).
+        app.game->clearPlatformCallbacks();
+        g_kept = std::move(app.game);
+        g_keeperRun = true;
+        g_keeper = std::thread([] {
+            while (g_keeperRun) {
+                g_kept->serverTick(now());
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+        });
+        return;
+    }
     app.game.reset();  // saves the open world
 }
 

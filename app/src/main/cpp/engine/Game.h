@@ -459,6 +459,18 @@ private:
     void serverovnaScreen();
     // 4.0 VoxelCraft Server app: the dashboard instead of the title; the world runs without being drawn.
     void serverAppScreen();
+public:
+    // 4.0 VoxelCraft Server in the background: ticks the world and the network without drawing anything
+    // (the app's window is gone); serverRunning() tells the platform to keep the process alive.
+    void serverTick(double time);
+    bool serverRunning() const { return kServerEdition && session_ != nullptr; }
+    std::string serverStatus() const;
+    std::function<void()> onMinimize;
+    std::function<void(bool running, const std::string& status)> onServerState;
+    void clearPlatformCallbacks();
+private:
+    bool srvStateSent_ = false;
+    std::string srvStateText_;
     int srvAppTab_ = 0, srvPlayerSel_ = 0;
     double srvStarted_ = 0, srvLastFrame_ = 0;
     float srvTps_ = 20;
