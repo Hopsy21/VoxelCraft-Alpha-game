@@ -3550,6 +3550,7 @@ void Session::useItem(const RayHit& hit) {
         return;
     }
     if (held.id == FLINT_AND_STEEL || held.id == VOID_FLINT_AND_STEEL) {
+        lighterIgnite();  // 3.5.0: the flame flares up, the void shards fly out
         // 1.7.0: the way to the Crimson Void opens only from the Cornerstone Dimension.
         if (held.id == VOID_FLINT_AND_STEEL && world_ != &nether_) {
             if (onMessage) onMessage(tr("Portál do Karmínové prázdnoty jde zapálit jen v dimenzi úhelného kamene."));

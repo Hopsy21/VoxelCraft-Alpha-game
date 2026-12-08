@@ -13,6 +13,7 @@
 
 #include "engine/Blocks.h"
 #include "engine/Game.h"
+#include "engine/ItemModel.h"
 #include "engine/Items.h"
 #include "engine/Lang.h"
 #include "engine/Minimap.h"
@@ -238,6 +239,7 @@ struct Director {
             if (each) each();
             film::frame.hasWorld = false;
             t += 1 / kFps;
+            setLighterClock(t);
             game->frame(t);
         }
         if (recording) paint();

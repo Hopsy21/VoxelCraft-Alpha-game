@@ -163,7 +163,7 @@ void heldFlat(const Transform& tr, ItemId id, float light, std::vector<Vertex>& 
     if (!kClassicEdition && (id == BOW || id == FLINT_AND_STEEL || id == VOID_FLINT_AND_STEEL)) {
         // 3D models: the bow (wood, with a pale string) and flint and steel (a steel striker and a flint).
         const Vec3 mid(0.37f, 0.37f, 0);
-        const Tool3D m3 = id == BOW ? Tool3D::Bow : Tool3D::Flint;
+        const Tool3D m3 = id == BOW ? Tool3D::Bow : id == FLINT_AND_STEEL ? Tool3D::Lighter : Tool3D::VoidLighter;
         const int head = id == BOW ? T_WOOL : id == FLINT_AND_STEEL ? T_FLINT : T_OBSIDIAN;
         const int handle = id == BOW ? T_LOG_SIDE : T_STEEL_BLOCK;
         appendToolModel(m3, head, handle, light, [&](const Vec3& q) { return tr.apply((q - mid) * s); }, out);
@@ -191,7 +191,7 @@ bool toolModelFor(ItemId id, Tool3D& model, int& headTile, int& handleTile) {
     handleTile = T_LOG_SIDE;
     if (id == BOW) { model = Tool3D::Bow; headTile = T_WOOL; return true; }
     if (id == FLINT_AND_STEEL || id == VOID_FLINT_AND_STEEL) {
-        model = Tool3D::Flint; headTile = id == FLINT_AND_STEEL ? T_FLINT : T_OBSIDIAN; handleTile = T_STEEL_BLOCK; return true;
+        model = id == FLINT_AND_STEEL ? Tool3D::Lighter : Tool3D::VoidLighter; headTile = id == FLINT_AND_STEEL ? T_FLINT : T_OBSIDIAN; handleTile = T_STEEL_BLOCK; return true;
     }
     if (kind == ToolKind::None && id != HOE) return false;
     model = kind == ToolKind::Axe ? Tool3D::Axe : kind == ToolKind::Pickaxe ? Tool3D::Pickaxe

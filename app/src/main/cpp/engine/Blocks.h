@@ -847,6 +847,9 @@ enum Tile : uint16_t {
     T_LEAVES_SOLID, T_LEAVES_SOLID_LAST = T_LEAVES_SOLID + 9,
     T_COUNT
 };
+// 3.5.0: the colours of the low-poly lighters (2x2 pixel swatches, written by fillLighterPalette) in the atlas's very
+// last tile (the tile rows are full; mods stop one tile short of it).
+constexpr int T_LIGHTER_PALETTE = kAtlasCols * kAtlasCols - 1;
 static_assert(T_COUNT <= kAtlasCols * kAtlasCols, "the atlas has room for every tile");
 // The pixel-art tile of train palette colour ci (14 in the first block, 16 more at the end of the atlas).
 inline int trainTexTile(int ci) { return ci < 14 ? T_TRAIN_TEX + ci : T_TRAIN_TEX2 + std::min(ci - 14, 15); }

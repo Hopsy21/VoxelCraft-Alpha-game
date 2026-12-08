@@ -91,7 +91,7 @@ bool ModRegistry::tileBlockFor(const std::string& path, int w, int h, VcTexRect&
 int ModRegistry::tileFor(const std::string& path) {
     for (auto& [tile, p] : textures_)
         if (p == path) return tile;
-    if (nextTile_ >= kAtlasCols * kAtlasCols) return T_STONE;  // the atlas is full
+    if (nextTile_ >= T_LIGHTER_PALETTE) return T_STONE;  // the atlas is full
     textures_.emplace_back(nextTile_, path);
     return nextTile_++;
 }
