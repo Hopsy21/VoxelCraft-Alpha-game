@@ -36,7 +36,7 @@
 {"XYZ and biome in the top left", "XYZ a biom vlevo nahoře", "XYZ y bioma arriba a la izquierda", "XYZ и биом слева вверху", "XYZ und Biom oben links"},
 {"Keep inventory", "Ponechat inventář", "Conservar inventario", "Сохранять инвентарь", "Inventar behalten"},
 {"Items stay after death", "Věci zůstanou po smrti", "Los objetos se quedan al morir", "Вещи остаются после смерти", "Gegenstände bleiben nach dem Tod"},
-{"Biomes and Nether from {0} active packs", "Biomy a Nether z {0} aktivních balíčků", "Biomas y Nether de {0} paquetes activos", "Биомы и Незер из {0} активных пакетов", "Biome und Nether aus {0} aktiven Paketen"},
+{"Biomes and Cornerstone from {0} active packs", "Biomy a Cornerstone z {0} aktivních balíčků", "Biomas y Cornerstone de {0} paquetes activos", "Биомы и Cornerstone из {0} активных пакетов", "Biome und Cornerstone aus {0} aktiven Paketen"},
 {"Create and play", "Vytvořit a hrát", "Crear y jugar", "Создать и играть", "Erstellen & spielen"},
 {"Cancel", "Zrušit", "Cancelar", "Отмена", "Abbrechen"},
 {"Really delete the world \"{0}\"?", "Opravdu smazat svět „{0}“?", "¿Seguro que quieres borrar \"{0}\"?", "Удалить мир \"{0}\"?", "Welt \"{0}\" wirklich löschen?"},

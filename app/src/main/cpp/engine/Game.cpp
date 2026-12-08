@@ -54,7 +54,7 @@ namespace {
 #ifdef VC_FILM_RELEASE  // the store trailer is filmed as the release build
 const char* kVersion = "VoxelCraft 1.0.0.0";
 #else
-const char* kVersion = kClassicEdition ? "VoxelCraft Classic 0.0.3" : kPreviewEdition ? "VoxelCraft 3.5.0 Preview build 3" : "VoxelCraft 3.0.2";
+const char* kVersion = kClassicEdition ? "VoxelCraft Classic 0.0.3" : kPreviewEdition ? "VoxelCraft 3.5.0 Preview build 4" : "VoxelCraft 3.0.2";
 #endif
 
 // Splash texts under the logo; a different one every time the title screen opens.
@@ -2537,6 +2537,10 @@ void Game::creditsScreen() {
         {"+ LEAD DEVELOPER +", 2, gold, false},
         {"Hoppy_Hopsy21", 2, white, false},
         {"", 1, white, false},
+        {"+ CO-DEVELOPER +", 2, gold, false},
+        {"IMGMINE", 2, white, false},
+        {"Low-poly item and tool models, title logo, new ores", 1, dim, false},
+        {"", 1, white, false},
         {"+ AI COLLABORATION +", 2, gold, false},
         {"Claude, by Anthropic", 2, white, false},
         {"", 1, white, false},
@@ -3134,8 +3138,8 @@ void Game::createWorldScreen() {
     // Which packs will shape the world.
     int enabled = 0;
     for (const PackInfo& p : packList_) enabled += p.enabled;
-    std::string info = trf("Biomy a Nether z {0} aktivních balíčků", {std::to_string(enabled)});
-    if (!newWorldOld_ && !newWorldBounded_ && newWorldFlat_) ui_.text(x, cy + 148, info, kTextDim, 1, false, w);
+    std::string info = trf("Biomy a Cornerstone z {0} aktivních balíčků", {std::to_string(enabled)});
+    if (!newWorldOld_ && !newWorldBounded_ && newWorldFlat_) ui_.text(x, cy + 170, info, kTextDim, 1, false, w);
     if (picking) ui_.holdTaps(false);
     if (worldPicker_ >= 0 && worldPickerScreen(x, y, w, h)) return;  // the panel covers the screen
     // 2.0.0: the packs this world plays with (modpacks, textures, the Pre-Alpha Style...).
