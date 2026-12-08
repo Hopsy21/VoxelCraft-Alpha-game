@@ -104,6 +104,7 @@ public:
     std::vector<RemoteAvatar> remotePlayers;
     // Developer actions
     void setMode(GameMode mode) { info_.mode = mode; }
+    void rename(const std::string& name) { info_.name = name; }  // 4.0: the server app renames its world
     void healAndFeed();
     void teleportToSpawn();
     // Chat commands

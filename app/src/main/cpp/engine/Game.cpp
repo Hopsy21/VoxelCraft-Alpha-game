@@ -1291,6 +1291,16 @@ void Game::frame(double time) {
                 relayListAt_ = -100;
                 toast_ = h.empty() ? tr("Relay vypnutý") : trf("Relay: {0}", {h});
                 toastUntil_ = time + 5;
+            } else if (id == PromptServerName && !text.empty() && session_) {
+                // 4.0 Server: the world's (and the server's) name everyone sees.
+                session_->rename(text.substr(0, 40));
+                lan_.setWorldName(session_->info().name);
+                session_->save();
+                srvLogLine(trf("Název serveru: {0}", {session_->info().name}));
+            } else if (id == PromptServerMotd) {
+                srvMotd_ = text.substr(0, 120);
+                std::ofstream(dataDir_ + "/motd.txt") << srvMotd_ << "\n";
+                srvLogLine(trf("Uvítací zpráva: {0}", {srvMotd_}));
             } else if (id == PromptServerCommand && !text.empty()) {
                 // 4.0 Server console: "/command" runs on the server's world, anything else is said to everyone.
                 srvLogLine("> " + text);
@@ -2227,6 +2237,8 @@ void Game::updateLan(float dt) {
         }
         if (m[0] == '#') addChat(m.substr(1));
         else addChat(trf(m[0] == '+' ? "{0} se připojil(a) ke hře" : "{0} opustil(a) hru", {m.substr(1)}));
+        // 4.0 Server: the welcome message for whoever joins.
+        if (kServerEdition && m[0] == '+' && !srvMotd_.empty() && lan_.role() == Multiplayer::Role::Host) lan_.sendChat(srvMotd_);
     }
     if (session_ && lan_.playerCount() >= 2) unlockAchievement("multiplayer");
 }
@@ -7581,6 +7593,27 @@ void Game::serverAppScreen() {
         ui_.text(m + 8, y + 15, playerName(), dim, 1, false, cw - 120);
         if (ui_.button(m + cw - 104, y + 4, 98, 18, "Změnit") && onTextPrompt) onTextPrompt(PromptPlayerName, "Jméno hráče", profile_.name);
         y += 30;
+        if (!srvMotdLoaded_) {
+            srvMotdLoaded_ = true;
+            std::ifstream in(dataDir_ + "/motd.txt");
+            std::getline(in, srvMotd_);
+        }
+        auto edit = [&](const char* name, const std::string& value, bool enabled, const std::function<void()>& change) {
+            ui_.frame(m, y, cw, 26, card, edge);
+            ui_.text(m + 8, y + 4, name, white, 1, false);
+            ui_.text(m + 8, y + 15, value, dim, 1, false, cw - 120);
+            if (ui_.button(m + cw - 104, y + 4, 98, 18, "Změnit", enabled)) change();
+            y += 30;
+        };
+        edit("Název serveru", running ? session_->info().name : tr("spusť server"), running && onTextPrompt,
+             [&] { onTextPrompt(PromptServerName, tr("Název serveru"), session_->info().name); });
+        edit("Uvítací zpráva", srvMotd_.empty() ? tr("žádná") : srvMotd_, (bool)onTextPrompt,
+             [&] { onTextPrompt(PromptServerMotd, tr("Uvítací zpráva pro nové hráče"), srvMotd_); });
+        edit("Režim hry", running ? std::string(tr(modeName(session_->mode()))) : tr("spusť server"), running, [&] {
+            const bool creative = session_->mode() == GameMode::Creative;
+            session_->setMode(creative ? GameMode::Survival : GameMode::Creative);
+            srvLogLine(trf("Režim hry: {0}", {tr(modeName(session_->mode()))}));
+        });
         if (ui_.button(m, y, cw, 22, trf("Zrušit všechny bany ({0})", {std::to_string(lan_.bans.size())}))) {
             lan_.bans.clear();
             std::ofstream(dataDir_ + "/bans.txt");

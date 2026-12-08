@@ -99,6 +99,7 @@ public:
     void startRelay(const std::string& relayHost, int relayPort);
     // 4.0 VoxelCraft Server: no host figure in the world; the host may kick and ban players (by name).
     void setDedicated(bool on) { dedicated_ = on; }
+    void setWorldName(const std::string& name) { worldName_ = name; }
     void kick(int id, const std::string& reason);
     std::vector<std::string> bans;
     const std::string& relayCode() const { return relayCode_; }

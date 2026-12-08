@@ -657,9 +657,17 @@ std::vector<uint8_t> buildCrackStrip() {
     };
     walk(8, 8, 1, 1, 34, 0);
     walk(8, 8, -1, -1, 26, 0);
-    walk(pts[10].x, pts[10].y, 1, -1, 14, 10);
-    walk(pts[22].x, pts[22].y, -1, 1, 12, 22);
-    walk(pts[40].x, pts[40].y, 1, 1, 10, 6);
+    // 4.0 fix: the branches start from points of the main cracks only when those exist (pts[40] used to be read
+    // past the end - the game crashed on the first block mined).
+    auto from = [&](size_t i, int& x, int& y) {
+        if (pts.empty()) return x = 8, y = 8, void();
+        const Px& p = pts[std::min(i, pts.size() - 1)];
+        x = p.x, y = p.y;
+    };
+    int bx, by;
+    from(10, bx, by), walk(bx, by, 1, -1, 14, 10);
+    from(22, bx, by), walk(bx, by, -1, 1, 12, 22);
+    from(40, bx, by), walk(bx, by, 1, 1, 10, 6);
     walk(3, 12, 1, -1, 16, 12);
     walk(12, 3, -1, 1, 16, 18);
     walk(2, 3, 1, 1, 14, 24);
@@ -685,7 +693,7 @@ std::vector<uint8_t> buildCrackStrip() {
         // chips: from stage 7 on, little pieces next to the crack are gone (dark) with a light rim
         if (stage >= 6) {
             const int chips = (stage - 5) * 2;
-            int seed = 7;
+            uint32_t seed = 7;
             for (int c = 0; c < chips; ++c) {
                 seed = seed * 31 + 11;
                 const Px& base = pts[(size_t)((seed & 0x7fff) % pts.size())];
