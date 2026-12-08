@@ -29,6 +29,12 @@ constexpr bool kReleaseEdition = true;
 #else
 constexpr bool kReleaseEdition = false;
 #endif
+// 4.0: VoxelCraft Server (built with VC_SERVER, VC_TESTER and VC_PREVIEW): the app that runs a world as a server.
+#ifdef VC_SERVER
+constexpr bool kServerEdition = true;
+#else
+constexpr bool kServerEdition = false;
+#endif
 // The settings without the "Testing new features" tab (Tester and the release).
 constexpr bool kNoTestingTab = kTesterEdition || kReleaseEdition;
 // 3.5.0 final: VoxelCraft Preview's last version. Its support ends (VoxelCraft Tester takes its place):

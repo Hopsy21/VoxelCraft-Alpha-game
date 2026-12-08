@@ -294,6 +294,14 @@ void Multiplayer::sendWorld(Session& session, net::Connection& c, int id) {
     c.send(Ready, net::Writer());
 }
 
+void Multiplayer::kick(int id, const std::string& reason) {
+    for (Peer& p : peers_)
+        if (p.id == id) {
+            p.conn->send(Kick, net::Writer().str(reason));
+            kickIds_.push_back(id);
+        }
+}
+
 void Multiplayer::startRelay(const std::string& relayHost, int relayPort) {
     if (role_ != Role::Host || relayHost.empty()) return;
     relayHost_ = relayHost, relayPort_ = relayPort;
@@ -376,6 +384,13 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
                     break;
                 }
                 if (name.empty()) name = "Hráč";
+                if (std::find(bans.begin(), bans.end(), name) != bans.end()) {
+                    peer.conn->send(Kick, net::Writer().str("Na tomto serveru máš ban"));
+                    std::vector<net::Packet> ignored;
+                    peer.conn->poll(ignored);
+                    alive = false;
+                    break;
+                }
                 sendWorld(session, *peer.conn, peer.id);
                 // Who is already here: the host and the other players.
                 peer.conn->send(Join, joinOf(0, name_, slim_, skin_));
@@ -448,6 +463,11 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
         }
         // A silent socket that never said hello is dropped after a while.
         if (!peer.joined && now - peer.since > 15) alive = false;
+        if (std::find(kickIds_.begin(), kickIds_.end(), peer.id) != kickIds_.end()) {
+            std::vector<net::Packet> ignored;
+            peer.conn->poll(ignored);  // the Kick message goes out before the socket closes
+            alive = false;
+        }
         if (!alive) {
             if (peer.joined) {
                 Player* p = player(peer.id);
@@ -488,7 +508,8 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
     for (int d = 0; d < 4; ++d)
         for (const BlockEdit& e : session.takeEdits(d))
             broadcast(Block, net::Writer().u8((uint8_t)d).i32(e.x).u8((uint8_t)e.y).i32(e.z).u16(e.id), -1);
-    if ((poseTimer_ += dt) >= kPoseInterval) {
+    kickIds_.clear();
+    if ((poseTimer_ += dt) >= kPoseInterval && !dedicated_) {
         poseTimer_ = 0;
         net::Writer w;
         w.i32(0);

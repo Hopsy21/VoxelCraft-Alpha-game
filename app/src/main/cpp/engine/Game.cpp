@@ -1282,6 +1282,14 @@ void Game::frame(double time) {
                 relayListAt_ = -100;
                 toast_ = h.empty() ? tr("Relay vypnutý") : trf("Relay: {0}", {h});
                 toastUntil_ = time + 5;
+            } else if (id == PromptServerCommand && !text.empty()) {
+                // 4.0 Server console: "/command" runs on the server's world, anything else is said to everyone.
+                srvLogLine("> " + text);
+                if (text[0] == '/' && session_) {
+                    for (const std::string& reply : runCommand(*session_, text, true)) srvLogLine(reply);
+                } else if (lan_.active()) {
+                    lan_.sendChat("[Server] " + text);
+                }
             } else if (id == PromptAddFriend && !text.empty()) {
                 loadRelay();
                 friends_.push_back(text.substr(0, 24));
@@ -2020,8 +2028,8 @@ void Game::loadingScreen(float dt) {
     ui_.textCentered(W / 2, by + 9, std::to_string((int)std::round(std::min(loadingProgress_, 1.0f) * 100)) + " %", kTextDim);
     ui_.textCentered(W / 2, H - 22, kLoadingTips[loadingTip_], kTextDim);
     if (done) {
-        setScreen(Screen::Playing);
-        if (hostAfterLoad_) openToLan();  // chosen from the Multiplayer list
+        setScreen(kServerEdition ? Screen::Title : Screen::Playing);  // the server app goes back to its dashboard
+        if (hostAfterLoad_) openToLan(kTesterEdition);  // chosen from the Multiplayer list (the Serverovna: online too)
         hostAfterLoad_ = false;
     }
 }
@@ -2035,6 +2043,7 @@ std::string Game::playerName() const {
 }
 
 void Game::addChat(const std::string& line) {
+    if (kServerEdition) srvLogLine(line);
     chat_.push_back({line, now_});
     if (chat_.size() > 50) chat_.erase(chat_.begin());
 }
@@ -2101,7 +2110,7 @@ void Game::setLanActive(bool active) {
     if (onLanActive) onLanActive(active);
 }
 
-void Game::openToLan() {
+void Game::openToLan(bool online) {
     if (kPreviewEol) {
         addChat(tr("Nelze: multiplayer v Preview skončil"));
         return;
@@ -2113,7 +2122,13 @@ void Game::openToLan() {
                   skin && skin->slim, err)) {
         addChat(trf("Svět je otevřený v síti LAN (port {0})", {std::to_string(lan_.port())}));
         loadRelay();
-        if (kTesterEdition && !relayHost_.empty()) {
+        if (kServerEdition) {  // the server's bans (bans.txt, one name per line)
+            lan_.bans.clear();
+            std::ifstream in(dataDir_ + "/bans.txt");
+            for (std::string n; std::getline(in, n);)
+                if (!n.empty()) lan_.bans.push_back(n);
+        }
+        if (kTesterEdition && online && !relayHost_.empty()) {
             lan_.startRelay(relayHost_, relayPort_);  // 4.0: and on the internet, through the VoxelSoftworks Relay
             relayAnnounced_.clear();
             addChat(tr("Otevírám místnost na VoxelSoftworks Relay..."));
@@ -2145,6 +2160,7 @@ void Game::updateLan(float dt) {
     setLanActive(discovery_.running() || lan_.active());
     if (!lan_.active()) return;
     if (lan_.role() == Multiplayer::Role::Host) lan_.setRules(settings_.mpPvp, settings_.mpProtectSpawn);
+    if (kServerEdition) lan_.setDedicated(true);
     if (session_)
         lan_.setOpenContainer(screen_ == Screen::Chest ? 0 : screen_ == Screen::Furnace ? 1 : -1,
                               screen_ == Screen::Furnace ? session_->openFurnace : session_->openChest);
@@ -2351,6 +2367,10 @@ void Game::previewEolScreen() {
 }
 
 void Game::titleScreen() {
+    if (kServerEdition) {
+        serverAppScreen();
+        return;
+    }
     const float W = ui_.width(), H = ui_.height();
     if (kPreviewEol && !eolSeen_) {
         previewEolScreen();
@@ -4230,8 +4250,22 @@ void Game::pauseScreen() {
         bool down = ui_.held(bx, by, bw, 22);
         ui_.frame(bx, by, bw, 22, down ? kButtonDown : kGreen, kGreenBorder);
         ui_.textCentered(bx + bw / 2, by + 2, trf("Pozvat hráče · hráčů: {0}", {std::to_string(lan_.playerCount())}), kTextBright);
+        if (!lan_.relayCode().empty()) code = trf("Online: {0}", {lan_.relayCode()}) + "   LAN: " + code;
         ui_.textCentered(bx + bw / 2, by + 12, code, {0.85f, 0.95f, 0.8f, 1});
         if (ui_.tapped(bx, by, bw, 22)) setScreen(Screen::Invite);
+        by += step;
+    } else if (!client && kTesterEdition) {
+        // 4.0 Serverovna: the LAN (the same Wi-Fi or hotspot) or a multiplayer server on the internet (VoxelSoftworks Relay).
+        const float hw = (bw - 6) / 2;
+        if (ui_.button(bx, by, hw, 22, "Otevřít pro LAN")) openToLan(false);
+        loadRelay();
+        if (ui_.button(bx + hw + 6, by, bw - hw - 6, 22, "Online server", true, true)) {
+            if (relayHost_.empty()) {
+                addChat(tr("Nejdřív nastav VoxelSoftworks Relay (tlačítko Relay v Serverovně)"));
+            } else {
+                openToLan(true);
+            }
+        }
         by += step;
     } else if (!client) {
         if (ui_.button(bx, by, bw, 22, "Otevřít pro LAN")) openToLan();
@@ -7295,5 +7329,225 @@ void Game::joinRelayCode(const std::string& rawCode) {
     }
     joinLabel_ = code;
     setScreen(Screen::Joining);
+}
+
+// ---------------------------------------------------------------- 4.0 VoxelCraft Server (the app)
+
+void Game::srvLogLine(const std::string& line) {
+    const int64_t t = unixNow();
+    char stamp[16];
+    std::snprintf(stamp, sizeof stamp, "[%02d:%02d] ", (int)(t / 3600 % 24), (int)(t / 60 % 60));
+    srvLog_.push_back(stamp + line);
+    if (srvLog_.size() > 200) srvLog_.erase(srvLog_.begin());
+}
+
+void Game::serverAppScreen() {
+    const float W = ui_.width(), H = ui_.height();
+    const Color bg{0.055f, 0.07f, 0.095f, 1}, card{0.10f, 0.125f, 0.165f, 1}, edge{0.18f, 0.22f, 0.27f, 1},
+                green{0.36f, 0.78f, 0.35f, 1}, white{0.92f, 0.93f, 0.95f, 1}, dim{0.59f, 0.62f, 0.67f, 1},
+                gold{0.98f, 0.78f, 0.35f, 1}, red{0.94f, 0.37f, 0.31f, 1}, ink{0.04f, 0.05f, 0.07f, 1};
+    loadRelay();
+    // The world runs here: it is never drawn, only kept alive.
+    const double dt = srvLastFrame_ > 0 ? std::clamp(now_ - srvLastFrame_, 0.0, 0.25) : 1 / 60.0;
+    srvLastFrame_ = now_;
+    const bool running = session_ != nullptr;
+    if (running) {
+        session_->update((float)dt, now_, W, H, playSettings());
+        if (session_->dead()) session_->respawn();
+        srvTps_ = srvTps_ * 0.95f + 0.05f * (float)std::min(20.0, 1.0 / std::max(dt, 1e-3));
+    }
+    ui_.fill(0, 0, W, H, bg);
+    const float m = std::max(8.0f, std::floor(W * 0.03f));
+    ui_.text(m, 6, "VOXELSOFTWORKS", green, 1, false);
+    ui_.text(m, 16, "VoxelCraft Server", white, 2);
+    static const char* const kTabs[4] = {"Přehled", "Hráči", "Konzole", "Nastavení"};
+    float tx = W - m;
+    for (int t = 3; t >= 0; --t) {
+        const float tw = ui_.textWidth(kTabs[t]) + 16;
+        tx -= tw;
+        if (ui_.button(tx, 10, tw, 16, kTabs[t], true, srvAppTab_ == t)) srvAppTab_ = t;
+        tx -= 4;
+    }
+    const float top = 40, bottom = H - 8, cw = W - 2 * m;
+    auto stat = [&](float x, float y, float w, const char* k, const std::string& v) {
+        ui_.frame(x, y, w, 34, card, edge);
+        ui_.text(x + 6, y + 5, k, dim, 1, false);
+        ui_.text(x + 6, y + 17, v, white, 1, false, w - 10);
+    };
+    if (srvAppTab_ == 0) {
+        if (!running) {
+            // Pick the world to run, or make a new one.
+            ui_.text(m, top, "Vyber svět, který server spustí:", white, 1, false);
+            const float rowH = 26, lw = cw;
+            float y = top + 14;
+            for (size_t i = 0; i < worlds_.size() && y + rowH < bottom - 30; ++i, y += rowH + 4) {
+                const WorldInfo& wi = worlds_[i];
+                ui_.frame(m, y, lw, rowH, card, edge);
+                ui_.item(m + 4, y + 3, 20, GRASS);
+                ui_.text(m + 30, y + 4, wi.name.empty() ? "Svět" : wi.name, white, 1, false, lw - 150);
+                ui_.text(m + 30, y + 15, tr(modeName(wi.mode)) + " · " + formatDate(wi.lastPlayed), dim, 1, false, lw - 150);
+                if (ui_.button(m + lw - 110, y + 4, 104, 18, "SPUSTIT", true, true)) {
+                    WorldInfo info;
+                    PlayerState player;
+                    if (loadLevel(wi.folder, info, player)) {
+                        srvLog_.clear();
+                        srvLogLine(trf("Spouštím server: {0}", {info.name}));
+                        srvStarted_ = now_;
+                        hostAfterLoad_ = true;
+                        startSession(info, player);
+                    }
+                    return;
+                }
+            }
+            if (ui_.button(m, bottom - 24, 160, 22, "+ Nový serverový svět", true, true)) {
+                WorldInfo wi;
+                wi.folder = createWorldFolder(worldsDir_);
+                wi.name = "Server " + std::to_string(worlds_.size() + 1);
+                wi.seed = (uint32_t)(unixNow() * 2654435761u);
+                wi.mode = GameMode::Survival;
+                wi.lastPlayed = unixNow();
+                wi.allowCommands = true;
+                wi.expStorms = wi.expStars = wi.expBreeding = wi.expRails = true;
+                saveGenerator(wi.folder, packs_.buildConfig());
+                saveLevel(wi, PlayerState{});
+                worlds_ = listWorlds(worldsDir_);
+                return;
+            }
+            ui_.text(m + 170, bottom - 17, relayHost_.empty() ? tr("Relay vypnutý: server bude jen v místní síti.") : trf("Relay: {0}", {relayHost_}), dim, 1, false, cw - 170);
+            return;
+        }
+        // The running server.
+        const float hw = std::floor((cw - 8) / 2);
+        ui_.frame(m, top, cw, 44, card, edge);
+        ui_.text(m + 8, top + 6, session_->info().name, white, 1, false, hw);
+        const std::string st = " " + tr(lan_.active() ? "BĚŽÍ" : "SPOUŠTÍ SE") + " ";
+        ui_.fill(m + 8, top + 18, ui_.textWidth(st), 10, lan_.active() ? green : gold);
+        ui_.text(m + 8, top + 19, st, ink, 1, false);
+        const int up = (int)(now_ - srvStarted_);
+        char upText[32];
+        std::snprintf(upText, sizeof upText, "%02d:%02d:%02d", up / 3600, up / 60 % 60, up % 60);
+        ui_.text(m + 12 + ui_.textWidth(st), top + 19, upText, dim, 1, false);
+        const std::string online = lan_.relayCode().empty() ? (relayHost_.empty() ? tr("jen místní síť") : tr("připojuji relay...")) : lan_.relayCode();
+        ui_.text(m + hw, top + 6, trf("Online kód: {0}", {online}), gold, 1, false, hw);
+        std::string lanCode = "-";
+        for (const net::LocalAddress& a : net::localInterfaces())
+            if (a.kind != net::AddressKind::Internet) { lanCode = net::roomCode(a.ip, lan_.port()); break; }
+        ui_.text(m + hw, top + 18, trf("LAN kód: {0}", {lanCode}), dim, 1, false, hw);
+        const float sw = std::floor((cw - 12) / 4);
+        stat(m, top + 50, sw, "Hráči", std::to_string(lan_.active() ? lan_.playerCount() - 1 : 0) + " / " + std::to_string(Multiplayer::kMaxPlayers - 1));
+        char tps[16];
+        std::snprintf(tps, sizeof tps, "%.1f", srvTps_);
+        stat(m + sw + 4, top + 50, sw, "TPS", tps);
+        stat(m + 2 * (sw + 4), top + 50, sw, "Chunky", std::to_string(session_->currentWorld().chunks().size()));
+        stat(m + 3 * (sw + 4), top + 50, sw, "Relay", lan_.relayCode().empty() ? tr("ne") : tr("připojen"));
+        const float by = top + 92;
+        if (ui_.button(m, by, hw, 24, "Zastavit")) {
+            srvLogLine(tr("Server zastaven"));
+            endSession();
+            worlds_ = listWorlds(worldsDir_);
+            return;
+        }
+        if (ui_.button(m + hw + 8, by, hw, 24, "Restart")) {
+            const WorldInfo info = session_->info();
+            endSession();
+            WorldInfo again;
+            PlayerState player;
+            if (loadLevel(info.folder, again, player)) {
+                srvLogLine(tr("Restart serveru"));
+                srvStarted_ = now_;
+                hostAfterLoad_ = true;
+                startSession(again, player);
+            }
+            return;
+        }
+        if (ui_.button(m, by + 30, cw, 22, "Záloha světa")) {
+            session_->save();
+            backupWorld(session_->info().folder, dataDir_ + "/backups", 10);
+            srvLogLine(tr("Záloha světa uložena (backups)"));
+        }
+        ui_.text(m, by + 60, "Obrazovka zůstává zapnutá, dokud server běží. Nezavírej aplikaci.", dim, 1, false, cw);
+    } else if (srvAppTab_ == 1) {
+        std::vector<Multiplayer::Player>& players = lan_.players();
+        if (!running || players.empty()) ui_.textCentered(W / 2, top + 30, running ? "Zatím tu nikdo není." : "Server neběží.", dim);
+        if (srvPlayerSel_ >= (int)players.size()) srvPlayerSel_ = 0;
+        const float lw = std::floor(cw * 0.55f);
+        for (size_t i = 0; i < players.size(); ++i) {
+            const float y = top + i * 30;
+            if (y + 26 > bottom) break;
+            ui_.frame(m, y, lw, 26, card, (int)i == srvPlayerSel_ ? green : edge);
+            ui_.fill(m + 4, y + 4, 18, 18, {0.43f, 0.35f, 0.27f, 1});
+            ui_.text(m + 28, y + 4, players[i].name, white, 1, false, lw - 32);
+            ui_.text(m + 28, y + 15, trf("X {0} · Z {1}", {std::to_string((int)players[i].pos.x), std::to_string((int)players[i].pos.z)}), dim, 1, false, lw - 32);
+            if (ui_.tapped(m, y, lw, 26)) srvPlayerSel_ = (int)i;
+        }
+        if (srvPlayerSel_ < (int)players.size()) {
+            const Multiplayer::Player& p = players[srvPlayerSel_];
+            const float px = m + lw + 8, pw = cw - lw - 8;
+            ui_.frame(px, top, pw, 120, card, edge);
+            ui_.text(px + 6, top + 6, p.name, white, 1, false, pw - 12);
+            if (ui_.button(px + 6, top + 22, pw - 12, 20, "Teleport ke spawnu")) {
+                for (const std::string& r : runCommand(*session_, "/say " + p.name + ": teleport ke spawnu na serveru", true)) srvLogLine(r);
+            }
+            if (ui_.button(px + 6, top + 46, pw - 12, 20, "Vyhodit (kick)")) {
+                lan_.kick(p.id, "Vyhozen ze serveru");
+                srvLogLine(trf("Vyhozen: {0}", {p.name}));
+            }
+            if (ui_.button(px + 6, top + 70, pw - 12, 20, "Zablokovat (ban)")) {
+                lan_.bans.push_back(p.name);
+                std::ofstream(dataDir_ + "/bans.txt", std::ios::app) << p.name << "\n";
+                lan_.kick(p.id, "Na tomto serveru máš ban");
+                srvLogLine(trf("Ban: {0}", {p.name}));
+            }
+            ui_.text(px + 6, top + 96, trf("Bany: {0}", {std::to_string(lan_.bans.size())}), dim, 1, false, pw - 12);
+        }
+    } else if (srvAppTab_ == 2) {
+        ui_.frame(m, top, cw, bottom - top - 28, {0.02f, 0.03f, 0.04f, 1}, edge);
+        const int rows = (int)((bottom - top - 36) / 10);
+        const int from = std::max(0, (int)srvLog_.size() - rows);
+        for (int i = from; i < (int)srvLog_.size(); ++i) {
+            const std::string& l = srvLog_[i];
+            const Color c = l.find("> ") != std::string::npos ? gold : (l.find('+') != std::string::npos ? green : white);
+            ui_.text(m + 6, top + 5 + (i - from) * 10, l, c, 1, false, cw - 12);
+        }
+        if (ui_.button(m, bottom - 22, cw * 0.6f, 20, "/ napiš příkaz nebo zprávu...") && onTextPrompt)
+            onTextPrompt(PromptServerCommand, tr("Příkaz (/time set night) nebo zpráva hráčům"), "/");
+        static const char* const kQuick[2] = {"/time set day", "/time set night"};
+        float qx = m + cw * 0.6f + 6;
+        for (const char* q : kQuick) {
+            const float qw = (cw * 0.4f - 12) / 2;
+            if (ui_.button(qx, bottom - 22, qw, 20, q, running)) {
+                srvLogLine(std::string("> ") + q);
+                for (const std::string& r : runCommand(*session_, q, true)) srvLogLine(r);
+            }
+            qx += qw + 6;
+        }
+    } else {
+        float y = top;
+        auto toggle = [&](const char* name, const char* about, bool& v) {
+            ui_.frame(m, y, cw, 26, card, edge);
+            ui_.text(m + 8, y + 4, name, white, 1, false);
+            ui_.text(m + 8, y + 15, about, dim, 1, false, cw - 60);
+            ui_.checkbox(m + cw - 22, y + 6, v);
+            y += 30;
+        };
+        toggle("PvP", "Hráči si mohou ublížit", settings_.mpPvp);
+        toggle("Chráněný spawn", "Kolem spawnu staví jen server", settings_.mpProtectSpawn);
+        ui_.frame(m, y, cw, 26, card, edge);
+        ui_.text(m + 8, y + 4, "VoxelSoftworks Relay", white, 1, false);
+        ui_.text(m + 8, y + 15, relayHost_.empty() ? tr("vypnutý (jen místní síť)") : relayHost_ + ":" + std::to_string(relayPort_), dim, 1, false, cw - 120);
+        if (ui_.button(m + cw - 104, y + 4, 98, 18, "Změnit") && onTextPrompt)
+            onTextPrompt(PromptRelay, tr("Adresa VoxelSoftworks Relay (IP nebo IP:port)"), relayHost_.empty() ? "" : relayHost_ + ":" + std::to_string(relayPort_));
+        y += 30;
+        ui_.frame(m, y, cw, 26, card, edge);
+        ui_.text(m + 8, y + 4, "Jméno serveru (hostitel)", white, 1, false);
+        ui_.text(m + 8, y + 15, playerName(), dim, 1, false, cw - 120);
+        if (ui_.button(m + cw - 104, y + 4, 98, 18, "Změnit") && onTextPrompt) onTextPrompt(PromptPlayerName, "Jméno hráče", profile_.name);
+        y += 30;
+        if (ui_.button(m, y, cw, 22, trf("Zrušit všechny bany ({0})", {std::to_string(lan_.bans.size())}))) {
+            lan_.bans.clear();
+            std::ofstream(dataDir_ + "/bans.txt");
+            srvLogLine(tr("Bany zrušeny"));
+        }
+    }
 }
 }  // namespace vc

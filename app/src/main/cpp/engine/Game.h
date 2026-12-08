@@ -172,7 +172,7 @@ private:
                     PromptJoinAddress = 13, PromptChat = 14, PromptCode = 15, PromptPublicIp = 16, PromptWorldImported = 17,
                     PromptShaderPackName = 18, PromptWaypoint = 19, PromptBookPage = 20, PromptBookTitle = 21,
                     PromptBlockText = 22, PromptBugTitle = 23, PromptBugText = 24, PromptCreatorName = 25, PromptAddonName = 26, PromptAddonText = 27, PromptShaderName = 28, PromptTesterCode = 29,
-                    PromptCreativeSearch = 30, PromptAddServer = 31, PromptRelay = 32, PromptAddFriend = 33 };  // 3.0.3  // 2.5.0: the bug report  // 1.9.5 build 3: command and structure blocks
+                    PromptCreativeSearch = 30, PromptAddServer = 31, PromptRelay = 32, PromptAddFriend = 33, PromptServerCommand = 34 };  // 3.0.3  // 2.5.0: the bug report  // 1.9.5 build 3: command and structure blocks
 
     void setScreen(Screen s);
     Settings playSettings() const;  // settings_ without developer options for normal players
@@ -358,7 +358,7 @@ private:
     void startLoading(const std::string& title, bool dimension);
     void loadingScreen(float dt);
     // LAN: open the running world to others, or join someone's game.
-    void openToLan();
+    void openToLan(bool online = false);  // 4.0: online = also a room on the VoxelSoftworks Relay
     void joinLan(const std::string& address, int port, const std::string& label);
     void updateLan(float dt);
     void setLanActive(bool active);
@@ -457,6 +457,13 @@ private:
     int srvTab_ = 0, srvSel_ = 0;
     float srvScroll_ = 0;
     void serverovnaScreen();
+    // 4.0 VoxelCraft Server app: the dashboard instead of the title; the world runs without being drawn.
+    void serverAppScreen();
+    int srvAppTab_ = 0, srvPlayerSel_ = 0;
+    double srvStarted_ = 0, srvLastFrame_ = 0;
+    float srvTps_ = 20;
+    std::vector<std::string> srvLog_;
+    void srvLogLine(const std::string& line);
     // 4.0 VoxelSoftworks Relay: its address (relay.txt, "host:port"), the room code shown once, the room list for the
     // server list and the friends, and the friends themselves (friends.txt, one name per line).
     std::string relayHost_;

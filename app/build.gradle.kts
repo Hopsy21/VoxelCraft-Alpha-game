@@ -62,6 +62,18 @@ android {
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
             externalNativeBuild { cmake { arguments += listOf("-DVC_PREVIEW=ON", "-DVC_TESTER=ON") } }
         }
+        // 4.0: VoxelCraft Server - the app that runs a world as a server (LAN and the VoxelSoftworks Relay),
+        // with its dashboard: overview, players (kick, ban), console and settings.
+        create("server") {
+            dimension = "edition"
+            applicationId = "com.voxelsoftworks.server"
+            versionName = "4.0.0"
+            versionCode = 1
+            versionNameSuffix = "-server"
+            resValue("string", "app_name", "VoxelCraft Server")
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+            externalNativeBuild { cmake { arguments += listOf("-DVC_PREVIEW=ON", "-DVC_TESTER=ON", "-DVC_SERVER=ON") } }
+        }
         // VoxelCraft Classic 0.0.3: the old game as its own small app (at most 20 MB): the old world,
         // the old look and the textures of the first HTML version; no music files, no Rozhlas voice.
         create("classic") {
@@ -106,6 +118,7 @@ android {
     sourceSets {
         getByName("classic") { assets.srcDirs("src/classic/assets") }
         getByName("devtest") { assets.srcDirs("src/preview/assets") }
+        getByName("server") { assets.srcDirs("src/preview/assets") }
     }
     applicationVariants.all {
         if (flavorName == "classic") {

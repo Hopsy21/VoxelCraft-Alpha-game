@@ -97,6 +97,10 @@ public:
     bool lost() const { return lost_; }
     // 4.0 VoxelSoftworks Relay: the host also opens a room on the relay (players join from anywhere with its code)...
     void startRelay(const std::string& relayHost, int relayPort);
+    // 4.0 VoxelCraft Server: no host figure in the world; the host may kick and ban players (by name).
+    void setDedicated(bool on) { dedicated_ = on; }
+    void kick(int id, const std::string& reason);
+    std::vector<std::string> bans;
     const std::string& relayCode() const { return relayCode_; }
     // ...and a player joins a room by its code ("VX-AB12") through the relay.
     bool joinRelay(const std::string& relayHost, int relayPort, const std::string& code, const std::string& name,
@@ -158,6 +162,8 @@ private:
     int nextId_ = 1;
     float announceTimer_ = 0;
     // 4.0: the host's room on the relay
+    bool dedicated_ = false;
+    std::vector<int> kickIds_;
     net::Connection relayCtl_;
     std::string relayHost_, relayCode_;
     int relayPort_ = 0;
