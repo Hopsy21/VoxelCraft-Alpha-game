@@ -4,6 +4,18 @@ The relay lets VoxelCraft players meet over the internet: Wi-Fi, mobile data, ot
 The host's game (or the VoxelCraft Server app) stays the authority. The relay only pairs the connections
 by a room code (`VX-AB12`) and copies the bytes. One small Python 3 file, no extra libraries.
 
+## Run it on Railway (from the phone's browser)
+
+1. Sign in at **railway.com** with GitHub.
+2. *New Project → Deploy from GitHub repo* → pick this repository.
+3. In the new service: *Settings → Source → Root Directory* = `relay` (it finds `Dockerfile` and `railway.json`).
+4. *Settings → Variables*: add `PORT` = `25570`.
+5. *Settings → Networking → TCP Proxy*: target port `25570`. Railway shows an address like
+   `something.proxy.rlwy.net:12345`.
+6. In the game: *Serverovna → Relay* (or *VoxelCraft Server → Settings*): type that whole address with the port.
+
+The logs (*Deployments → View logs*) show `VoxelSoftworks Relay listening on 0.0.0.0:25570`.
+
 ## Run it on Oracle Cloud (Always Free)
 
 1. **Create the server**
