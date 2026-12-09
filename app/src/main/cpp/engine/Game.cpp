@@ -7438,7 +7438,8 @@ void Game::serverAppScreen() {
                     return;
                 }
             }
-            if (ui_.button(m, bottom - 24, 160, 22, "+ Nový serverový svět", true, true)) {
+            const bool newSky = ui_.button(m, bottom - 50, 160, 22, "+ Nový Skyblock server", true, true);
+            if (newSky || ui_.button(m, bottom - 24, 160, 22, "+ Nový serverový svět", true, true)) {
                 WorldInfo wi;
                 wi.folder = createWorldFolder(worldsDir_);
                 wi.name = "Server " + std::to_string(worlds_.size() + 1);
@@ -7447,7 +7448,12 @@ void Game::serverAppScreen() {
                 wi.lastPlayed = unixNow();
                 wi.allowCommands = true;
                 wi.expStorms = wi.expStars = wi.expBreeding = wi.expRails = true;
-                saveGenerator(wi.folder, packs_.buildConfig());
+                GenConfig gen = packs_.buildConfig();
+                if (newSky) {  // 4.0 VoxelSoftworks Skyblock: the void, a HUB and an island for every player
+                    gen.flat = true, gen.flatPreset = 5, gen.skyblock = true;
+                    wi.name = "Skyblock " + std::to_string(worlds_.size() + 1);
+                }
+                saveGenerator(wi.folder, gen);
                 saveLevel(wi, PlayerState{});
                 worlds_ = listWorlds(worldsDir_);
                 return;

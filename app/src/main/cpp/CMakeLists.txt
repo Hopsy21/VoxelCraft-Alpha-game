@@ -94,6 +94,7 @@ add_library(voxelcraft SHARED
     engine/Achievements.cpp
     engine/Net.cpp
     engine/Multiplayer.cpp
+    engine/Skyblock.cpp
     engine/Commands.cpp
     engine/Sky.cpp
     engine/Mobs.cpp

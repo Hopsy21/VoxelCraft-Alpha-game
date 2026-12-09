@@ -2427,6 +2427,49 @@ static int testRelayGame() {
     return 0;
 }
 
+static int testSkyblock() {
+    namespace fs = std::filesystem;
+    fs::path rootA = fs::temp_directory_path() / "vc_sky_host";
+    auto a = flatSession(rootA, GameMode::Survival);
+    Settings settings;
+    settings.renderDistance = 2;
+    double t = 0;
+    for (int i = 0; i < 30; ++i) a->update(1 / 60.0f, t += 1 / 60.0, 600, 270, settings);
+    std::vector<uint8_t> skin(64 * 64 * 4, 90);
+    Multiplayer host, client;
+    std::string err;
+    CHECK(host.host(*a, "Skyblock", "Server", skin, false, err));
+    host.skyStart(*a);
+    CHECK(host.skyblock());
+    CHECK(client.join("127.0.0.1", host.port(), "Ostrovan", skin, false, err));
+    for (int i = 0; i < 600 && client.joinState() != Multiplayer::JoinState::Ready; ++i) {
+        t += 1 / 60.0;
+        host.update(a.get(), 1 / 60.0f, t);
+        client.update(nullptr, 1 / 60.0f, t);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    CHECK(client.joinState() == Multiplayer::JoinState::Ready);
+    CHECK(host.islands().size() == 1 && host.islands()[0].owner == "Ostrovan");
+    const auto& is = host.islands()[0];
+    CHECK(is.z >= Multiplayer::kIslandSpacing);  // never on the HUB
+    CHECK(a->worldAt(0).getBlock(is.x, Multiplayer::kIslandY, is.z) == GRASS);
+    CHECK(a->worldAt(0).getBlock(is.x + 4, Multiplayer::kIslandY + 1, is.z + 1) == CHEST);
+    CHECK(a->worldAt(0).getBlock(is.x + 1, Multiplayer::kIslandY + 2, is.z + 4) == LOG);
+    // Saved, and found again by a new host.
+    std::ifstream in(a->info().folder + "/skyblock.txt");
+    std::string owner;
+    in >> owner;
+    CHECK(owner == "Ostrovan");
+    // The island's generator: ores appear among the cobblestone.
+    CHECK(a->generatorBlock);
+    int ores = 0;
+    for (int i = 0; i < 2000; ++i) ores += a->generatorBlock(is.x + 2, is.z + 2) != COBBLESTONE;
+    CHECK(ores > 10 && ores < 200);
+    client.stop();
+    host.stop();
+    return 0;
+}
+
 static int testLanGame() {
     namespace fs = std::filesystem;
     fs::path rootA = fs::temp_directory_path() / "vc_lan_host", rootB = fs::temp_directory_path() / "vc_lan_client";
@@ -4810,7 +4853,7 @@ static int testStructureSeeds250() {
 int main() {
     if (testOverworld() || testNether() || testPortal() || testTexturePacks() || testFontAndItems() || testSaves() ||
         testSurvivalSession() || testMenuFlow() || testCrafting() || testWorkbenchInSession() ||
-        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250())
+        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250())
         return 1;
     std::printf("all tests passed\n");
     return 0;

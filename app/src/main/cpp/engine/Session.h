@@ -236,7 +236,9 @@ public:
     std::vector<Rocket> rockets_;
 
     // 1.4.0 multiplayer: set by the game while the world is shared.
-    std::function<bool(int x, int y, int z)> canEdit;  // spawn protection (null: anything goes)
+    std::function<bool(int x, int y, int z)> canEdit;
+    // 4.0 Skyblock: what a stone generator (flowing lava meeting water) makes at (x, z); null: cobblestone.
+    std::function<ItemId(int x, int z)> generatorBlock;  // spawn protection (null: anything goes)
     bool mobsFromHost = false;                          // a guest shows the host's mobs instead of its own
     std::function<void(uint32_t uid, float damage)> onHitRemoteMob;
     // The host: a guest's kill (killer = player id) gives the drops to that guest.

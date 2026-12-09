@@ -3,6 +3,8 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <array>
+#include <algorithm>
 
 #include "Net.h"
 #include "PlayerModel.h"
@@ -117,11 +119,38 @@ public:
     // The remote player under a ray, for PvP: their id, or -1.
     int pickPlayer(int dim, const Vec3& eye, const Vec3& dir, float maxDist, float& dist) const;
 
+    // 4.0 VoxelSoftworks Skyblock (a server world whose generator says "skyblock"): a HUB at the spawn and an
+    // island for every player, kept in the world folder (skyblock.txt).
+    struct Island {
+        std::string owner;
+        std::vector<std::string> members;
+        int x = 0, z = 0, level = 0;
+        int radius() const { return std::min(24 + 8 * level, 120); }
+        bool has(const std::string& n) const {
+            if (n == owner) return true;
+            for (const std::string& m : members)
+                if (m == n) return true;
+            return false;
+        }
+    };
+    static int generatorTier(int level) { return std::clamp(level, 0, 5); }  // upgrades with the island
+    static constexpr int kIslandSpacing = 256, kIslandY = 64;
+    bool skyblock() const { return skyblock_; }
+    const std::vector<Island>& islands() const { return islands_; }
+    // Island position number `k` (never the HUB's cell).
+    static void islandSpot(int k, int& x, int& z);
+    // Builds a starting island (grass, a tree, a chest) with its middle at (x, kIslandY, z); and the HUB.
+    static void buildIsland(Session& session, int x, int z);
+    static void buildHub(Session& session, int cx, int cz);
+    void skyStart(Session& session);  // the host turns Skyblock on (attach() does it for a skyblock world)
+
 private:
     enum Msg : uint8_t {
         Hello = 1, WelcomeMsg, Chunk, Ready, Join, Leave, Pose, Block, Kick, ChatMsg, WorldTime,
         // 1.4.0
-        RulesMsg, MobSync, MobHit, GiveItems, ContainerGet, ContainerData, ContainerSet, PlayerHit, Hurt
+        RulesMsg, MobSync, MobHit, GiveItems, ContainerGet, ContainerData, ContainerSet, PlayerHit, Hurt,
+        // 4.0 Skyblock
+        TeleportMsg, IslandMsg
     };
     struct Peer {
         std::unique_ptr<net::Connection> conn;
@@ -149,6 +178,21 @@ private:
     static bool readContainer(net::Reader& r, Session& session, int& kind, FurnaceKey& key);
     void sendTo(int id, uint8_t type, const net::Writer& w);
     void syncContainer(Session& session, float dt);
+    // Skyblock (host)
+    bool skyblock_ = false;
+    std::vector<Island> islands_;
+    std::string islandFile_;
+    std::vector<std::pair<int, double>> voidCooldown_;  // player id, when they were last sent home
+    void skySave() const;
+    Island* islandOf(const std::string& name);
+    Island& islandFor(Session& session, const std::string& name);  // finds or makes one
+    bool skyMayEdit(const std::string& name, int x, int z) const;
+    void skyHome(int id, const std::string& name);
+    void skySendIslands(int id, const std::string& name);
+    bool skyCommand(Session& session, int id, const std::string& name, const std::string& text);
+    void skyVoid(double now);
+    // Skyblock (guest): where this player may build
+    std::vector<std::array<int, 3>> myIslands_;  // x, z, radius
 
     Role role_ = Role::None;
     JoinState joinState_ = JoinState::Idle;

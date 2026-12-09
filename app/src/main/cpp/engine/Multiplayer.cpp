@@ -391,6 +391,7 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
                     alive = false;
                     break;
                 }
+                if (skyblock_) islandFor(session, name);  // their island is in the world they download
                 sendWorld(session, *peer.conn, peer.id);
                 // Who is already here: the host and the other players.
                 peer.conn->send(Join, joinOf(0, name_, slim_, skin_));
@@ -401,6 +402,11 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
                 addPlayer(peer.id, name, slim, skin);
                 messages_.push_back(name);
                 messages_.back().insert(0, "+");
+                if (skyblock_) {
+                    skySendIslands(peer.id, name);
+                    skyHome(peer.id, name);
+                    sendTo(peer.id, ChatMsg, net::Writer().str("[Skyblock] Vítej na svém ostrově! Příkazy: /is help"));
+                }
             } else if (pk.type == Pose && peer.joined) {
                 handlePose(r, peer.id);
                 net::Writer w;
@@ -443,6 +449,7 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
                 std::string text = r.str().substr(0, 200);
                 Player* from = player(peer.id);
                 if (!r.ok() || text.empty() || !from) continue;
+                if (skyblock_ && text[0] == '/' && skyCommand(session, peer.id, from->name, text)) continue;
                 std::string line = "<" + from->name + "> " + text;
                 messages_.push_back("#" + line);
                 broadcast(ChatMsg, net::Writer().str(line), peer.id);
@@ -450,7 +457,8 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
                 int dim = r.u8(), x = r.i32(), y = r.u8(), z = r.i32();
                 ItemId id = r.u16();
                 if (!r.ok()) continue;
-                if (dim == 0 && rules_.protects(x, z)) {
+                const Player* who = player(peer.id);
+                if (dim == 0 && (rules_.protects(x, z) || (skyblock_ && (!who || !skyMayEdit(who->name, x, z))))) {
                     // Only the host builds around the spawn: put the block back for the guest.
                     const ItemId keep = session.worldAt(0).getBlock(x, y, z);
                     peer.conn->send(Block, net::Writer().u8(0).i32(x).u8((uint8_t)y).i32(z).u16(keep));
@@ -479,6 +487,7 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
             --i;
         }
     }
+    if (skyblock_) skyVoid(now);
     // Everyone sees the same sky: the time of day and the weather, every two seconds.
     if ((timeTimer_ += dt) >= 2.0f) {
         timeTimer_ = 0;
@@ -687,6 +696,21 @@ void Multiplayer::clientUpdate(Session* session, float dt, double now) {
                 }
                 break;
             }
+            case TeleportMsg: {
+                const Vec3 to{r.f32(), r.f32(), r.f32()};
+                if (r.ok() && session && std::isfinite(to.x) && std::isfinite(to.y) && std::isfinite(to.z)) {
+                    if (session->dimIndex() != 0) session->teleportToSpawn();  // back to the Overworld first
+                    session->teleport(to);
+                }
+                break;
+            }
+            case IslandMsg: {
+                const int n = r.u8();
+                std::vector<std::array<int, 3>> got;
+                for (int k = 0; k < n; ++k) got.push_back({r.i32(), r.i32(), (int)r.u16()});
+                if (r.ok()) myIslands_ = got;
+                break;
+            }
             case Kick:
                 error_ = r.str();
                 if (error_.empty()) error_ = "Odpojeno";
@@ -727,12 +751,20 @@ void Multiplayer::attach(Session& session) {
         rules_.spawnX = spawn.x;
         rules_.spawnZ = spawn.z;
         session.onRemoteKill = [this](int killer, const std::vector<std::pair<ItemId, int>>& drops) { gifts_.emplace_back(killer, drops); };
+        if (session.worldAt(0).config().skyblock) skyStart(session);
     } else {
         // A guest: the host's mobs, the host's rules around the spawn.
         session.mobsFromHost = true;
         session.mobs().mobs().clear();
         Session* s = &session;
-        session.canEdit = [this, s](int x, int, int z) { return s->dimIndex() != 0 || !rules_.protects(x, z); };
+        const bool sky = session.worldAt(0).config().skyblock;
+        session.canEdit = [this, s, sky](int x, int, int z) {
+            if (s->dimIndex() != 0) return true;
+            if (!sky) return !rules_.protects(x, z);
+            for (const auto& is : myIslands_)  // Skyblock: only on our own islands
+                if (std::abs(x - is[0]) <= is[2] && std::abs(z - is[1]) <= is[2]) return true;
+            return false;
+        };
         session.onHitRemoteMob = [this](uint32_t uid, float damage) { mobHits_.emplace_back(uid, damage); };
     }
     Session* s = &session;

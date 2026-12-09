@@ -1732,7 +1732,7 @@ void Session::tickLiquid(int d, int x, int y, int z) {
     auto harden = [&](int lx, int ly, int lz) {
         const bool source = !flow_[d].count(cellKey(lx, ly, lz));
         flow_[d].erase(cellKey(lx, ly, lz));
-        w.setBlock(lx, ly, lz, source ? OBSIDIAN : COBBLESTONE);
+        w.setBlock(lx, ly, lz, source ? OBSIDIAN : generatorBlock && d == 0 ? generatorBlock(lx, lz) : COBBLESTONE);
         sound(Sound::LavaCool);
     };
     for (int k = 0; k < 6; ++k) {
