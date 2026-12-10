@@ -2083,6 +2083,12 @@ void Game::submitChat(const std::string& raw) {
             addChat(trf("Hráči ({0}): {1}", {std::to_string(1 + session_->remotePlayers.size()), names}));
             return;
         }
+        // 4.0 Skyblock: the island commands are the server's (sent to it like chat, answered by it).
+        if (lan_.role() == Multiplayer::Role::Client && session_->worldAt(0).config().skyblock &&
+            (cmd == "is" || cmd == "island" || cmd == "hub" || cmd == "spawn")) {
+            lan_.sendChat(text);
+            return;
+        }
         const bool cheats = !session_->survival() || session_->info().allowCommands || profile_.isDeveloper();
         for (const std::string& reply : runCommand(*session_, text, cheats)) addChat(reply);
         return;

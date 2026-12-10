@@ -2465,6 +2465,17 @@ static int testSkyblock() {
     int ores = 0;
     for (int i = 0; i < 2000; ++i) ores += a->generatorBlock(is.x + 2, is.z + 2) != COBBLESTONE;
     CHECK(ores > 10 && ores < 200);
+    // The island commands go to the server and come back as its answer.
+    client.sendChat("/is help");
+    bool answered = false;
+    for (int i = 0; i < 300 && !answered; ++i) {
+        t += 1 / 60.0;
+        host.update(a.get(), 1 / 60.0f, t);
+        client.update(nullptr, 1 / 60.0f, t);
+        for (const std::string& m : client.takeMessages()) answered |= m.find("/is invite") != std::string::npos;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    CHECK(answered);
     client.stop();
     host.stop();
     return 0;
