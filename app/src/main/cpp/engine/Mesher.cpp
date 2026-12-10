@@ -429,6 +429,8 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                                                          : fd.shade * (onEdge ? glow.at(x + fd.dx, y + fd.dy, z + fd.dz) : glow.at(x, y, z));
                             if (isGemOre(id)) block = std::max(block, 0.8f * fd.shade);
                             int tile = tileFor(id, (Face)f);
+                            int pairDx = 0, pairDz = 0;  // 4.0: a large chest's lid and back are one picture across both halves
+                            if (kFeatures310 && isChest(id)) chestPartner(world, wx, y, wz, pairDx, pairDz);
                             if (kFeatures310 && isChest(id)) {
                                 // 3.1.0: the front where the chest looks; a large chest's halves meet at one latch.
                                 const int front = chestFront(world, wx, y, wz);
@@ -468,6 +470,8 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                                 // empty edge of the tile, so the torch looked like a flat plate).
                                 float tp[3] = {p[0], p[1], p[2]};
                                 if (isTorch(id) && id != TORCH) tp[0] += 7 / 16.0f - bx.x0, tp[2] += 7 / 16.0f - bx.z0, tp[1] -= 3 / 16.0f;
+                                if (pairDx && tile != T_CHEST_FRONT_L && tile != T_CHEST_FRONT_R) tp[0] = (tp[0] + (pairDx < 0)) / 2;
+                                if (pairDz && tile != T_CHEST_FRONT_L && tile != T_CHEST_FRONT_R) tp[2] = (tp[2] + (pairDz < 0)) / 2;
                                 float u = axis == 0 ? tp[2] : tp[0], v = axis == 1 ? tp[2] : 1 - std::min(tp[1], 1.0f);
                                 if (f == 2 || f == 5) u = 1 - u;  // north and west faces are seen mirrored
                                 if (f == F_TOP && isBed(id)) {
