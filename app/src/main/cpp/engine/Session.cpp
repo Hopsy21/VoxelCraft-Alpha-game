@@ -32,8 +32,8 @@ void Session::gamepadButton(int button, bool down) {
         case PadB: player_.sneaking = down; break;
         case PadX: padMine = down; break;
         case PadY: padPlace = down; break;
-        case PadLB: if (down) selectedSlot = (selectedSlot + 8) % 9; break;
-        case PadRB: if (down) selectedSlot = (selectedSlot + 1) % 9; break;
+        case PadLB: if (down) selectedSlot() = (selectedSlot() + 8) % 9; break;
+        case PadRB: if (down) selectedSlot() = (selectedSlot() + 1) % 9; break;
         case PadStart: if (down) wantsPause = true; break;
         case PadBack: if (down) wantsInventory = true; break;
         case PadDpadUp: autopilot.moveZ = down ? -1 : 0; break;
