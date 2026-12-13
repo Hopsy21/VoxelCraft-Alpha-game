@@ -136,6 +136,19 @@ public:
         float moveX = 0, moveZ = 0;
         bool jump = false;
     } autopilot;
+    // Physical gamepad (D-pad design): D-pad / left stick move, right stick looks,
+    // A jump, B sneak, X mine, Y place/use, LB/RB hotbar, Start pause, Back inventory.
+    float padLookX = 0, padLookY = 0;
+    bool padMine = false, padPlace = false;
+    float padActionT = 0;
+    void gamepadAxes(float lx, float ly, float rx, float ry) {
+        auto dead = [](float v) { return v > 0.18f || v < -0.18f ? v : 0.0f; };
+        autopilot.moveX = dead(lx);
+        autopilot.moveZ = dead(ly);
+        padLookX = dead(rx);
+        padLookY = dead(ry);
+    }
+    void gamepadButton(int button, bool down);  // button ids in Gamepad.h
 
     bool wantsPause = false;
     bool wantsChat = false;
