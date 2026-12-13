@@ -1,0 +1,102 @@
+name: Rename Cornerstone (one-off)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - name: Rename identifiers and display names only (old worlds and generation untouched)
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess
+          repls = [
+              ("Netherrack", "Cornerrock"), ("netherrack", "cornerrock"), ("NETHERRACK", "CORNERROCK"),
+              ("Netherite", "Cornerite"), ("netherite", "cornerite"), ("NETHERITE", "CORNERITE"),
+              ("CraftingTable", "Workbench"), ("craftingTable", "workbench"),
+              ("CRAFTING_TABLE", "WORKBENCH"), ("crafting_table", "workbench"),
+              ("Glowstone", "Lightstone"), ("glowstone", "lightstone"), ("GLOWSTONE", "LIGHTSTONE"),
+              ("SoulSand", "AshSand"), ("soulSand", "ashSand"),
+              ("SOUL_SAND", "ASH_SAND"), ("soul_sand", "ash_sand"),
+              ("Warped", "Gnarled"), ("warped", "gnarled"), ("WARPED", "GNARLED"),
+              ("Nether", "Cornerstone"), ("nether", "cornerstone"), ("NETHER", "CORNERSTONE"),
+          ]
+          display = [
+              (r"\bNetheru\b", "Cornerstone"), (r"\bNetherem\b", "Cornerstone"),
+              (r"\bNether\b", "Cornerstone"),
+              (r"\bCrafting table\b", "Workbench"), (r"\bcrafting table\b", "workbench"),
+              (r"\bGlowstone\b", "Lightstone"), (r"\bSoul sand\b", "Ash sand"),
+              (r"\bWarped\b", "Gnarled"),
+          ]
+          skip_dirs = (".git/", ".github/", "archived/", "alpha/", "release/", "build/", "trailers/")
+          skip_names = ("Lang.cpp", "CHANGELOG")
+          code_exts = {".cpp", ".h", ".hpp", ".c", ".kt", ".java", ".py", ".js"}
+          text_exts = {".md", ".txt", ".lang", ".html"}
+          files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          def skipped(p):
+              return p.startswith(skip_dirs) or os.path.basename(p).startswith(skip_names)
+          def rename_code(text):
+              parts = re.split(r'("(?:\\.|[^"\\])*")', text)
+              for i, part in enumerate(parts):
+                  if i % 2 == 1:
+                      if "_" in part or "/" in part or "minecraft:" in part:
+                          continue
+                      for a, b in display:
+                          part = re.sub(a, b, part)
+                      parts[i] = part
+                  else:
+                      for a, b in repls:
+                          part = part.replace(a, b)
+                      parts[i] = part
+              return "".join(parts)
+          def rename_text(text):
+              for a, b in display:
+                  text = re.sub(a, b, text)
+              return re.sub(r"\bnether\b", "cornerstone", text)
+          changed = 0
+          for p in files:
+              if skipped(p):
+                  continue
+              ext = os.path.splitext(p)[1]
+              if ext not in code_exts and ext not in text_exts:
+                  continue
+              try:
+                  text = open(p, encoding="utf-8").read()
+              except Exception:
+                  continue
+              new = rename_code(text) if ext in code_exts else rename_text(text)
+              if p.endswith("engine/Game.cpp"):
+                  new = new.replace('kVersion = "3.9.9"', 'kVersion = "4.0.0"')
+              if new != text:
+                  open(p, "w", encoding="utf-8").write(new)
+                  changed += 1
+                  print("changed:", p)
+          print("files changed:", changed)
+          PY
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Android SDK, NDK and CMake
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1"
+      - name: Build check (debug, no release APK touched)
+        run: ./gradlew :app:assembleNormalDebug
+      - name: Commit and push, then remove this workflow
+        run: |
+          rm .github/workflows/rename-cornerstone.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Cornerstone in code and display names; old world keys and generation unchanged"
+          git push
