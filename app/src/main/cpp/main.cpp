@@ -12,6 +12,7 @@
 #include <string>
 
 #include "engine/Game.h"
+#include "engine/Gamepad.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "VoxelCraft", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "VoxelCraft", __VA_ARGS__)
@@ -152,11 +153,47 @@ int32_t onInput(android_app* android, AInputEvent* event) {
                 callActivity(android, "typerKey", "(I)V", [code](JNIEnv* env, jobject obj, jmethodID m) { env->CallVoidMethod(obj, m, (jint)code); });
             return 1;
         }
-        if (code != AKEYCODE_BACK) return 0;
-        if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_UP) ++g_backRequests;
+        
+        if (code == AKEYCODE_BACK) { if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_UP) ++g_backRequests; return 1; }
+    }
+    // Physical gamepad buttons (D-pad design, Gamepad.h).
+    if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
+        const int32_t act = AKeyEvent_getAction(event);
+        if (act == AKEY_EVENT_ACTION_MULTIPLE) return 1;
+        int pad = -1;
+        switch (AKeyEvent_getKeyCode(event)) {
+            case AKEYCODE_BUTTON_A: pad = vc::PadA; break;
+            case AKEYCODE_BUTTON_B: pad = vc::PadB; break;
+            case AKEYCODE_BUTTON_X: pad = vc::PadX; break;
+            case AKEYCODE_BUTTON_Y: pad = vc::PadY; break;
+            case AKEYCODE_BUTTON_L1: pad = vc::PadLB; break;
+            case AKEYCODE_BUTTON_R1: pad = vc::PadRB; break;
+            case AKEYCODE_BUTTON_START: pad = vc::PadStart; break;
+            case AKEYCODE_BUTTON_SELECT: pad = vc::PadBack; break;
+            case AKEYCODE_DPAD_UP: pad = vc::PadDpadUp; break;
+            case AKEYCODE_DPAD_DOWN: pad = vc::PadDpadDown; break;
+            case AKEYCODE_DPAD_LEFT: pad = vc::PadDpadLeft; break;
+            case AKEYCODE_DPAD_RIGHT: pad = vc::PadDpadRight; break;
+            default: break;
+        }
+        if (pad < 0) return 0;
+        if (vc::Game* game = g_game) game->onGamepadButton(pad, act == AKEY_EVENT_ACTION_DOWN);
         return 1;
     }
     if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION) return 0;
+    // Gamepad sticks and D-pad hat: left moves, right looks.
+    if ((AInputEvent_getSource(event) & AINPUT_SOURCE_JOYSTICK) == AINPUT_SOURCE_JOYSTICK) {
+        float lx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_X, 0);
+        float ly = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Y, 0);
+        const float hatX = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_X, 0);
+        const float hatY = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_Y, 0);
+        if (hatX != 0.0f) lx = hatX;
+        if (hatY != 0.0f) ly = hatY;
+        const float rx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Z, 0);
+        const float ry = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RZ, 0);
+        if (vc::Game* game = g_game) game->onGamepadAxes(lx, ly, rx, ry);
+        return 1;
+    }
     int32_t action = AMotionEvent_getAction(event);
     int32_t masked = action & AMOTION_EVENT_ACTION_MASK;
     size_t index = (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
