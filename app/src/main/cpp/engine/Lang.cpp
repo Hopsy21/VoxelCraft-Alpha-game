@@ -54,8 +54,9 @@ namespace {
 // 2.9.0 (on the way to 3.0.0): the Cornerstone Dimension is its own place: no "Nether" left in what the player
 // reads. Whole phrases first, then the single words, per language.
 std::string cornerstoneWords(std::string s) {
-    if (!kFeatures290 || s.find("ether") == std::string::npos && s.find("езер") == std::string::npos) return s;
+    if (!kFeatures290) return s;  // own VoxelCraft block names below
     static const std::vector<std::pair<std::string, std::string>> kCs = {
+        {"Karmínová prkna", "Žhavá prkna"}, {"Karmínový kmen", "Žhavý kmen"}, {"Karmínové kořeny", "Žhavé kořeny"}, {"Karmínový kámen", "Žhavý kámen"}, {"Hlava Karmínového muže", "Hlava žhavého muže"}, {"Příkazový blok", "Řídicí blok"}, {"Blok struktur", "Stavební šablona"}, {"Bariéra", "Neviditelná zeď"}, {"Líheň příšer", "Líheň tvorů"}, {"Měděný mech", "Bronzový mech"}, {"Krápníkový blok", "Jeskynní kámen"}, {"Špičatý krápník", "Jeskynní hrot"},
         {"Netherrackové schody", "Schody z úhelného kamene"}, {"Netherracková deska", "Deska z úhelného kamene"},
         {"Netherová křemenná ruda", "Úhelná křemenná ruda"}, {"Netherová tráva", "Úhelná tráva"}, {"Netherové výhonky", "Úhelné výhonky"},
         {"netherové pevnosti", "pevnosti úhelného kamene"}, {"nether cihel", "cihel úhelného kamene"}, {"Poutník Netheru", "Poutník úhelného kamene"},
@@ -64,6 +65,7 @@ std::string cornerstoneWords(std::string s) {
         {"Netherový", "Úhelný"}, {"Netherová", "Úhelná"}, {"Netherové", "Úhelné"}, {"Netheru", "dimenze úhelného kamene"},
         {"Nether", "Dimenze úhelného kamene"}, {"nether,", "úhelný kámen,"}};
     static const std::vector<std::pair<std::string, std::string>> kEn = {
+        {"Crimson Planks", "Ember Planks"}, {"Crimson Log", "Ember Log"}, {"Crimson Roots", "Ember Roots"}, {"Crimson Stone", "Ember Stone"}, {"Command Block", "Control Block"}, {"Structure Block", "Building Template"}, {"Mob Spawner", "Creature Nest"}, {"Copper Moss", "Bronze Moss"}, {"Dripstone Block", "Cave Stone Block"}, {"Pointed Dripstone", "Cave Spike"}, {"Cobblestone", "Rough Stone"}, {"Farmland", "Tilled Soil"}, {"Jack o'Lantern", "Glowing Pumpkin"}, {"Barrier", "Invisible Wall"},
         {"Entering the Nether", "Entering the Cornerstone Dimension"}, {"the Nether", "the Cornerstone Dimension"},
         {"Netherperk", "Cornerperk"}, {"Netherrack", "Cornerstone Rock"}, {"Nether quartz", "Cornerstone quartz"}, {"nether brick", "cornerstone brick"},
         {"Nether", "Cornerstone"}, {"nether,", "cornerstone,"}};
