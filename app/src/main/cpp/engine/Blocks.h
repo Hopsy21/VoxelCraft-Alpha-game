@@ -136,7 +136,9 @@ enum BlockId : uint16_t {
     OAK_TRAPDOOR = 63,  // 63..78
     // Update 1.1.0: the new Nether, the Crimson Void, mobs and beds
     NETHER_GRASS = 6,
+    CORNERSTONE_GRASS = NETHER_GRASS,
     NETHER_SPROUTS = 8,
+    CORNERSTONE_SPROUTS = NETHER_SPROUTS,
     VOID_STONE = 10,
     VOID_GRASS = 14,
     VOID_LOG = 19,
@@ -155,6 +157,7 @@ enum BlockId : uint16_t {
     TNT = 30,
     NUKE_TNT = 32,           // Halloween addon
     NETHERPERK_LOG = 33,
+    CORNERPERK_LOG = NETHERPERK_LOG,
     NETHERPERK_CAP = 34,     // the glowing crown of a netherperk tree
     NETHERPERK_PLANKS = 36,
     VOID_PLANKS = 39,
