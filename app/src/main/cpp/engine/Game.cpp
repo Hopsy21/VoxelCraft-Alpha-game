@@ -3142,7 +3142,7 @@ void Game::worldListScreen() {
         if (ry < listY || ry + rowH > listY + listH + 1) continue;  // rows outside the list are skipped
         const WorldInfo& wi = worlds_[i];
         float rx = x + 2, rw = w - 4;
-        const float actions = multi ? 0 : 54;
+        const float actions = multi ? 0 : 78;  // B (backup) + E (edit) + X (delete) in the list
         bool down = ui_.held(rx, ry, rw - actions, rowH - 2);
         ui_.frame(rx, ry, rw, rowH - 2, down ? kButtonDown : kButton, kSeparator);
         // World "icon": a grass block like in the mock-up.
@@ -3154,7 +3154,12 @@ void Game::worldListScreen() {
             ui_.frame(rx + rw - 6 - hw, ry + 6, hw, 20, down ? kButtonDown : kGreen, kGreenBorder);
             ui_.textCentered(rx + rw - 6 - hw / 2, ry + 12, "Hostovat", kTextBright);
         } else {
-            if (ui_.button(rx + rw - 50, ry + (rowH - 2 - 20) / 2, 20, 20, "E")) {
+            if (ui_.button(rx + rw - 74, ry + (rowH - 2 - 20) / 2, 20, 20, "B")) {
+                    backupWorld(wi.folder, dataDir_ + "/backups", 3);
+                    toast_ = "Záloha světa uložena";
+                    return;
+                }
+                if (ui_.button(rx + rw - 50, ry + (rowH - 2 - 20) / 2, 20, 20, "E")) {
                 if (loadLevel(wi.folder, editInfo_, editPlayer_)) {
                     editGen_ = loadGenerator(wi.folder);
                     setScreen(Screen::EditWorld);
