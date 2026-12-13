@@ -4712,7 +4712,7 @@ void Session::update(float dt, double time, float guiW, float guiH, const Settin
         padActionT = 0.22f;
         if (RayHit hit = pick(guiW / 2, guiH / 2); hit.hit) {
             if (padMine) breakBlock(hit);
-            else useItem(hit, true);
+            else useItem(hit);
         }
     }
     moveX = std::clamp(moveX, -1.0f, 1.0f);
