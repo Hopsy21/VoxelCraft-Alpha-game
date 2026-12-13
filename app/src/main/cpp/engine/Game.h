@@ -42,7 +42,7 @@ public:
     bool onSurfaceCreated();
     void onSurfaceDestroyed();
     void onResize(int width, int height);
-    void onTouch(TouchAction action, int id, float x, float y, float pressure = 1.0f);
+    void onTouch(int id, TouchAction action, float x, float y, double t);
     // Physical gamepad (D-pad design, Gamepad.h): forwarded to the session.
     void onGamepadButton(int button, bool down) { if (session_) session_->gamepadButton(button, down); }
     void onGamepadAxes(float lx, float ly, float rx, float ry) { if (session_) session_->gamepadAxes(lx, ly, rx, ry); }
