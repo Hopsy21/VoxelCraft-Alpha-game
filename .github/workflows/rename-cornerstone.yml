@@ -37,7 +37,7 @@ jobs:
           ]
           skip_dirs = (".git/", ".github/", "archived/", "alpha/", "release/", "build/", "trailers/")
           skip_names = ("Lang.cpp", "CHANGELOG")
-          code_exts = {".cpp", ".h", ".hpp", ".c", ".kt", ".java", ".py", ".js"}
+          code_exts = {".cpp", ".h", ".hpp", ".c", ".inc", ".inl", ".kt", ".java", ".py", ".js"}
           text_exts = {".md", ".txt", ".lang", ".html"}
           files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
           def skipped(p):
