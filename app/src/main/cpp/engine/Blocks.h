@@ -87,13 +87,16 @@ enum BlockId : uint16_t {
     BRICKS = 45,
     OBSIDIAN = 49,
     CRAFTING_TABLE = 58,
+    WORKBENCH = CRAFTING_TABLE,  // VoxelCraft name
     FURNACE = 61,
     LIT_FURNACE = 62,
     NETHERRACK = 87,
+    CORNERROCK = NETHERRACK,  // VoxelCraft name
     WHEAT_CROP2 = 88,   // 1.3.0 (was soul sand before 1.2.0)
     WHEAT_RIPE = 89,    // 1.3.0 (was glowstone)
     PORTAL = 90,
     NETHER_BRICK = 112,
+    CORNERSTONE_BRICK = NETHER_BRICK,  // VoxelCraft name
     HAY_BALE = 153,     // 1.3.0 (was nether quartz ore)
     // Building blocks (1.0)
     SANDSTONE = 24,
