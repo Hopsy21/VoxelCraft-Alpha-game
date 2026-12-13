@@ -26,7 +26,7 @@ Everything is our own: the engine, the textures (drawn by the game's code), the 
 **No textures, sounds, music or code from Mojang.** VoxelCraft is an independent game, not connected with Mojang or Microsoft.
 
 - 🌍 Endless worlds, 192 blocks tall, 8 biomes, villages, metro lines and 22 structures
-- 🔥 Four dimensions: Overworld, the fiery dimension, Crimson Void and Celestial Reach
+- 🔥 Four dimensions: Overworld, Cornerstone, Crimson Void and Celestial Reach
 - 👹 Bosses: the Crimson Man and the Sky Guardian
 - ⛏️ Survival, Creative and Retro (the old world generation)
 - 🚇 Trains and a speaking metro
@@ -45,6 +45,11 @@ Everything is our own: the engine, the textures (drawn by the game's code), the 
 Updates never change your old worlds: new content appears only in newly generated land.
 
 ## 🆕 Latest
+
+**4.0.0**
+- Multiplayer in the normal edition: LAN host/join and relay rooms with codes, chat (both players on the same version)
+- Large chests side by side stay separate pairs; the large chest reads as one block
+- Cornerstone is the fiery dimension's name
 
 **3.1.0 Preview (build 11)**
 - New **Voxel** font: bold pixel letters with lowercase
