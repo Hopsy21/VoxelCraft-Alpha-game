@@ -2,6 +2,7 @@
 #include <set>
 #include <tuple>
 #include "Session.h"
+#include "Gamepad.h"
 
 #include <filesystem>
 #include <fstream>
@@ -24,6 +25,24 @@
 #include "Structure.h"
 
 namespace vc {
+
+void Session::gamepadButton(int button, bool down) {
+    switch (button) {
+        case PadA: autopilot.jump = down; break;
+        case PadB: player_.sneaking = down; break;
+        case PadX: padMine = down; break;
+        case PadY: padPlace = down; break;
+        case PadLB: if (down) selectedSlot = (selectedSlot + 8) % 9; break;
+        case PadRB: if (down) selectedSlot = (selectedSlot + 1) % 9; break;
+        case PadStart: if (down) wantsPause = true; break;
+        case PadBack: if (down) wantsInventory = true; break;
+        case PadDpadUp: autopilot.moveZ = down ? -1 : 0; break;
+        case PadDpadDown: autopilot.moveZ = down ? 1 : 0; break;
+        case PadDpadLeft: autopilot.moveX = down ? -1 : 0; break;
+        case PadDpadRight: autopilot.moveX = down ? 1 : 0; break;
+        default: break;
+    }
+}
 
 namespace {
 constexpr double kHoldToBreak = 0.3;    // creative: a finger must rest this long before breaking
@@ -4683,6 +4702,19 @@ void Session::update(float dt, double time, float guiW, float guiH, const Settin
     moveX += autopilot.moveX;
     moveZ += autopilot.moveZ;
     jump = jump || autopilot.jump;
+    // Physical gamepad: right stick looks, X mines and Y places at the crosshair.
+    if (padLookX != 0 || padLookY != 0) {
+        player_.yaw += padLookX * dt * 2.6f;
+        player_.pitch = std::clamp(player_.pitch - padLookY * dt * 2.2f, -1.55f, 1.55f);
+    }
+    padActionT -= dt;
+    if ((padMine || padPlace) && padActionT <= 0) {
+        padActionT = 0.22f;
+        if (RayHit hit = pick(guiW / 2, guiH / 2); hit.hit) {
+            if (padMine) breakBlock(hit);
+            else useItem(hit, true);
+        }
+    }
     moveX = std::clamp(moveX, -1.0f, 1.0f);
     moveZ = std::clamp(moveZ, -1.0f, 1.0f);
     if (kFeatures310 && !oldMode()) {
