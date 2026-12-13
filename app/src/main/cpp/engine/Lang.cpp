@@ -69,7 +69,8 @@ std::string cornerstoneWords(std::string s) {
         {"Entering the Nether", "Entering the Cornerstone Dimension"}, {"the Nether", "the Cornerstone Dimension"},
         {"Netherperk", "Cornerperk"}, {"Netherrack", "Cornerstone Rock"}, {"Nether quartz", "Cornerstone quartz"}, {"nether brick", "cornerstone brick"},
         {"Nether", "Cornerstone"}, {"nether,", "cornerstone,"}};
-    static const std::vector<std::pair<std::string, std::string>> kOther = {{"Netherrack", "Cornerstone"}, {"Nether", "Cornerstone"}, {"Незер", "Краеугольный камень"}};
+    static const std::vector<std::pair<std::string, std::string>> kOther = {
+        {"Crimson Planks", "Ember Planks"}, {"Crimson Log", "Ember Log"}, {"Crimson Roots", "Ember Roots"}, {"Crimson Stone", "Ember Stone"}, {"Command Block", "Control Block"}, {"Structure Block", "Building Template"}, {"Mob Spawner", "Creature Nest"}, {"Copper Moss", "Bronze Moss"}, {"Dripstone Block", "Cave Stone Block"}, {"Pointed Dripstone", "Cave Spike"}, {"Cobblestone", "Rough Stone"}, {"Farmland", "Tilled Soil"}, {"Jack o'Lantern", "Glowing Pumpkin"}, {"Barrier", "Invisible Wall"},{"Netherrack", "Cornerstone"}, {"Nether", "Cornerstone"}, {"Незер", "Краеугольный камень"}};
     const auto& list = g_language == Language::Czech ? kCs : g_language == Language::English ? kEn : kOther;
     for (const auto& [from, to] : list)
         for (size_t p = s.find(from); p != std::string::npos; p = s.find(from, p + to.size())) {
