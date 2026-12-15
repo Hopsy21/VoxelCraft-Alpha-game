@@ -26,20 +26,20 @@
 
 namespace vc {
 
-void Session::gamepadButton(int button, bool down) {
-    switch (button) {
-        case PadA: autopilot.jump = down; break;
-        case PadB: player_.sneaking = down; break;
-        case PadX: padMine = down; break;
-        case PadY: padPlace = down; break;
-        case PadLB: if (down) selectedSlot() = (selectedSlot() + 8) % 9; break;
-        case PadRB: if (down) selectedSlot() = (selectedSlot() + 1) % 9; break;
-        case PadStart: if (down) wantsPause = true; break;
-        case PadBack: if (down) wantsInventory = true; break;
-        case PadDpadUp: autopilot.moveZ = down ? -1 : 0; break;
-        case PadDpadDown: autopilot.moveZ = down ? 1 : 0; break;
-        case PadDpadLeft: autopilot.moveX = down ? -1 : 0; break;
-        case PadDpadRight: autopilot.moveX = down ? 1 : 0; break;
+void Session::gamepadAction(int action, bool down) {
+    switch (action) {
+        case ActJump: padJump = down; break;
+        case ActSneak: if (down) player_.sneaking = !player_.sneaking; break;  // like the touch sneak button: on / off
+        case ActMine: padMine = down; break;
+        case ActPlace: padPlace = down; if (down) padActionT = 0; break;
+        case ActPrevSlot: if (down) selectedSlot() = (selectedSlot() + 8) % 9; break;
+        case ActNextSlot: if (down) selectedSlot() = (selectedSlot() + 1) % 9; break;
+        case ActPause: if (down) wantsPause = true; break;
+        case ActInventory: if (down) wantsInventory = true; break;
+        case ActForward: padKeyZ = down ? -1 : (padKeyZ < 0 ? 0 : padKeyZ); break;
+        case ActBackward: padKeyZ = down ? 1 : (padKeyZ > 0 ? 0 : padKeyZ); break;
+        case ActLeft: padKeyX = down ? -1 : (padKeyX < 0 ? 0 : padKeyX); break;
+        case ActRight: padKeyX = down ? 1 : (padKeyX > 0 ? 0 : padKeyX); break;
         default: break;
     }
 }
@@ -4702,10 +4702,14 @@ void Session::update(float dt, double time, float guiW, float guiH, const Settin
     moveX += autopilot.moveX;
     moveZ += autopilot.moveZ;
     jump = jump || autopilot.jump;
+    // Physical gamepad: the left stick, or the buttons set to move, and the jump button.
+    moveX = std::clamp(moveX + padStickX + (float)padKeyX, -1.0f, 1.0f);
+    moveZ = std::clamp(moveZ + padStickZ + (float)padKeyZ, -1.0f, 1.0f);
+    jump = jump || padJump;
     // Physical gamepad: right stick looks, X mines and Y places at the crosshair.
     if (padLookX != 0 || padLookY != 0) {
-        player_.yaw += padLookX * dt * 2.6f;
-        player_.pitch = std::clamp(player_.pitch - padLookY * dt * 2.2f, -1.55f, 1.55f);
+        player_.yaw += padLookX * dt * 2.6f * padLookSpeed;
+        player_.pitch = std::clamp(player_.pitch - padLookY * dt * 2.2f * padLookSpeed, -1.55f, 1.55f);
     }
     padActionT -= dt;
     if (padMine) {

@@ -143,14 +143,18 @@ public:
     float padActionT = 0;
     float padDigT = 0;                  // how long X has dug at padDigAt
     std::array<int, 3> padDigAt{};
+    float padStickX = 0, padStickZ = 0, padLookSpeed = 1;
+    int padKeyX = 0, padKeyZ = 0;
+    bool padJump = false;
     void gamepadAxes(float lx, float ly, float rx, float ry) {
         auto dead = [](float v) { return v > 0.18f || v < -0.18f ? v : 0.0f; };
-        autopilot.moveX = dead(lx);
-        autopilot.moveZ = dead(ly);
+        padStickX = dead(lx);
+        padStickZ = dead(ly);
         padLookX = dead(rx);
         padLookY = dead(ry);
     }
-    void gamepadButton(int button, bool down);  // button ids in Gamepad.h
+    void gamepadAction(int action, bool down);  // PadAction in Gamepad.h
+  // button ids in Gamepad.h
 
     bool wantsPause = false;
     bool wantsChat = false;

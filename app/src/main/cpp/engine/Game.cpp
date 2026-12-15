@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "Gamepad.h"
 #include "third_party/stb/stb_image.h"  // implementation lives in TexturePack.cpp
 #include "VcBuiltin.h"
 #include "VcData.h"
@@ -3589,10 +3590,10 @@ void Game::settingsScreen() {
     // 1.5.7: graphics and shaders have a tab of their own, shown after Video.
     // 2.2.0: "Display" (HUD, map, letters) has a tab of its own so no list runs over Back.
     // 3.1.0: "Testing new features" gathers the trial switches that crowded Video and Display.
-    const char* tabs[] = {"Dotyk", "Video", "Zvuk", "Profil", "Globální zdroje", "Grafika", "Zobrazení", "Testování novinek"};
+    const char* tabs[] = {"Dotyk", "Video", "Zvuk", "Profil", "Globální zdroje", "Grafika", "Zobrazení", "Testování novinek", "Ovladač"};
     // 3.5.0: VoxelCraft Tester has no Testing tab; its switches sit in Video and Display as in IMGMINE's builds.
-    const int order8[] = {0, 1, 5, 6, 7, 2, 3, 4}, order7[] = {0, 1, 5, 6, 2, 3, 4};
-    const int nTabs = kNoTestingTab ? 7 : 8;
+    const int order8[] = {0, 8, 1, 5, 6, 7, 2, 3, 4}, order7[] = {0, 8, 1, 5, 6, 2, 3, 4};  // 4.0: the gamepad tab after Touch
+    const int nTabs = kNoTestingTab ? 8 : 9;
     const int* order = kNoTestingTab ? order7 : order8;
     if (kNoTestingTab && settingsTab_ == 7) settingsTab_ = 1;
     const float tabW = std::min(150.0f, std::floor(w * 0.3f));
@@ -3602,7 +3603,7 @@ void Game::settingsScreen() {
 
     float px = x + tabW + 8, pw = w - tabW - 8;
     ui_.frame(px, y, pw, h - 4, kPanelInner, kSeparator);
-    const char* titles[] = {"Nastavení dotyku", "Nastavení videa", "Zvuk", "Profil", "Globální zdroje", "Grafika a shadery", "Zobrazení a HUD", "Testování nových funkcí"};
+    const char* titles[] = {"Nastavení dotyku", "Nastavení videa", "Zvuk", "Profil", "Globální zdroje", "Grafika a shadery", "Zobrazení a HUD", "Testování nových funkcí", "Nastavení ovladače"};
     ui_.text(px + 8, y + 7, titles[settingsTab_], kTitle, 1, false);
 
     // 3.0.2 test: the rows scroll (drag them) when they do not fit above Back, so none go off a small screen.
@@ -3654,6 +3655,27 @@ void Game::settingsScreen() {
         v = (settings_.buttonScale - 0.6f) / 1.0f;
         if (slider("Velikost tlačítek", std::to_string((int)std::round(settings_.buttonScale * 100)) + " %", v))
             settings_.buttonScale = 0.6f + v;
+    } else if (settingsTab_ == 8) {
+        // 4.0: a physical gamepad: what each button does (tap the action to change it).
+        const bool recent = lastPadButton_ >= 0 && now_ - lastPadAt_ < 4;
+        row(recent ? trf("Stisknuto: {0}", {tr(padButtonName(lastPadButton_))}) : std::string(tr("Stiskni tlačítko na ovladači")),
+            tr("ukáže se, které to je, a jeho řádek svítí"));
+        endRow();
+        for (int b = 0; b < kPadButtons; ++b) {
+            const bool lit = recent && lastPadButton_ == b;
+            if (lit) ui_.frame(px + 4, ry, pw - 8, rowH - 1, {0.25f, 0.45f, 0.2f, 1}, {0.4f, 0.8f, 0.3f, 1});
+            row(tr(padButtonName(b)), "");
+            if (ui_.button(cx - 120, ry + 2, 120, 18, padActionName(settings_.padMap[b]))) settings_.padMap[b] = (settings_.padMap[b] + 1) % kPadActions;
+            endRow();
+        }
+        float v = (settings_.padLookSpeed - 0.25f) / 2.75f;
+        if (slider("Rychlost rozhlížení", std::to_string((int)std::round(settings_.padLookSpeed * 100)) + " %", v))
+            settings_.padLookSpeed = 0.25f + v * 2.75f;
+        check("Invertovat osu Y (pravá páčka)", "", settings_.padInvertY);
+        row("Výchozí rozložení", "");
+        if (ui_.button(cx - 100, ry + 2, 100, 18, "Obnovit"))
+            for (int b = 0; b < kPadButtons; ++b) settings_.padMap[b] = defaultPadAction(b);
+        endRow();
     } else if (settingsTab_ == 1) {
         row("Velikost GUI", "");
         std::string scale = settings_.guiScale == 0 ? tr("Automaticky") : std::to_string(settings_.guiScale) + "x";
@@ -7664,5 +7686,26 @@ void Game::clearPlatformCallbacks() {
     onPlayFile = nullptr, onPlaySound = nullptr, onMusicVolume = nullptr, onPlayMusic = nullptr, onPlayVideo = nullptr;
     onImportSkin = nullptr, onLanguage = nullptr, onLanActive = nullptr, onPasswordPrompt = nullptr;
     onImportStructure = nullptr, onImportWorld = nullptr, onExportWorld = nullptr, onMinimize = nullptr, onServerState = nullptr;
+}
+}  // namespace vc
+
+namespace vc {
+void Game::onGamepadButton(int button, bool down) {
+    if (button < 0 || button >= kPadButtons) return;
+    if (down) lastPadButton_ = button, lastPadAt_ = now_;
+    const int action = settings_.padMap[button];
+    if (screen_ != Screen::Playing) {
+        // In the menus: the pause button (or B) goes back.
+        if (down && (action == ActPause || button == PadB)) onBack();
+        return;
+    }
+    if (action == ActChat) {
+        if (down) setScreen(Screen::Chat);
+        return;
+    }
+    if (session_) {
+        session_->padLookSpeed = settings_.padLookSpeed;
+        session_->gamepadAction(action, down);
+    }
 }
 }  // namespace vc

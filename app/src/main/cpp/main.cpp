@@ -174,6 +174,10 @@ int32_t onInput(android_app* android, AInputEvent* event) {
             case AKEYCODE_DPAD_DOWN: pad = vc::PadDpadDown; break;
             case AKEYCODE_DPAD_LEFT: pad = vc::PadDpadLeft; break;
             case AKEYCODE_DPAD_RIGHT: pad = vc::PadDpadRight; break;
+            case AKEYCODE_BUTTON_L2: pad = vc::PadLT; break;
+            case AKEYCODE_BUTTON_R2: pad = vc::PadRT; break;
+            case AKEYCODE_BUTTON_THUMBL: pad = vc::PadL3; break;
+            case AKEYCODE_BUTTON_THUMBR: pad = vc::PadR3; break;
             default: break;
         }
         if (pad < 0) return 0;
@@ -187,11 +191,19 @@ int32_t onInput(android_app* android, AInputEvent* event) {
         float ly = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Y, 0);
         const float hatX = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_X, 0);
         const float hatY = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_Y, 0);
-        if (hatX != 0.0f) lx = hatX;
-        if (hatY != 0.0f) ly = hatY;
         const float rx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Z, 0);
         const float ry = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RZ, 0);
-        if (vc::Game* game = g_game) game->onGamepadAxes(lx, ly, rx, ry);
+        if (vc::Game* game = g_game) {
+            game->onGamepadAxes(lx, ly, rx, ry);
+            // Triggers that report as axes (most pads) press LT / RT; the D-pad as a hat presses the D-pad buttons.
+            static bool held[6] = {};
+            const float lt = std::max(AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_LTRIGGER, 0), AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_BRAKE, 0));
+            const float rt = std::max(AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RTRIGGER, 0), AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_GAS, 0));
+            const bool now[6] = {lt > 0.5f, rt > 0.5f, hatY < -0.5f, hatY > 0.5f, hatX < -0.5f, hatX > 0.5f};
+            const int ids[6] = {vc::PadLT, vc::PadRT, vc::PadDpadUp, vc::PadDpadDown, vc::PadDpadLeft, vc::PadDpadRight};
+            for (int i = 0; i < 6; ++i)
+                if (now[i] != held[i]) held[i] = now[i], game->onGamepadButton(ids[i], now[i]);
+        }
         return 1;
     }
     int32_t action = AMotionEvent_getAction(event);
