@@ -149,7 +149,7 @@ public:
     void gamepadAxes(float lx, float ly, float rx, float ry) {
         auto dead = [](float v) { return v > 0.18f || v < -0.18f ? v : 0.0f; };
         padStickX = dead(lx);
-        padStickZ = dead(ly);
+        padStickZ = -dead(ly);  // the stick pushed up is -1, forward is +Z
         padLookX = dead(rx);
         padLookY = dead(ry);
     }

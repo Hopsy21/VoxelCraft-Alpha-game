@@ -36,8 +36,8 @@ void Session::gamepadAction(int action, bool down) {
         case ActNextSlot: if (down) selectedSlot() = (selectedSlot() + 1) % 9; break;
         case ActPause: if (down) wantsPause = true; break;
         case ActInventory: if (down) wantsInventory = true; break;
-        case ActForward: padKeyZ = down ? -1 : (padKeyZ < 0 ? 0 : padKeyZ); break;
-        case ActBackward: padKeyZ = down ? 1 : (padKeyZ > 0 ? 0 : padKeyZ); break;
+        case ActForward: padKeyZ = down ? 1 : (padKeyZ > 0 ? 0 : padKeyZ); break;  // forward is +Z here (as dragging up)
+        case ActBackward: padKeyZ = down ? -1 : (padKeyZ < 0 ? 0 : padKeyZ); break;
         case ActLeft: padKeyX = down ? -1 : (padKeyX < 0 ? 0 : padKeyX); break;
         case ActRight: padKeyX = down ? 1 : (padKeyX > 0 ? 0 : padKeyX); break;
         default: break;
@@ -2170,7 +2170,7 @@ void Session::touchDown(int id, float x, float y, double time) {
         }
     } else if (player_.flying && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
         t->kind = Touch::FlyDown;
-    } else if (kTesterEdition && !player_.flying && riding_ < 0 && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
+    } else if (kOffhandButton && !player_.flying && riding_ < 0 && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
         // 4.0 (Tester): the off-hand button: uses what the other hand holds - a block is built where you aim.
         t->kind = Touch::Offhand;
         ItemStack& slot = state_.inventory.slots[state_.selectedSlot];
@@ -2181,11 +2181,11 @@ void Session::touchDown(int id, float x, float y, double time) {
         } else if (onMessage) {
             onMessage(tr("Druhá ruka je prázdná: dej do ní blok v inventáři (políčko Ruka)."));
         }
-    } else if (kTesterEdition && !player_.flying && riding_ < 0 && in(l.padX + l.padButton, l.padY + l.padButton, l.padButton, l.padButton)) {
+    } else if (kOffhandButton && !player_.flying && riding_ < 0 && in(l.padX + l.padButton, l.padY + l.padButton, l.padButton, l.padButton)) {
         // 4.0 (IMGMINE): the sneak button sits right in the middle of the D-pad.
         t->kind = Touch::Sneak;
         player_.sneaking = !player_.sneaking;
-    } else if (!kTesterEdition && !player_.flying && riding_ < 0 && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
+    } else if (!kOffhandButton && !player_.flying && riding_ < 0 && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
         // 1.5.7: crouch on and off: walk slowly and raise a shield.
         t->kind = Touch::Sneak;
         player_.sneaking = !player_.sneaking;
@@ -6452,14 +6452,14 @@ void Session::drawHud(Ui& ui) const {
         // 2.2.0 preview: the project's own button pictures.
         ui.hudPicture(l.jumpX, l.jumpY, l.buttonSize, l.buttonSize, Font::HudJump, jumpHeld);
         if (player_.flying) ui.hudPicture(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::HudDown, downHeld);
-        else if (riding_ < 0 && !kTesterEdition) ui.hudPicture(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::HudSneak, player_.sneaking);
+        else if (riding_ < 0 && !kOffhandButton) ui.hudPicture(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::HudSneak, player_.sneaking);
     } else {
     ui.hudButton(l.jumpX, l.jumpY, l.buttonSize, l.buttonSize, jumpHeld);
     ui.hudGlyph(l.jumpX, l.jumpY, l.buttonSize, l.buttonSize, Font::ArrowUp);
     if (player_.flying) {
         ui.hudButton(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, downHeld);
         ui.hudGlyph(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::ArrowDown);
-    } else if (riding_ < 0 && !kTesterEdition) {
+    } else if (riding_ < 0 && !kOffhandButton) {
         // 1.5.7: the crouch button stays pressed while crouching.
         ui.hudButton(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, player_.sneaking);
         ui.hudGlyph(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::ArrowDown);
@@ -6468,7 +6468,7 @@ void Session::drawHud(Ui& ui) const {
 
     // D-pad: four arrow buttons around an empty centre; corner presses light up both arrows.
     const float b = l.padButton;
-    if (kTesterEdition && !player_.flying && riding_ < 0) {
+    if (kOffhandButton && !player_.flying && riding_ < 0) {
         // 4.0: the off-hand button where the sneak button was: shows what the other hand holds.
         bool offHeld = false;
         for (const Touch& t : touches_) offHeld |= t.id >= 0 && t.kind == Touch::Offhand;

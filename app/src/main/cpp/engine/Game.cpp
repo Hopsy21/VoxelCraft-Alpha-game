@@ -1670,6 +1670,7 @@ void Game::frame(double time) {
     }
     if (!ui_.anyDragging()) dragRef_ = {}, creativeDrag_ = AIR, holdRef_ = {};
     if (splash) splashScreen(dt);  // fading out over the title
+    padCursorFrame(dt);  // 4.0: the gamepad's pointer in the menus and the inventory
     renderer_.drawUi(ui_.list(), W, H);
     ui_.endFrame();
 }
@@ -3658,14 +3659,20 @@ void Game::settingsScreen() {
     } else if (settingsTab_ == 8) {
         // 4.0: a physical gamepad: what each button does (tap the action to change it).
         const bool recent = lastPadButton_ >= 0 && now_ - lastPadAt_ < 4;
+        if (screen_ != Screen::Settings) padBind_ = 0;
         row(recent ? trf("Stisknuto: {0}", {tr(padButtonName(lastPadButton_))}) : std::string(tr("Stiskni tlačítko na ovladači")),
             tr("ukáže se, které to je, a jeho řádek svítí"));
         endRow();
-        for (int b = 0; b < kPadButtons; ++b) {
-            const bool lit = recent && lastPadButton_ == b;
-            if (lit) ui_.frame(px + 4, ry, pw - 8, rowH - 1, {0.25f, 0.45f, 0.2f, 1}, {0.4f, 0.8f, 0.3f, 1});
-            row(tr(padButtonName(b)), "");
-            if (ui_.button(cx - 120, ry + 2, 120, 18, padActionName(settings_.padMap[b]))) settings_.padMap[b] = (settings_.padMap[b] + 1) % kPadActions;
+        // Each action: the buttons that do it; tap "Změnit" and press the button you want for it.
+        for (int a = 1; a < kPadActions; ++a) {
+            std::string keys;
+            for (int b = 0; b < kPadButtons; ++b)
+                if (settings_.padMap[b] == a) keys += (keys.empty() ? "" : ", ") + std::string(tr(padButtonName(b)));
+            const bool waiting = padBind_ == a;
+            const bool lit = recent && settings_.padMap[lastPadButton_] == a;
+            if (lit || waiting) ui_.frame(px + 4, ry, pw - 8, rowH - 1, {0.25f, 0.45f, 0.2f, 1}, {0.4f, 0.8f, 0.3f, 1});
+            row(tr(padActionName(a)), waiting ? std::string(tr("Stiskni tlačítko na ovladači...")) : keys.empty() ? std::string("—") : keys);
+            if (ui_.button(cx - 90, ry + 2, 90, 18, waiting ? "Zrušit" : "Změnit")) padBind_ = waiting ? 0 : a;
             endRow();
         }
         float v = (settings_.padLookSpeed - 0.25f) / 2.75f;
@@ -7690,13 +7697,67 @@ void Game::clearPlatformCallbacks() {
 }  // namespace vc
 
 namespace vc {
+void Game::onGamepadAxes(float lx, float ly, float rx, float ry) {
+    padMenuX_ = lx, padMenuY_ = ly;
+    if (screen_ == Screen::Playing && session_) session_->gamepadAxes(lx, ly, rx, settings_.padInvertY ? -ry : ry);
+    else if (session_) session_->gamepadAxes(0, 0, 0, 0);  // nothing walks on while a menu is open
+}
+
+void Game::padCursorFrame(float dt) {
+    if (screen_ == Screen::Playing) {
+        if (padCursorDown_) onTouch(9077, TouchAction::Up, padCursorX_, padCursorY_, now_), padCursorDown_ = false;
+        return;
+    }
+    const float W = (float)width_, H = (float)height_;
+    auto dead = [](float v) { return std::fabs(v) > 0.2f ? v : 0.0f; };
+    const float mx = dead(padMenuX_), my = dead(padMenuY_);
+    if (mx != 0 || my != 0) {
+        if (padCursorX_ < 0) padCursorX_ = W / 2, padCursorY_ = H / 2;
+        const float speed = 0.9f * std::min(W, H) * dt;  // across the short side in about a second
+        padCursorX_ = std::clamp(padCursorX_ + mx * speed * (0.4f + std::fabs(mx)), 0.0f, W - 1);
+        padCursorY_ = std::clamp(padCursorY_ + my * speed * (0.4f + std::fabs(my)), 0.0f, H - 1);
+        padCursorSeen_ = now_;
+        if (padCursorDown_) onTouch(9077, TouchAction::Move, padCursorX_, padCursorY_, now_);  // drags an item along
+    }
+    if (padCursorX_ < 0 || now_ - padCursorSeen_ > 8) return;
+    // The pointer: a white arrow-like cross with a dark edge.
+    const float gx = padCursorX_ / guiScale_, gy = padCursorY_ / guiScale_;
+    ui_.fill(gx - 1, gy - 6, 3, 13, {0, 0, 0, 0.8f});
+    ui_.fill(gx - 6, gy - 1, 13, 3, {0, 0, 0, 0.8f});
+    ui_.fill(gx, gy - 5, 1, 11, {1, 1, 1, 1});
+    ui_.fill(gx - 5, gy, 11, 1, {1, 1, 1, 1});
+}
+
 void Game::onGamepadButton(int button, bool down) {
     if (button < 0 || button >= kPadButtons) return;
     if (down) lastPadButton_ = button, lastPadAt_ = now_;
+    if (padBind_ > 0) {  // Settings > Controller: this button now does the chosen action
+        if (down) {
+            settings_.padMap[button] = padBind_;
+            padBind_ = 0;
+            saveSettings(settingsPath_, settings_);
+            playSound(Sound::Click);
+        }
+        return;
+    }
     const int action = settings_.padMap[button];
     if (screen_ != Screen::Playing) {
-        // In the menus: the pause button (or B) goes back.
-        if (down && (action == ActPause || button == PadB)) onBack();
+        // In the menus and the inventory: A taps where the pointer is (hold it to drag), B or pause goes back,
+        // the D-pad moves the pointer a step.
+        if (padCursorX_ < 0) padCursorX_ = width_ / 2.0f, padCursorY_ = height_ / 2.0f;
+        padCursorSeen_ = now_;
+        if (button == PadA) {
+            if (down && !padCursorDown_) onTouch(9077, TouchAction::Down, padCursorX_, padCursorY_, now_), padCursorDown_ = true;
+            else if (!down && padCursorDown_) onTouch(9077, TouchAction::Up, padCursorX_, padCursorY_, now_), padCursorDown_ = false;
+            return;
+        }
+        if (down && button >= PadDpadUp && button <= PadDpadRight) {
+            const float step = 18 * guiScale_;
+            padCursorX_ = std::clamp(padCursorX_ + (button == PadDpadLeft ? -step : button == PadDpadRight ? step : 0), 0.0f, width_ - 1.0f);
+            padCursorY_ = std::clamp(padCursorY_ + (button == PadDpadUp ? -step : button == PadDpadDown ? step : 0), 0.0f, height_ - 1.0f);
+            return;
+        }
+        if (down && (action == ActPause || action == ActInventory || button == PadB)) onBack();
         return;
     }
     if (action == ActChat) {

@@ -45,11 +45,15 @@ public:
     void onTouch(int id, TouchAction action, float x, float y, double t);
     // Physical gamepad (D-pad design, Gamepad.h): forwarded to the session.
     void onGamepadButton(int button, bool down);  // does what Settings > Controller says for that button
-    void onGamepadAxes(float lx, float ly, float rx, float ry) {
-        if (session_) session_->gamepadAxes(lx, ly, rx, settings_.padInvertY ? -ry : ry);
-    }
+    void onGamepadAxes(float lx, float ly, float rx, float ry);
     int lastPadButton_ = -1;  // shown in Settings > Controller (which button is which)
     double lastPadAt_ = 0;
+    int padBind_ = 0;  // 4.0: Settings > Controller waits for a button for this action (0: not waiting)
+    // 4.0: in the menus and the inventory the left stick moves a pointer and A taps with it.
+    float padMenuX_ = 0, padMenuY_ = 0, padCursorX_ = -1, padCursorY_ = -1;
+    bool padCursorDown_ = false;
+    double padCursorSeen_ = -100;
+    void padCursorFrame(float dt);
     void frame(double time);
     // The app goes to the background: save and pause.
     void onAppPause();

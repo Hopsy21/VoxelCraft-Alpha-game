@@ -35,6 +35,8 @@ constexpr bool kServerEdition = true;
 #else
 constexpr bool kServerEdition = false;
 #endif
+// 4.0: the off-hand button (builds with the other hand) and the sneak button in the middle of the D-pad.
+constexpr bool kOffhandButton = kTesterEdition || kReleaseEdition;
 // The settings without the "Testing new features" tab (Tester and the release).
 constexpr bool kNoTestingTab = kTesterEdition || kReleaseEdition;
 // 3.5.0 final: VoxelCraft Preview's last version. Its support ends (VoxelCraft Tester takes its place):

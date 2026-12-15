@@ -2718,3 +2718,4 @@
 {"Chat", "Chat", "Chat", "Чат", "Chat"},
 {"L3 (left stick)", "L3 (levá páčka)", "L3 (stick izquierdo)", "L3 (левый стик)", "L3 (linker Stick)"},
 {"R3 (right stick)", "R3 (pravá páčka)", "R3 (stick derecho)", "R3 (правый стик)", "R3 (rechter Stick)"},
+{"Press a button on the controller...", "Stiskni tlačítko na ovladači...", "Pulsa un botón del mando...", "Нажми кнопку на геймпаде...", "Drücke eine Taste am Controller..."},
