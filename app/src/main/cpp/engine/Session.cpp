@@ -56,7 +56,7 @@ constexpr float kAutosave = 60;
 
 const ItemId kCreativeHotbar[kHotbarSize] = {GRASS, COBBLESTONE, PLANKS, LOG, GLASS, BRICKS, NETHERRACK, OBSIDIAN, FLINT_AND_STEEL};
 uint64_t cellKey(int x, int y, int z) { return World::liquidCellKey(x, y, z); }
-bool fallsDown(ItemId b) { return b == SAND || b == GRAVEL || b == RED_SAND || b == DEBRIS_GRAVEL || b == DARK_SAND || isConcretePowder(b); }  // 1.7.2 build 2: dusty concrete is a powder
+bool fallsDown(ItemId b) { return (kTesterEdition && b == ASH_BLOCK) || b == SAND || b == GRAVEL || b == RED_SAND || b == DEBRIS_GRAVEL || b == DARK_SAND || isConcretePowder(b); }  // 1.7.2 build 2: dusty concrete is a powder
 // What a falling block or a flowing liquid simply replaces.
 bool washedAway(ItemId b) { return b == AIR || isPlant(b) || isTorch(b) || b == SNOW_LAYER || b == LEAF_LITTER; }
 // 1.9.5: what a block sounds like underfoot and when it is dug (the Minetest Game sound sets).
@@ -1706,6 +1706,14 @@ void Session::tickInsideFire(int d, int x, int y, int z) {
     if (w.burnAt(x, y, z) != 2) return;
     const bool rained = d == 0 && state_.raining && precipitation() == Precipitation::Rain && y + 1 >= w.skyHeight(x, z);
     if (rained || fireRandom() < 0.2f) {
+        if (kTesterEdition && !rained) {
+            // 4.0 Tester: what burns out turns into ash, which falls like sand (and what stood on it after it).
+            w.setBurn(x, y, z, 0);
+            w.setBlock(x, y, z, ASH_BLOCK);
+            for (int k = 0; k < 2; ++k)
+                if (ticking_[d].insert(cellKey(x, y + k, z)).second) blockTicks_.push_back({d, x, y + k, z, 0.05f});
+            return;
+        }
         w.setBurn(x, y, z, 1);  // burnt out
         return;
     }
