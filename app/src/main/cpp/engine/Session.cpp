@@ -4708,12 +4708,25 @@ void Session::update(float dt, double time, float guiW, float guiH, const Settin
         player_.pitch = std::clamp(player_.pitch - padLookY * dt * 2.2f, -1.55f, 1.55f);
     }
     padActionT -= dt;
-    if ((padMine || padPlace) && padActionT <= 0) {
-        padActionT = 0.22f;
-        if (RayHit hit = pick(guiW / 2, guiH / 2); hit.hit) {
-            if (padMine) breakBlock(hit);
-            else useItem(hit);
+    if (padMine) {
+        // Survival: X digs like holding a finger on the block (its break time with the held tool).
+        RayHit hit = pick(guiW / 2, guiH / 2);
+        const std::array<int, 3> at{hit.x, hit.y, hit.z};
+        if (!hit.hit || at != padDigAt) padDigAt = at, padDigT = 0;
+        if (hit.hit) {
+            padDigT += dt;
+            const float need = survival() ? breakTime(world_->getBlock(hit.x, hit.y, hit.z), state_.inventory.slots[state_.selectedSlot].id) : 0.22f;
+            if (need >= 0 && padDigT >= need) {
+                breakBlock(hit);
+                padDigT = 0;
+            }
         }
+    } else {
+        padDigT = 0;
+    }
+    if (padPlace && padActionT <= 0) {
+        padActionT = 0.22f;
+        if (RayHit hit = pick(guiW / 2, guiH / 2); hit.hit) useItem(hit);
     }
     moveX = std::clamp(moveX, -1.0f, 1.0f);
     moveZ = std::clamp(moveZ, -1.0f, 1.0f);

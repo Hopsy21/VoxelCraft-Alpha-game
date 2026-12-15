@@ -141,6 +141,8 @@ public:
     float padLookX = 0, padLookY = 0;
     bool padMine = false, padPlace = false;
     float padActionT = 0;
+    float padDigT = 0;                  // how long X has dug at padDigAt
+    std::array<int, 3> padDigAt{};
     void gamepadAxes(float lx, float ly, float rx, float ry) {
         auto dead = [](float v) { return v > 0.18f || v < -0.18f ? v : 0.0f; };
         autopilot.moveX = dead(lx);
