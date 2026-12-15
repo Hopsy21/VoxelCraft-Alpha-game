@@ -11,7 +11,12 @@ namespace vc { void writePng(const std::string& path, int w, int h, const std::v
 using namespace vc;
 namespace fs = std::filesystem;
 
-static void tiles(const std::vector<uint8_t>& a, int size, const fs::path& dir) {
+static void tiles(const std::vector<uint8_t>& raw, int size, const fs::path& dir) {
+    // The fast-leaves tiles (*_solid) are made from the leaf tiles as the game does when it loads the atlas;
+    // without this they came out as the magenta placeholder.
+    Atlas atlas{raw, size};
+    fillOpaqueLeaves(atlas);
+    const std::vector<uint8_t>& a = atlas.rgba;
     int n = 0;
     for (int t = 0; t < T_COUNT; ++t) {
         std::string name = tileFilePath(t);

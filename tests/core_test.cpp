@@ -16,6 +16,8 @@
 #include <string>
 #include <vector>
 
+#include "engine/Mesher.h"
+#include "engine/TexturePack.h"
 #include "engine/Blocks.h"
 #include "engine/Trains.h"
 #include "engine/Crafting.h"
@@ -2481,6 +2483,52 @@ static int testSkyblock() {
     return 0;
 }
 
+static int testGlowcapLeaves() {
+    // Glowcap leaves are leaves that glow: see-through, light passes, they decay, burn and break like leaves,
+    // and the mesher draws them exactly like oak leaves (inside faces for fancy leaves, none for fast leaves).
+    CHECK(isLeaves(GLOWCAP_LEAVES) && !isOpaque(GLOWCAP_LEAVES) && isSolid(GLOWCAP_LEAVES));
+    CHECK(isEmissive(GLOWCAP_LEAVES) && lightLevel(GLOWCAP_LEAVES) == 9);
+    CHECK(breakTime(GLOWCAP_LEAVES) == breakTime(LEAVES));
+    CHECK(GLOWCAP_LEAVES == 60167 && solidLeafTile(T_GLOWCAP_LEAVES) == T_LEAVES_SOLID + 9);
+    int size = 0;
+    Atlas atlas{buildFallbackAtlas(size), size};
+    fillOpaqueLeaves(atlas);
+    auto alphaHoles = [&](int tile) {
+        int n = 0;
+        const int ox = (tile % kAtlasCols) * 16, oy = (tile / kAtlasCols) * 16;
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x) n += atlas.rgba[((size_t)(oy + y) * size + ox + x) * 4 + 3] < 128;
+        return n;
+    };
+    CHECK(alphaHoles(T_GLOWCAP_LEAVES) > 20 && alphaHoles(T_LEAVES_SOLID + 9) == 0);
+    {
+        const int s = (T_LEAVES_SOLID + 9) % kAtlasCols * 16, t = (T_LEAVES_SOLID + 9) / kAtlasCols * 16;
+        const uint8_t* p = &atlas.rgba[((size_t)t * size + s) * 4];
+        CHECK(!(p[0] == 255 && p[1] == 0 && p[2] == 255));  // not the magenta placeholder
+    }
+    for (bool fast : {false, true}) {
+        size_t counts[2];
+        int k = 0;
+        for (ItemId id : {LEAVES, GLOWCAP_LEAVES}) {
+            GenConfig g = GenConfig::defaults();
+            g.flat = true, g.flatPreset = 5;
+            World w(1, Dimension::Overworld, g);
+            w.ensureChunksAround(0, 0, 1, 99);
+            for (int x = 4; x < 7; ++x)
+                for (int z = 4; z < 7; ++z)
+                    for (int y = 60; y < 63; ++y) w.setBlock(x, y, z, id);
+            g_meshSolidLeaves = fast;
+            ChunkMesh m;
+            buildChunkMesh(w, *w.getChunk(0, 0), m);
+            counts[k++] = m.opaque.size();
+        }
+        g_meshSolidLeaves = false;
+        CHECK(counts[0] == counts[1]);
+    }
+    std::printf("glowcap leaves: leaves that glow\n");
+    return 0;
+}
+
 static int testLanGame() {
     namespace fs = std::filesystem;
     fs::path rootA = fs::temp_directory_path() / "vc_lan_host", rootB = fs::temp_directory_path() / "vc_lan_client";
@@ -4864,7 +4912,7 @@ static int testStructureSeeds250() {
 int main() {
     if (testOverworld() || testNether() || testPortal() || testTexturePacks() || testFontAndItems() || testSaves() ||
         testSurvivalSession() || testMenuFlow() || testCrafting() || testWorkbenchInSession() ||
-        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250())
+        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250())
         return 1;
     std::printf("all tests passed\n");
     return 0;
