@@ -1,0 +1,1 @@
+{"description":"VoxelCraft multiplayer relay server (WebSocket rooms, no dependencies)","engines":{"node":">=18"},"license":"MIT","main":"server.js","name":"voxelcraft-relay","scripts":{"start":"node server.js","test":"node test.js"},"version":"1.0.0"}
