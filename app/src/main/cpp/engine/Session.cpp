@@ -2488,6 +2488,14 @@ void Session::attackMob(int index) {
             if (onMessage) onMessage(tr("Oblak spor tě zpomalil!"));
         }
     }
+    // 2.2.0: the swing of what is in the hand, under the mob's own hurt sound.
+    switch (toolKind(state_.inventory.slots[state_.selectedSlot].id)) {
+        case ToolKind::Sword: sound(Sound::SwordSwing); break;
+        case ToolKind::Axe: sound(Sound::AxeSwing); break;
+        case ToolKind::Pickaxe: sound(Sound::PickaxeSwing); break;
+        case ToolKind::Shovel: sound(Sound::ShovelDig); break;
+        default: break;
+    }
     mobs_.hurt(index, damage, player_.pos);
 }
 
