@@ -3756,7 +3756,7 @@ void Session::useItem(const RayHit& hit) {
     }
     if (!isPlaceable(held.id)) return;
     // 4.1.0: while sneaking a plain block goes into one quarter of the cell, not into the whole cell.
-    if (player_.sneaking && quartersAllowed() && isSolid(held.id) && isOpaque(held.id)) {
+    if (player_.sneaking && quartersAllowed() && isQuarterable(held.id)) {  // 2.2.0: every full cube, glass included
         if (placeQuarter(hit, held)) return;
     }
     // Tapping tall grass or a snow layer builds in its place, like in the classic games.
