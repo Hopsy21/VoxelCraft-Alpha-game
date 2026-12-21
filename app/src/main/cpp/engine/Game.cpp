@@ -4919,7 +4919,8 @@ static float soundTrim(Sound s) {
         case Sound::PlaceGravel: case Sound::PlaceWood: case Sound::PlaceSnow: case Sound::PlaceIce:
         case Sound::PlaceGlass: case Sound::PlaceLeaves: return 0.8f;
         case Sound::PickaxeSwing: case Sound::AxeSwing: case Sound::ShovelDig: case Sound::SwordSwing:
-        case Sound::BowDraw: case Sound::ArrowHit: return 0.6f;
+        case Sound::BowDraw: case Sound::ArrowHit: case Sound::ArmorEquip: return 0.6f;
+        case Sound::Drink: return 0.8f;
         case Sound::Click: case Sound::Confirm: case Sound::Page: return 0.7f;
         case Sound::Hurt: case Sound::Grunt: return 0.9f;
         default: return 1.0f;

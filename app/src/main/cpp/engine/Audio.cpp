@@ -133,6 +133,8 @@ const char* soundName(Sound s) {
         case Sound::SwordSwing: return "sword_swing";
         case Sound::BowDraw: return "bow_draw";
         case Sound::ArrowHit: return "arrow_hit";
+        case Sound::Drink: return "drink";
+        case Sound::ArmorEquip: return "armor_metal";
         case Sound::PlaceLeaves: return "place_leaves";
         default: return "";
     }
@@ -151,6 +153,8 @@ Sound synthesizedKind(Sound s) {
         case Sound::PickaxeSwing: case Sound::AxeSwing: case Sound::SwordSwing: return Sound::Dig;
         case Sound::ShovelDig: return Sound::Dig;
         case Sound::BowDraw: case Sound::ArrowHit: return Sound::Click;
+        case Sound::Drink: return Sound::Eat;
+        case Sound::ArmorEquip: return Sound::Place;
         case Sound::StepGrass: case Sound::StepDirt: case Sound::StepLeaves: case Sound::StepGlass: return Sound::Step;
         case Sound::DigGrass: case Sound::DigSand: case Sound::DigSnow: case Sound::DigStone: return Sound::Dig;
         case Sound::PlaceGrass: case Sound::PlaceDirt: case Sound::PlaceSand: case Sound::PlaceGravel:

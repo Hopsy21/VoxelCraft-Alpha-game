@@ -3669,7 +3669,7 @@ void Session::useItem(const RayHit& hit) {
             if (survival()) state_.inventory.removeOne(state_.selectedSlot);
             if (survival() && milk) giveItem({BUCKET, 1, 0});  // the bucket stays
             hand_.use();
-            sound(Sound::Eat);
+            sound(milk ? Sound::Drink : Sound::Eat);  // 2.2.0: drinking has its own sound
         }
         return;
     }
@@ -4164,7 +4164,7 @@ bool Session::equipArmor(int slot) {
     if (piece < 0) return false;
     std::swap(held, state_.armor[piece]);
     hand_.use();
-    sound(Sound::Place);
+    sound(Sound::ArmorEquip);  // 2.2.0: putting armour on has its own sound
     return true;
 }
 
