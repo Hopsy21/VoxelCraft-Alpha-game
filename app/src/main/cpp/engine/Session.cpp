@@ -2548,7 +2548,7 @@ bool Session::shieldBlocks(const Vec3& push) {
     if (Vec3(f.x, 0, f.z).normalized().x * from.x + Vec3(f.x, 0, f.z).normalized().z * from.z < 0.35f) return false;
     if (++shield->damage >= toolDurability(SHIELD)) *shield = {};
     hurtCooldown_ = 0.5f;
-    sound(Sound::Place);
+    sound(Sound::ShieldBlock);  // 2.2.0: the shield, not a block being placed
     achieve("shield_block");
     return true;
 }
@@ -3284,7 +3284,7 @@ bool Session::openBackpack(ItemStack& bag) {
     hasChest2 = false;
     openBag = &bag;
     wantsChest = true;
-    sound(Sound::Click);
+    sound(Sound::Backpack);  // 2.2.0: the bag, not a menu click
     return true;
 }
 
@@ -3623,6 +3623,7 @@ void Session::useItem(const RayHit& hit) {
         return;
     }
     if (held.id == WRITABLE_BOOK || held.id == WRITTEN_BOOK) {
+        sound(Sound::BookOpen);  // 2.2.0: the book opening
         ItemStack& slot = state_.inventory.slots[state_.selectedSlot];
         if (slot.damage == 0 || !books_.count(slot.damage)) {
             while (books_.count(nextBook_)) ++nextBook_;
