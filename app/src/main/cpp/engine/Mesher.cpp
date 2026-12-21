@@ -425,12 +425,12 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                     // the four pieces as if they were one block.
                     auto quarterOpaque = [&](int qx, int qy, int qz) {
                         if (const SubCell* s2 = world.subAt(qx, qy, qz)) {
-                            const int q2 = (((qx % 2) + 2) % 2) | ((((qz % 2) + 2) % 2) << 1);
+                            const int q2 = (((qx % 2) + 2) % 2) | ((((qz % 2) + 2) % 2) << 1) | ((qy % 2) << 2);
                             return ((s2->mask >> q2) & 1) && isOpaque(s2->id[q2]);
                         }
                         return isOpaque(world.getBlock(qx, qy, qz));
                     };
-                    for (int q = 0; q < 4; ++q) {
+                    for (int q = 0; q < 8; ++q) {
                         if (!((quarters->mask >> q) & 1)) continue;
                         const ItemId qid = quarters->id[q];
                         if (qid == AIR) continue;
@@ -443,8 +443,8 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                             if (onEdge) {
                                 if (quarterOpaque(wx + fd.dx, y + fd.dy, wz + fd.dz)) continue;
                             } else {
-                                // the quarter beside this one inside the same cell
-                                const int nb = q ^ (fd.dx ? 1 : 2);
+                                // the small block beside this one inside the same cell
+                                const int nb = q ^ (fd.dx ? 1 : fd.dy ? 4 : 2);
                                 if (((quarters->mask >> nb) & 1) && isOpaque(quarters->id[nb])) continue;
                             }
                             const float light = nether ? fd.shade * 0.7f

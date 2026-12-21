@@ -52,14 +52,18 @@ struct DirtyFlag {
     operator bool() const { return value; }
 };
 
-// 4.1.0: quarter blocks. A cell can hold up to four small blocks laid out 2 x 2 inside it (each half the
-// width and depth, the full block height) instead of one full block, placed and broken while sneaking.
-// q = (x half) | (z half << 1): 0 west-north, 1 east-north, 2 west-south, 3 east-south.
+// 4.1.0: small blocks. A cell can hold up to eight small cubes laid out 2 x 2 x 2 inside it (each half the
+// width, half the depth and half the height) instead of one full block, placed and broken while sneaking.
+// q = (x half) | (z half << 1) | (y half << 2): the bottom four are 0..3, the top four 4..7.
 struct SubCell {
-    uint8_t mask = 0;   // bit q set: quarter q holds a block
-    ItemId id[4] = {};  // the block in each quarter
+    uint8_t mask = 0;   // bit q set: sub-cell q holds a block
+    ItemId id[8] = {};  // the block in each sub-cell
     bool empty() const { return mask == 0; }
-    int count() const { return (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1) + ((mask >> 3) & 1); }
+    int count() const {
+        int n = 0;
+        for (int b = 0; b < 8; ++b) n += (mask >> b) & 1;
+        return n;
+    }
 };
 
 struct Chunk {

@@ -153,7 +153,7 @@ std::vector<std::string> runCommand(Session& s, const std::string& line, bool ch
         const RayHit hit = raycast(w, p.eye(), p.forward(), Player::kBlockReach);
         if (!hit.hit) return {tr("Dívej se na blok")};
         const int cx = hit.qx, cy = hit.qy, cz = hit.qz;
-        for (int q = 0; q < 4; ++q) w.setQuarter(cx, cy, cz, q, id);
+        for (int q = 0; q < 8; ++q) w.setQuarter(cx, cy, cz, q, id);
         return {trf("Čtyři čtvrtiny: {0} {1} {2}", {std::to_string(cx), std::to_string(cy), std::to_string(cz)})};
     }
     if (cmd == "give") {

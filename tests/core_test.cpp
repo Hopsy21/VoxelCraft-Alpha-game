@@ -4929,6 +4929,10 @@ static int testQuarterBlocks() {
     CHECK(w.setQuarter(x, y, z, 1, DIRT) && w.setQuarter(x, y, z, 2, PLANKS) && w.setQuarter(x, y, z, 3, COBBLESTONE));
     const SubCell* sc = w.subAt(x, y, z);
     CHECK(sc && sc->mask == 15 && sc->count() == 4);
+    // The top four make it eight: a full cell.
+    CHECK(w.setQuarter(x, y, z, 4, STONE) && w.setQuarter(x, y, z, 5, STONE) && w.setQuarter(x, y, z, 6, STONE) && w.setQuarter(x, y, z, 7, STONE));
+    CHECK(w.subAt(x, y, z)->mask == 255 && w.subAt(x, y, z)->count() == 8);
+    for (int q = 4; q < 8; ++q) CHECK(w.setQuarter(x, y, z, q, AIR));
     CHECK(w.getBlock(x, y, z) == STONE);
     // Taking one quarter away leaves the other three; the base moves on when the lowest one goes.
     CHECK(w.setQuarter(x, y, z, 0, AIR));
@@ -5070,12 +5074,13 @@ static int testQuarterGeometry() {
         const int mx = 3, my = 60, mz = 3;  // open air, so every side of the cell is seen
         ChunkMesh before;
         buildChunkMesh(m, *c, before);
-        for (int q = 0; q < 4; ++q) CHECK(m.setQuarter(mx, my, mz, q, STONE));
+        for (int q = 0; q < 8; ++q) CHECK(m.setQuarter(mx, my, mz, q, STONE));
         ChunkMesh after;
         buildChunkMesh(m, *c, after);
         const long added = (long)after.opaque.size() - (long)before.opaque.size();
-        std::printf("quarters: mesh added %ld vertices for one full cell\n", added);
-        CHECK(added == 16 * 6);
+        std::printf("quarters: mesh added %ld vertices for a full cell of eight cubes\n", added);
+        // Eight cubes in the open: 48 faces, minus the 24 shared between neighbours inside the cell.
+        CHECK(added == 24 * 6);
         // The same cell standing on the ground: the ground keeps its top face (no hole), the quarter's bottom
         // face is hidden by it, so the count is the same 16 quads.
         World g(4242, Dimension::Overworld, flat);
@@ -5085,14 +5090,14 @@ static int testQuarterGeometry() {
         const int groundTop = g.surfaceHeight(2, 2);
         ChunkMesh gb;
         buildChunkMesh(g, *gc, gb);
-        for (int q = 0; q < 4; ++q) CHECK(g.setQuarter(2, groundTop + 1, 2, q, STONE));
+        for (int q = 0; q < 8; ++q) CHECK(g.setQuarter(2, groundTop + 1, 2, q, STONE));
         ChunkMesh ga;
         buildChunkMesh(g, *gc, ga);
         const long onGround = (long)ga.opaque.size() - (long)gb.opaque.size();
         std::printf("quarters: mesh added %ld vertices for a cell on the ground (no hole)\n", onGround);
-        // 12 quads: the cell's own 4 top and 8 side faces (its bottom is hidden by the ground). If the quarter
-        // cell hid the ground's top face - the hole he saw - the count would be 11 quads, 66.
-        CHECK(onGround == 12 * 6);
+        // The same eight cubes on the ground: the four bottom faces are hidden by it, so 20 quads. If the
+        // small blocks hid the ground's top face - the hole he saw - the count would be lower.
+        CHECK(onGround == 20 * 6);
     }
     std::printf("quarters: picking, collision and meshing\n");
     return 0;

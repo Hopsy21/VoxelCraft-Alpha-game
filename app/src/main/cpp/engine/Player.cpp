@@ -17,16 +17,21 @@ namespace {
 void fillQuarterTarget(const World& world, const Vec3& origin, const Vec3& dir, float maxDist, int sbx, int sby, int sbz, RayHit& r) {
     int cx = r.x, cy = r.y, cz = r.z, q = r.sub;
     if (q >= 0) {
-        if (sby) {
-            cy += sby;
-        } else if (sbx) {
-            const bool onEdge = ((q & 1) != 0) == (sbx > 0);
-            if (onEdge) cx += sbx;
-            q ^= 1;
-        } else if (sbz) {
-            const bool onEdge = ((q & 2) != 0) == (sbz > 0);
-            if (onEdge) cz += sbz;
-            q ^= 2;
+        // Which way the face looked, and the bit of the sub-cell index that goes with it.
+        int bit = 0, step = 0;
+        if (sbx) bit = 1, step = sbx;
+        else if (sby) bit = 4, step = sby;
+        else if (sbz) bit = 2, step = sbz;
+        if (bit) {
+            // On the cell's own edge the neighbour cell gets the small block, mirrored; a face between two
+            // small blocks of the same cell fills the empty one beside it.
+            const bool onEdge = ((q & bit) != 0) == (step > 0);
+            if (onEdge) {
+                if (bit == 1) cx += step;
+                else if (bit == 4) cy += step;
+                else cz += step;
+            }
+            q ^= bit;
         }
         r.qx = cx, r.qy = cy, r.qz = cz, r.qsub = q;
         return;

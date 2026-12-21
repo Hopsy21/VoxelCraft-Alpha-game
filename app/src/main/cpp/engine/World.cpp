@@ -109,7 +109,7 @@ const SubCell* World::subAt(int x, int y, int z) const {
 
 ItemId World::quarterAt(int x, int y, int z, int q) const {
     const SubCell* s = subAt(x, y, z);
-    return s && ((s->mask >> (q & 3)) & 1) ? s->id[q & 3] : (ItemId)AIR;
+    return s && ((s->mask >> (q & 7)) & 1) ? s->id[q & 7] : (ItemId)AIR;
 }
 
 bool World::setQuarter(int x, int y, int z, int q, ItemId id) {
@@ -123,21 +123,21 @@ bool World::setQuarter(int x, int y, int z, int q, ItemId id) {
     auto it = c->sub.find(i);
     if (it != c->sub.end()) cell = it->second;
     else if (c->blocks[i] != AIR) return false;  // a whole block sits there: it has to go first
-    const int bit = 1 << (q & 3);
+    const int bit = 1 << (q & 7);
     if (id == AIR) {
         if (!(cell.mask & bit)) return false;
         cell.mask = (uint8_t)(cell.mask & ~bit);
     } else {
         cell.mask = (uint8_t)(cell.mask | bit);
-        cell.id[q & 3] = id;
+        cell.id[q & 7] = id;
     }
     if (cell.mask == 0) {
         c->sub.erase(i);
         c->blocks[i] = AIR;
     } else {
         c->sub[i] = cell;
-        // The base block: the lowest filled quarter, so getBlock still answers something sensible.
-        for (int b = 0; b < 4; ++b)
+        // The base block: the lowest filled sub-cell, so getBlock still answers something sensible.
+        for (int b = 0; b < 8; ++b)
             if ((cell.mask >> b) & 1) {
                 c->blocks[i] = cell.id[b];
                 break;
@@ -2917,7 +2917,7 @@ std::vector<uint8_t> encodeChunk(const Chunk& c) {
         for (const auto& [idx, sc] : c.sub) {
             for (int k = 0; k < 4; ++k) runs.push_back((uint8_t)((uint32_t)idx >> (8 * k)));
             runs.push_back(sc.mask);
-            for (int b = 0; b < 4; ++b) {
+            for (int b = 0; b < 8; ++b) {
                 if (!((sc.mask >> b) & 1)) continue;
                 runs.push_back((uint8_t)(sc.id[b] & 0xFF));
                 runs.push_back((uint8_t)(sc.id[b] >> 8));
@@ -2996,11 +2996,11 @@ bool decodeChunk(const std::vector<uint8_t>& data, Chunk& c, bool* legacyHeight 
             const uint32_t idx = p[q] | p[q + 1] << 8 | p[q + 2] << 16 | (uint32_t)p[q + 3] << 24;
             const uint8_t mask = p[q + 4];
             q += 5;
-            if (idx >= total || mask == 0 || mask > 15) break;  // a broken tail: keep what was read
+            if (idx >= total || mask == 0) break;  // a broken tail: keep what was read
             SubCell sc;
             sc.mask = mask;
             bool whole = true;
-            for (int b = 0; b < 4; ++b) {
+            for (int b = 0; b < 8; ++b) {
                 if (!((mask >> b) & 1)) continue;
                 if (q + 2 > n) {
                     whole = false;
