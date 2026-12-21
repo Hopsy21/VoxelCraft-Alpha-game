@@ -3741,6 +3741,7 @@ void Game::settingsScreen() {
         endRow();
     } else if (settingsTab_ == 6) {
         check("Mapa", "Vpravo nahoře, ťuknutím se zvětší", settings_.showMap);
+        check("Split Screen", "Nitkový kříž uprostřed obrazovky; staví a těží se podle něj", settings_.crosshair);
         check("Skrýt GUI", "Jen svět, třeba na snímky", settings_.hideGui);
         check("Padající listí", "Ze stromů se snáší listí", settings_.fallingLeaves);
         if (!kClassicEdition) check("Písmo Voxel", "Čitelné pixelové písmo s malými písmeny", settings_.voxelFont);

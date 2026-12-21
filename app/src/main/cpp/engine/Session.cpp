@@ -3221,6 +3221,9 @@ void Session::exitBoat() {
 }
 
 RayHit Session::pick(float sx, float sy) const {
+    // 4.1.0: with the crosshair on, everything is aimed from the middle of the screen, so the block under the
+    // crosshair is the block that breaks or gets built on.
+    if (settings_.crosshair) sx = guiW_ * 0.5f, sy = guiH_ * 0.5f;
     return raycast(*world_, camera_.eye(), rayThroughScreen(sx, sy), Player::kBlockReach + cameraDistance_);
 }
 
@@ -6265,6 +6268,15 @@ void Session::drawHud(Ui& ui) const {
     }
     Layout l = layout();
     const float W = guiW_, H = guiH_;
+
+    // 4.1.0: the crosshair, a small white plus with a dark outline, fixed in the middle (Settings > Video).
+    if (settings_.crosshair) {
+        const float cx = W * 0.5f, cy = H * 0.5f, arm = 5.0f, thick = 1.0f;
+        ui.fill(cx - arm - 1, cy - thick - 1, 2 * (arm + 1) + 1, 2 * (thick + 1) + 1, {0, 0, 0, 0.55f});
+        ui.fill(cx - thick - 1, cy - arm - 1, 2 * (thick + 1) + 1, 2 * (arm + 1) + 1, {0, 0, 0, 0.55f});
+        ui.fill(cx - arm, cy - thick, 2 * arm + 1, 2 * thick + 1, {1, 1, 1, 0.95f});
+        ui.fill(cx - thick, cy - arm, 2 * thick + 1, 2 * arm + 1, {1, 1, 1, 0.95f});
+    }
 
     // No purple wash while standing in a portal any more: the portal blocks show their normal swirl.
     if (state_.inventory.slots[state_.selectedSlot].id == BOSS_COMPASS) {

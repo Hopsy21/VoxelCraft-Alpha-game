@@ -2719,3 +2719,5 @@
 {"L3 (left stick)", "L3 (levá páčka)", "L3 (stick izquierdo)", "L3 (левый стик)", "L3 (linker Stick)"},
 {"R3 (right stick)", "R3 (pravá páčka)", "R3 (stick derecho)", "R3 (правый стик)", "R3 (rechter Stick)"},
 {"Press a button on the controller...", "Stiskni tlačítko na ovladači...", "Pulsa un botón del mando...", "Нажми кнопку на геймпаде...", "Drücke eine Taste am Controller..."},
+{"Split Screen", "Split Screen", "Pantalla dividida", "Разделённый экран", "Geteilter Bildschirm"},
+{"A crosshair in the middle of the screen; you build and mine by it", "Nitkový kříž uprostřed obrazovky; staví a těží se podle něj", "Una mira en el centro de la pantalla; construyes y minas con ella", "Прицел в центре экрана; по нему строят и добывают", "Ein Fadenkreuz in der Bildschirmmitte; danach wird gebaut und abgebaut"},

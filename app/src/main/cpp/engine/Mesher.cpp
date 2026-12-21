@@ -423,11 +423,21 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                     // 4.1.0: up to four small blocks in one cell (2 x 2 inside it, full height). Each shows the
                     // block's own texture, placed by where it sits in the cell, so the picture goes on across
                     // the four pieces as if they were one block.
-                    auto quarterOpaque = [&](int qx, int qy, int qz) {
-                        if (const SubCell* s2 = world.subAt(qx, qy, qz)) {
-                            const int q2 = (((qx % 2) + 2) % 2) | ((((qz % 2) + 2) % 2) << 1) | ((qy % 2) << 2);
+                    // Is the small block on the other side of a face there and opaque? `nq` is its index in the
+                    // neighbouring cell: the half of that cell which touches this face (the near half, not the
+                    // half of a world coordinate - that was wrong for odd coordinates and punched holes in walls).
+                    // 4.1.0: is the small space at this point (which may be at a half block) opaque? Used for the
+                    // ambient occlusion of a small block's face, the same way a full block gets its corners shaded.
+                    auto solidAt = [&](float px, float py, float pz) {
+                        const int bx = (int)std::floor(px), by = (int)std::floor(py), bz = (int)std::floor(pz);
+                        const int q2 = ((px - bx) >= 0.5f ? 1 : 0) | (((pz - bz) >= 0.5f ? 1 : 0) << 1) | (((py - by) >= 0.5f ? 1 : 0) << 2);
+                        if (const SubCell* s2 = world.subAt(bx, by, bz))
                             return ((s2->mask >> q2) & 1) && isOpaque(s2->id[q2]);
-                        }
+                        return isOpaque(world.getBlock(bx, by, bz));
+                    };
+                    auto quarterOpaque = [&](int qx, int qy, int qz, int nq) {
+                        if (const SubCell* s2 = world.subAt(qx, qy, qz))
+                            return ((s2->mask >> nq) & 1) && isOpaque(s2->id[nq]);
                         return isOpaque(world.getBlock(qx, qy, qz));
                     };
                     for (int q = 0; q < 8; ++q) {
@@ -441,7 +451,11 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                             const int axis = fd.dx ? 0 : fd.dy ? 1 : 2, dir = fd.dx + fd.dy + fd.dz;
                             const bool onEdge = dir > 0 ? hi[axis] >= 0.999f : lo[axis] <= 0.001f;
                             if (onEdge) {
-                                if (quarterOpaque(wx + fd.dx, y + fd.dy, wz + fd.dz)) continue;
+                                int nq = q;
+                                if (fd.dx) nq = (q & 6) | (fd.dx > 0 ? 0 : 1);
+                                else if (fd.dz) nq = (q & 5) | (fd.dz > 0 ? 0 : 2);
+                                else if (fd.dy) nq = (q & 3) | (fd.dy > 0 ? 0 : 4);
+                                if (quarterOpaque(wx + fd.dx, y + fd.dy, wz + fd.dz, nq)) continue;
                             } else {
                                 // the small block beside this one inside the same cell
                                 const int nb = q ^ (fd.dx ? 1 : fd.dy ? 4 : 2);
@@ -453,6 +467,28 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                                                                : fd.shade * (onEdge ? glow.at(x + fd.dx, y + fd.dy, z + fd.dz) : glow.at(x, y, z));
                             const int tile = tileFor(qid, (Face)f);
                             const float tu = (tile % kAtlasCols) * kTile, tv = (tile / kAtlasCols) * kTile;
+                            // Ambient occlusion at the small block's scale: each corner looks at the two spaces
+                            // beside it and the one diagonal to it, just outside the face.
+                            float ao[4] = {1, 1, 1, 1};
+                            if (!isEmissive(qid)) {
+                                static const float kAo[4] = {0.5f, 0.68f, 0.84f, 1.0f};
+                                for (int i = 0; i < 4; ++i) {
+                                    const float* c = fd.corners[i];
+                                    const float px = wx + (c[0] > 0.5f ? hi[0] : lo[0]) + fd.dx * 0.25f;
+                                    const float py = y + (c[1] > 0.5f ? hi[1] : lo[1]) + fd.dy * 0.25f;
+                                    const float pz = wz + (c[2] > 0.5f ? hi[2] : lo[2]) + fd.dz * 0.25f;
+                                    float s1[3] = {0, 0, 0}, s2[3] = {0, 0, 0};
+                                    int n = 0;
+                                    for (int k = 0; k < 3; ++k) {
+                                        if ((k == 0 && fd.dx) || (k == 1 && fd.dy) || (k == 2 && fd.dz)) continue;
+                                        (n++ == 0 ? s1 : s2)[k] = c[k] > 0.5f ? 0.25f : -0.25f;
+                                    }
+                                    const bool a = solidAt(px + s1[0], py + s1[1], pz + s1[2]);
+                                    const bool b = solidAt(px + s2[0], py + s2[1], pz + s2[2]);
+                                    const bool d = solidAt(px + s1[0] + s2[0], py + s1[1] + s2[1], pz + s1[2] + s2[2]);
+                                    ao[i] = kAo[a && b ? 0 : 3 - (a + b + d)];
+                                }
+                            }
                             Vertex vq[4];
                             for (int i = 0; i < 4; ++i) {
                                 const float* c = fd.corners[i];
@@ -460,7 +496,8 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                                 for (int k = 0; k < 3; ++k) pp[k] = c[k] > 0.5f ? hi[k] : lo[k];
                                 float u = axis == 0 ? pp[2] : pp[0], v = axis == 1 ? pp[2] : 1 - std::min(pp[1], 1.0f);
                                 if (f == 2 || f == 5) u = 1 - u;  // north and west faces are seen mirrored
-                                vq[i] = {wx + pp[0], y + pp[1], wz + pp[2], tu + u * kTile, tv + v * kTile, light, block};
+                                vq[i] = {wx + pp[0], y + pp[1], wz + pp[2], tu + u * kTile, tv + v * kTile,
+                                         light * ao[i], block * (0.4f + 0.6f * ao[i])};
                             }
                             out.opaque.insert(out.opaque.end(), {vq[0], vq[1], vq[2], vq[0], vq[2], vq[3]});
                         }

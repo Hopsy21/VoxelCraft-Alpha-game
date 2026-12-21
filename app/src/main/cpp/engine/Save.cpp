@@ -366,6 +366,7 @@ Settings loadSettings(const std::string& path) {
     s.cameraMode = std::clamp((int)num(kv, "cameraMode", 0), 0, 2);
     s.viewBobbing = flag("viewBobbing", s.viewBobbing);
     s.showMap = flag("showMap", s.showMap);
+    s.crosshair = flag("crosshair", s.crosshair);
     s.graphics = num(kv, "graphics", 1) == 0 ? GraphicsMode::Classic : GraphicsMode::Enhanced;
     s.shadows = flag("shadows", s.shadows);
     s.waves = flag("waves", s.waves);
@@ -432,7 +433,7 @@ void saveSettings(const std::string& path, const Settings& s) {
       << "\nguiScale=" << s.guiScale << "\nbrightness=" << s.brightness << "\nfov=" << s.fov
       << "\nrenderDistance=" << s.renderDistance << "\nhideGui=" << s.hideGui << "\nclouds=" << s.clouds << "\ncameraMode=" << s.cameraMode
       << "\nviewBobbing=" << s.viewBobbing << "\nmusicVolume=" << s.musicVolume << "\nsoundVolume=" << s.soundVolume
-      << "\nuiSounds=" << s.uiSounds << "\nlanguage=" << s.language << "\nshowMap=" << s.showMap << "\ngraphics=" << (int)s.graphics << "\nshadows=" << s.shadows << "\nwaves=" << s.waves << "\nbatterySaver=" << s.batterySaver << "\nweakDevice=" << s.weakDevice << "\nperfTier=" << s.perfTier << "\nshadersAutoOff=" << (s.shadersAutoOff ? 1 : 0) << "\nshaderGuard=" << s.shaderGuard
+      << "\nuiSounds=" << s.uiSounds << "\nlanguage=" << s.language << "\nshowMap=" << s.showMap << "\ncrosshair=" << s.crosshair << "\ngraphics=" << (int)s.graphics << "\nshadows=" << s.shadows << "\nwaves=" << s.waves << "\nbatterySaver=" << s.batterySaver << "\nweakDevice=" << s.weakDevice << "\nperfTier=" << s.perfTier << "\nshadersAutoOff=" << (s.shadersAutoOff ? 1 : 0) << "\nshaderGuard=" << s.shaderGuard
       << "\ndevGodMode=" << s.devGodMode << "\ndevFly=" << s.devFly << "\ndevInstantMine=" << s.devInstantMine
       << "\ndevDebug=" << s.devDebug << "\ndevNoclip=" << s.devNoclip << "\ndevSpeed=" << s.devSpeed
       << "\nexpDayNight=" << s.expDayNight << "\nexpFastFurnace=" << s.expFastFurnace << "\nexpOreMap=" << s.expOreMap << "\nexpFastGrowth=" << s.expFastGrowth << "\nexpLowGravity=" << s.expLowGravity

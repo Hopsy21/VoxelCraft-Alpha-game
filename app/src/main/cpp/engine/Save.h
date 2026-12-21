@@ -100,6 +100,9 @@ struct Settings {
     int cameraMode = 0;       // 0 first person, 1 from behind, 2 from the front
     bool viewBobbing = true;
     bool showMap = true;      // minimap in the top right corner
+    // 4.1.0: "Split Screen" (his name for it): a Minecraft-style crosshair fixed in the middle of the screen;
+    // while it is on, breaking and placing follow the screen centre so the crosshair never lies.
+    bool crosshair = false;
     GraphicsMode graphics = GraphicsMode::Enhanced;  // 1.5.5: Classic or Enhanced (Vibrant shaders)
     bool shadows = true;      // 1.5.5 Enhanced: shadows of the sun and moon
     bool waves = true;        // 1.5.5 Enhanced: leaves and plants sway, water ripples

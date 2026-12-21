@@ -143,7 +143,9 @@ bool World::setQuarter(int x, int y, int z, int q, ItemId id) {
                 break;
             }
     }
-    // The height map is left alone on purpose: quarters are small blocks and do not darken the column below.
+    // The height map follows the small blocks too, so a cell filled with them is lit exactly like a normal block
+    // in the same place (leaving it alone made the same spot look washed out next to a normal block).
+    c->recalcHeight(lx, lz);
     c->lights = -1;
     c->dirty = c->modified = true;
     if (lx == 0) markDirty(cx - 1, cz);
