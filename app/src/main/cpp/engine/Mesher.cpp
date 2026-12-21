@@ -126,6 +126,15 @@ public:
         const Chunk* c = chunks_[ix][iz];
         return c ? c->get(x - (ix - 1) * kChunkSize, y, z - (iz - 1) * kChunkSize) : (ItemId)AIR;
     }
+    // 4.1.0: does this cell hold quarters? A cell of quarters is not a full block, so it must not hide the
+    // faces of the blocks around it (that left a hole in the ground next to a quarter, showing the sky).
+    bool hasQuarters(int x, int y, int z) const {
+        if (y < 0 || y >= kChunkHeight) return false;
+        const int ix = x < 0 ? 0 : x >= kChunkSize ? 2 : 1, iz = z < 0 ? 0 : z >= kChunkSize ? 2 : 1;
+        const Chunk* c = chunks_[ix][iz];
+        if (!c || c->sub.empty()) return false;
+        return c->sub.count(Chunk::index(x - (ix - 1) * kChunkSize, y, z - (iz - 1) * kChunkSize)) > 0;
+    }
     int height(int x, int z) const {
         int ix = x < 0 ? 0 : x >= kChunkSize ? 2 : 1, iz = z < 0 ? 0 : z >= kChunkSize ? 2 : 1;
         const Chunk* c = chunks_[ix][iz];
@@ -582,6 +591,7 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                     const int lx = x + fd.dx, ly = y + fd.dy, lz = z + fd.dz;
                     if (ly < 0) continue;
                     ItemId nb = n.get(lx, ly, lz);
+                    if (n.hasQuarters(lx, ly, lz)) nb = AIR;  // 4.1.0: quarters do not hide a whole block's face
                     if (!faceVisible(id, nb, solidLeaf)) continue;
                     // Liquid surfaces sit slightly lower, like in the original.
                     float topCut = (isLiquid(id) && f != 1 && n.get(x, y + 1, z) != id) ? 0.1f : 0.0f;

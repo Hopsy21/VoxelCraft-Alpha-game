@@ -9,6 +9,35 @@
 
 namespace vc {
 
+namespace {
+
+// 4.1.0: where a quarter block goes for a hit when sneaking. Looking at the side of a quarter that sits on the
+// cell's edge fills the neighbouring cell; looking at a face between two quarters of the same cell fills the
+// empty quarter beside it. The quarter itself is the one the ray goes through.
+void fillQuarterTarget(const World& world, const Vec3& origin, const Vec3& dir, float maxDist, int sbx, int sby, int sbz, RayHit& r) {
+    int cx = r.x, cy = r.y, cz = r.z, q = r.sub;
+    if (q >= 0) {
+        if (sby) {
+            cy += sby;
+        } else if (sbx) {
+            const bool onEdge = ((q & 1) != 0) == (sbx > 0);
+            if (onEdge) cx += sbx;
+            q ^= 1;
+        } else if (sbz) {
+            const bool onEdge = ((q & 2) != 0) == (sbz > 0);
+            if (onEdge) cz += sbz;
+            q ^= 2;
+        }
+        r.qx = cx, r.qy = cy, r.qz = cz, r.qsub = q;
+        return;
+    }
+    // a whole block: the cell on the far side of the face it was hit on
+    r.qx = r.x + r.nx, r.qy = r.y + r.ny, r.qz = r.z + r.nz;
+    r.qsub = quarterUnderCrosshair(world, origin, dir, maxDist, r.qx, r.qy, r.qz);
+}
+
+}  // namespace
+
 RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float maxDist) {
     RayHit r;
     int x = (int)std::floor(origin.x), y = (int)std::floor(origin.y), z = (int)std::floor(origin.z);
@@ -36,6 +65,7 @@ RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float ma
         if (isTargetable(id) || quarters) {
             if (!isShaped(id) && !quarters) {
                 r = {true, x, y, z, nx, ny, nz, std::clamp(origin.y + dir.y * t - y, 0.0f, 1.0f)};
+                fillQuarterTarget(world, origin, dir, maxDist, 0, 0, 0, r);
                 return r;
             }
             // Shaped blocks are hit only on their boxes (an open door lets the ray through).
@@ -81,6 +111,7 @@ RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float ma
                 if (quarters && bestBox >= 0) r.sub = quarterOf(boxes[bestBox]);
                 r.hx = origin.x + dir.x * bestT;
                 r.hz = origin.z + dir.z * bestT;
+                fillQuarterTarget(world, origin, dir, maxDist, bnx, bny, bnz, r);
                 return r;
             }
         }

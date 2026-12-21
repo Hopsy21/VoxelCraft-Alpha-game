@@ -598,13 +598,14 @@ bool Session::placeQuarter(const RayHit& hit, ItemStack& held) {
     // 4.1.0: while sneaking a tap puts one small block into the quarter under the crosshair, so a cell can be
     // built up piece by piece. The cell must be free (or already made of quarters).
     World& w = *world_;
-    const int x = hit.x + hit.nx, y = hit.y + hit.ny, z = hit.z + hit.nz;
-    if (y < 0 || y >= kChunkHeight) return true;
+    // The ray already worked out where the quarter goes: the cell on the far side of the face that was hit, and
+    // the quarter of it the ray goes through (see fillQuarterTarget).
+    const int x = hit.qx, y = hit.qy, z = hit.qz, q = hit.qsub;
+    if (q < 0 || y < 0 || y >= kChunkHeight) return true;
     const ItemId there = w.getBlock(x, y, z);
     if (there != AIR && there != TALL_GRASS && !w.hasQuarters(x, y, z)) return false;  // a whole block: not ours
+    if (w.quarterAt(x, y, z, q) != AIR) return true;  // that quarter is taken already
     if (player_.intersectsBlock(x, y, z)) return true;
-    const int q = quarterUnderCrosshair(w, player_.eye(), player_.forward(), Player::kBlockReach + 2.0f, x, y, z);
-    if (q < 0) return true;
     if (!w.setQuarter(x, y, z, q, held.id)) return true;
     if (survival()) state_.inventory.removeOne(state_.selectedSlot);
     hand_.place();

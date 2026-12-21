@@ -14,6 +14,9 @@ struct RayHit {
     // 4.1.0: which quarter of a cell of quarter blocks was hit (0..3), -1 for a whole block.
     int sub = -1;
     float hx = 0, hz = 0;  // the hit point, for the particles and the cracks of a quarter
+    // 4.1.0: where a quarter block would go for this hit when sneaking - the cell on the far side of the face
+    // that was hit, and which quarter of it the ray goes through (-1: nowhere).
+    int qx = 0, qy = 0, qz = 0, qsub = -1;
 };
 
 // Voxel traversal (Amanatides & Woo). Water is ignored like in the original.

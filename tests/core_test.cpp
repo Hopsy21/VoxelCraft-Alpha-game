@@ -5039,7 +5039,29 @@ static int testQuarterGeometry() {
         p.pos = Vec3((float)x + 0.95f, (float)cy + 0.1f, (float)z + 0.95f);
         CHECK(!p.collides(w, p.pos));
     }
-    // The mesher: a cell of four quarters draws its outside only (16 quads = 96 vertices), not 24.
+    // Where a quarter goes: a whole block's side puts it in the neighbouring cell; a quarter's own side face
+    // puts it in the quarter next to that face (the neighbouring cell's mirrored quarter on the cell edge).
+    {
+        World t(4242, Dimension::Overworld, flat);
+        t.ensureChunksAround(0, 0, 1, 100);
+        const int tx = 4, ty = 12, tz = 4;
+        CHECK(t.setBlock(tx, ty, tz, DIRT));
+        RayHit h = raycast(t, Vec3(tx - 3.0f, ty + 0.5f, tz + 0.25f), Vec3(1, 0, 0), 10);
+        CHECK(h.hit && h.x == tx && h.nx == -1 && h.sub == -1);
+        CHECK(h.qx == tx - 1 && h.qy == ty && h.qz == tz && h.qsub == 0);  // beside the face, its west-north quarter
+        // A quarter on the cell's west edge: its west face fills the neighbour cell's east-north quarter.
+        const int qz = tz + 4;  // a row of its own, so the dirt above is not in the way
+        CHECK(t.setQuarter(tx + 2, ty, qz, 0, STONE));
+        RayHit q = raycast(t, Vec3(tx + 2 - 3.0f, ty + 0.5f, qz + 0.25f), Vec3(1, 0, 0), 10);
+        CHECK(q.hit && q.x == tx + 2 && q.sub == 0 && q.nx == -1);
+        CHECK(q.qx == tx + 1 && q.qsub == 1);
+        // Its east face is inside the cell: that fills the empty quarter beside it, in the same cell.
+        RayHit in = raycast(t, Vec3(tx + 2 + 2.0f, ty + 0.5f, qz + 0.25f), Vec3(-1, 0, 0), 10);
+        CHECK(in.hit && in.x == tx + 2 && in.sub == 0);
+        CHECK(in.qx == tx + 2 && in.qsub == 1);
+    }
+    // The mesher: a cell of four quarters draws its outside only (16 quads = 96 vertices), not 24, and it
+    // must not hide the face of the block it stands on (that was the hole in the ground under a quarter).
     {
         World m(4242, Dimension::Overworld, flat);
         m.ensureChunksAround(0, 0, 2, 1000);
@@ -5054,6 +5076,23 @@ static int testQuarterGeometry() {
         const long added = (long)after.opaque.size() - (long)before.opaque.size();
         std::printf("quarters: mesh added %ld vertices for one full cell\n", added);
         CHECK(added == 16 * 6);
+        // The same cell standing on the ground: the ground keeps its top face (no hole), the quarter's bottom
+        // face is hidden by it, so the count is the same 16 quads.
+        World g(4242, Dimension::Overworld, flat);
+        g.ensureChunksAround(0, 0, 2, 1000);
+        Chunk* gc = g.getChunk(0, 0);
+        CHECK(gc != nullptr);
+        const int groundTop = g.surfaceHeight(2, 2);
+        ChunkMesh gb;
+        buildChunkMesh(g, *gc, gb);
+        for (int q = 0; q < 4; ++q) CHECK(g.setQuarter(2, groundTop + 1, 2, q, STONE));
+        ChunkMesh ga;
+        buildChunkMesh(g, *gc, ga);
+        const long onGround = (long)ga.opaque.size() - (long)gb.opaque.size();
+        std::printf("quarters: mesh added %ld vertices for a cell on the ground (no hole)\n", onGround);
+        // 12 quads: the cell's own 4 top and 8 side faces (its bottom is hidden by the ground). If the quarter
+        // cell hid the ground's top face - the hole he saw - the count would be 11 quads, 66.
+        CHECK(onGround == 12 * 6);
     }
     std::printf("quarters: picking, collision and meshing\n");
     return 0;
