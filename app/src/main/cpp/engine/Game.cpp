@@ -4923,6 +4923,9 @@ static float soundTrim(Sound s) {
         case Sound::Drink: return 0.8f;
         case Sound::MobHurt: case Sound::MobDeath: return 0.75f;
         case Sound::BookOpen: case Sound::Backpack: case Sound::ShieldBlock: return 0.7f;
+        case Sound::MobSpider: case Sound::MobZombie: case Sound::MobGhost: case Sound::MobGolem:
+        case Sound::MobStalker: case Sound::MobSlime: case Sound::MobMoth: case Sound::MobFox:
+        case Sound::MobSnowman: return 0.5f;
         case Sound::Click: case Sound::Confirm: case Sound::Page: return 0.7f;
         case Sound::Hurt: case Sound::Grunt: return 0.9f;
         default: return 1.0f;

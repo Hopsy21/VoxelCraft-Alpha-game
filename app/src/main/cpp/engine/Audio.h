@@ -22,6 +22,8 @@ enum class Sound {
     // 2.2.0: tools and weapons.
     PickaxeSwing, AxeSwing, ShovelDig, SwordSwing, BowDraw, ArrowHit, Drink, ArmorEquip,
     MobHurt, MobDeath, BookOpen, Backpack, ShieldBlock,
+    // 2.2.0: each creature its own voice, by what it is. Types with no honest match in the pack stay silent.
+    MobSpider, MobZombie, MobGhost, MobGolem, MobStalker, MobSlime, MobMoth, MobFox, MobSnowman,
     Count
 };
 // The synthesized sound a kind falls back to (the Old World keeps the sounds of 0.1-0.3).

@@ -140,6 +140,15 @@ const char* soundName(Sound s) {
         case Sound::BookOpen: return "book_flip";
         case Sound::Backpack: return "backpack";
         case Sound::ShieldBlock: return "shield_block";
+        case Sound::MobSpider: return "mob_spider_idle";
+        case Sound::MobZombie: return "mob_zombie_idle";
+        case Sound::MobGhost: return "mob_ghost_idle";
+        case Sound::MobGolem: return "mob_golem_idle";
+        case Sound::MobStalker: return "mob_stalker_idle";
+        case Sound::MobSlime: return "mob_slime_idle";
+        case Sound::MobMoth: return "mob_moth_idle";
+        case Sound::MobFox: return "mob_fox_idle";
+        case Sound::MobSnowman: return "mob_snowman_idle";
         case Sound::PlaceLeaves: return "place_leaves";
         default: return "";
     }
@@ -161,6 +170,9 @@ Sound synthesizedKind(Sound s) {
         case Sound::Drink: return Sound::Eat;
         case Sound::MobHurt: return Sound::Hurt;
         case Sound::BookOpen: case Sound::Backpack: return Sound::Page;
+        case Sound::MobSpider: case Sound::MobZombie: case Sound::MobGhost: case Sound::MobGolem:
+        case Sound::MobStalker: case Sound::MobSlime: case Sound::MobMoth: case Sound::MobFox:
+        case Sound::MobSnowman: return Sound::Grunt;
         case Sound::ShieldBlock: return Sound::Place;
         case Sound::MobDeath: return Sound::Hurt;
         case Sound::ArmorEquip: return Sound::Place;

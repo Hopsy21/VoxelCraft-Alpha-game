@@ -416,6 +416,7 @@ private:
     bool miningNow_ = false;  // really digging this frame (drives the hand's strokes)
     std::vector<Vertex> particleVerts_;
     float chipTimer_ = 0;
+    float mobVoiceTimer_ = 3.0f;  // 2.2.0: seconds until a nearby creature makes its own sound
     float fps_ = 60;
     float achievementTimer_ = 0;
     void achieve(const char* id) const { if (survival() && onAchievement) onAchievement(id); }

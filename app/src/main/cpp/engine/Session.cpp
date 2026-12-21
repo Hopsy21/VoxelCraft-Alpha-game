@@ -2863,6 +2863,36 @@ void Session::updateMobs(float dt) {
         return;
     }
     mobs_.update(*world_, dim, player_.pos, survival() && !dead_, dt, events);
+    // 2.2.0: now and then the nearest creature makes its own sound. Types the pack has no honest match for
+    // (pig, sheep, cow, chicken, villager) stay silent rather than borrow another creature's voice.
+    mobVoiceTimer_ -= dt;
+    if (mobVoiceTimer_ <= 0) {
+        mobVoiceTimer_ = 6.0f + 8.0f * spawnRandom();
+        int nearest = -1;
+        float nearestD = 14.0f;
+        const auto& list = mobs_.mobs();
+        for (size_t i = 0; i < list.size(); ++i) {
+            const Mob& m = list[i];
+            if (m.dim != dim || m.deathTime > 0 || m.hurtTime > 0) continue;
+            const float d = (m.pos - player_.pos).length();
+            if (d < nearestD) nearestD = d, nearest = (int)i;
+        }
+        if (nearest >= 0) {
+            switch (list[(size_t)nearest].type) {
+                case MobType::Spider: case MobType::Bat: sound(Sound::MobSpider); break;
+                case MobType::TntZombie: case MobType::Husking: sound(Sound::MobZombie); break;
+                case MobType::Ghost: case MobType::Celestling: case MobType::MossLurker: sound(Sound::MobGhost); break;
+                case MobType::CornerstoneGolem: sound(Sound::MobGolem); break;
+                case MobType::ReachStalker: case MobType::SkyGuardian: case MobType::TarMonster:
+                case MobType::CrimsonMan: case MobType::ForgottenMan: sound(Sound::MobStalker); break;
+                case MobType::PumpkinSlime: case MobType::Sporeling: sound(Sound::MobSlime); break;
+                case MobType::SkyDrifter: case MobType::EmberMoth: sound(Sound::MobMoth); break;
+                case MobType::Fox: case MobType::AshFox: sound(Sound::MobFox); break;
+                case MobType::Snowman: case MobType::Hogman: sound(Sound::MobSnowman); break;
+                default: break;  // pig, sheep, cow, chicken, villager: no honest match, silent
+            }
+        }
+    }
     for (const MobEvent& e : events) {
         if (e.kind == MobEvent::HitPlayer) {
             if (!survival() || dead_) continue;
