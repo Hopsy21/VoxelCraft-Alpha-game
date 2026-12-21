@@ -30,6 +30,9 @@ RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float ma
     while (t <= maxDist) {
         ItemId id = world.getBlock(x, y, z);
         const SubCell* quarters = world.subAt(x, y, z);
+        // 4.1.0: grass is not a target: the crosshair looks through it to the block underneath, so a block
+        // placed there lands in the grass's cell and takes its place.
+        if (id == TALL_GRASS) id = AIR;
         if (isTargetable(id) || quarters) {
             if (!isShaped(id) && !quarters) {
                 r = {true, x, y, z, nx, ny, nz, std::clamp(origin.y + dir.y * t - y, 0.0f, 1.0f)};

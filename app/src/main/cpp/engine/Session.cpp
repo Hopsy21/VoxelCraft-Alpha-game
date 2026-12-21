@@ -3753,6 +3753,7 @@ void Session::useItem(const RayHit& hit) {
         z = hit.z;
     }
     ItemId existing = w.getBlock(x, y, z);
+    // 4.1.0: a block placed into a cell of grass takes the grass's place (the grass is never left inside a block).
     if (existing != AIR && existing != TALL_GRASS && existing != SNOW_LAYER && !isLiquid(existing)) return;
     // Plants only grow on grass or dirt and not under water; saplings each on their own ground.
     if (held.id == DRIPSTONE_UP) {

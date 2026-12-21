@@ -5059,10 +5059,26 @@ static int testQuarterGeometry() {
     return 0;
 }
 
+// 4.1.0: grass is not a target - the crosshair looks through it to the block underneath.
+static int testGrassNotTargetable() {
+    GenConfig flat = GenConfig::defaults();
+    flat.flat = true;
+    World w(4242, Dimension::Overworld, flat);
+    w.ensureChunksAround(0, 0, 1, 100);
+    const int x = 6, gy = 4, z = 6;
+    CHECK(w.setBlock(x, gy, z, DIRT));
+    CHECK(w.setBlock(x, gy + 1, z, TALL_GRASS));
+    const RayHit hit = raycast(w, Vec3(x + 0.5f, gy + 6.0f, z + 0.5f), Vec3(0, -1, 0), 10);
+    CHECK(hit.hit);
+    CHECK(hit.y == gy);  // the dirt, not the grass
+    std::printf("grass: a ray looks through it to the block at y %d\n", hit.y);
+    return 0;
+}
+
 int main() {
     if (testOverworld() || testNether() || testPortal() || testTexturePacks() || testFontAndItems() || testSaves() ||
         testSurvivalSession() || testMenuFlow() || testCrafting() || testWorkbenchInSession() ||
-        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250() || testQuarterBlocks() || testQuarterGeometry())
+        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250() || testQuarterBlocks() || testQuarterGeometry() || testGrassNotTargetable())
         return 1;
     std::printf("all tests passed\n");
     return 0;
