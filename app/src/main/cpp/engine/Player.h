@@ -19,6 +19,9 @@ struct RayHit {
 // Voxel traversal (Amanatides & Woo). Water is ignored like in the original.
 RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float maxDist);
 
+// 4.1.0: which quarter (0..3) of the cell x, y, z the ray goes through first, -1 when it misses the cell.
+int quarterUnderCrosshair(const World& world, const Vec3& origin, const Vec3& dir, float maxDist, int x, int y, int z);
+
 class Player {
 public:
     static constexpr float kWidth = 0.6f, kHeight = 1.8f, kEyeHeight = 1.62f;

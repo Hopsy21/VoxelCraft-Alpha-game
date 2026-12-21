@@ -5003,10 +5003,66 @@ static int testQuarterBlocks() {
     return 0;
 }
 
+// 4.1.0: the geometry of quarter blocks - which quarter is under the crosshair, what the player bumps into,
+// and that the mesher draws the outside of a full cell and hides the faces between the quarters.
+static int testQuarterGeometry() {
+    GenConfig flat = GenConfig::defaults();
+    flat.flat = true;
+    World w(4242, Dimension::Overworld, flat);
+    w.ensureChunksAround(0, 0, 2, 1000);
+    const int x = 5, y = 40, z = 5;
+    for (int q = 0; q < 4; ++q) CHECK(w.setQuarter(x, y, z, q, STONE));
+    // From above, four different aim points pick the four quarters.
+    {
+        const Vec3 eye((float)x + 0.25f, (float)y + 6.0f, (float)z + 0.25f);
+        CHECK(quarterUnderCrosshair(w, eye, Vec3(0, -1, 0), 10, x, y, z) == 0);
+        CHECK(quarterUnderCrosshair(w, Vec3(x + 0.75f, y + 6.0f, z + 0.25f), Vec3(0, -1, 0), 10, x, y, z) == 1);
+        CHECK(quarterUnderCrosshair(w, Vec3(x + 0.25f, y + 6.0f, z + 0.75f), Vec3(0, -1, 0), 10, x, y, z) == 2);
+        CHECK(quarterUnderCrosshair(w, Vec3(x + 0.75f, y + 6.0f, z + 0.75f), Vec3(0, -1, 0), 10, x, y, z) == 3);
+        // From the side, the quarter the ray goes into.
+        CHECK(quarterUnderCrosshair(w, Vec3(x - 4.0f, y + 0.5f, z + 0.25f), Vec3(1, 0, 0), 10, x, y, z) == 0);
+        CHECK(quarterUnderCrosshair(w, Vec3(x - 4.0f, y + 0.5f, z + 0.75f), Vec3(1, 0, 0), 10, x, y, z) == 2);
+        CHECK(quarterUnderCrosshair(w, Vec3(x - 4.0f, y + 9.0f, z + 0.5f), Vec3(0, -1, 0), 10, x, y, z) == -1);
+    }
+    // Collision: a single quarter blocks the body, the three empty quarters do not (a fresh cell with one).
+    {
+        const int cy = y + 3;
+        for (int q = 0; q < 4; ++q) CHECK(w.setQuarter(x, cy, z, q, AIR) || true);
+        CHECK(w.setQuarter(x, cy, z, 0, STONE));
+        Player p;
+        p.pos = Vec3((float)x + 0.25f, (float)cy, (float)z + 0.25f);
+        CHECK(p.collides(w, p.pos));  // inside the filled quarter
+        // The body is 0.6 wide, so it does not fit inside a 0.5 quarter: only the far corner is free of the
+        // filled one, and that is where a player can stand next to a single quarter block.
+        p.pos = Vec3((float)x + 0.95f, (float)cy, (float)z + 0.95f);
+        CHECK(!p.collides(w, p.pos));
+        p.pos = Vec3((float)x + 0.95f, (float)cy + 0.1f, (float)z + 0.95f);
+        CHECK(!p.collides(w, p.pos));
+    }
+    // The mesher: a cell of four quarters draws its outside only (16 quads = 96 vertices), not 24.
+    {
+        World m(4242, Dimension::Overworld, flat);
+        m.ensureChunksAround(0, 0, 2, 1000);
+        Chunk* c = m.getChunk(0, 0);
+        CHECK(c != nullptr);
+        const int mx = 3, my = 60, mz = 3;  // open air, so every side of the cell is seen
+        ChunkMesh before;
+        buildChunkMesh(m, *c, before);
+        for (int q = 0; q < 4; ++q) CHECK(m.setQuarter(mx, my, mz, q, STONE));
+        ChunkMesh after;
+        buildChunkMesh(m, *c, after);
+        const long added = (long)after.opaque.size() - (long)before.opaque.size();
+        std::printf("quarters: mesh added %ld vertices for one full cell\n", added);
+        CHECK(added == 16 * 6);
+    }
+    std::printf("quarters: picking, collision and meshing\n");
+    return 0;
+}
+
 int main() {
     if (testOverworld() || testNether() || testPortal() || testTexturePacks() || testFontAndItems() || testSaves() ||
         testSurvivalSession() || testMenuFlow() || testCrafting() || testWorkbenchInSession() ||
-        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250() || testQuarterBlocks())
+        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250() || testQuarterBlocks() || testQuarterGeometry())
         return 1;
     std::printf("all tests passed\n");
     return 0;

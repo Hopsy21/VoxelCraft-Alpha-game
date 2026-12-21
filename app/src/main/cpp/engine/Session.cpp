@@ -594,6 +594,25 @@ bool Session::placeSpecial(const RayHit& hit, ItemStack& held, int x, int y, int
     return true;
 }
 
+bool Session::placeQuarter(const RayHit& hit, ItemStack& held) {
+    // 4.1.0: while sneaking a tap puts one small block into the quarter under the crosshair, so a cell can be
+    // built up piece by piece. The cell must be free (or already made of quarters).
+    World& w = *world_;
+    const int x = hit.x + hit.nx, y = hit.y + hit.ny, z = hit.z + hit.nz;
+    if (y < 0 || y >= kChunkHeight) return true;
+    const ItemId there = w.getBlock(x, y, z);
+    if (there != AIR && there != TALL_GRASS && !w.hasQuarters(x, y, z)) return false;  // a whole block: not ours
+    if (player_.intersectsBlock(x, y, z)) return true;
+    const int q = quarterUnderCrosshair(w, player_.eye(), player_.forward(), Player::kBlockReach + 2.0f, x, y, z);
+    if (q < 0) return true;
+    if (!w.setQuarter(x, y, z, q, held.id)) return true;
+    if (survival()) state_.inventory.removeOne(state_.selectedSlot);
+    hand_.place();
+    ++blocksPlaced;
+    styledSound(soundMaterial(held.id) == SoundMat::Stone ? Sound::PlaceStone : Sound::Place, held.id);
+    return true;
+}
+
 void Session::placeShape(const RayHit& hit, ItemStack& held, int x, int y, int z) {
     World& w = *world_;
     // The upper half when the tap lands on a ceiling or high on a wall.
@@ -3723,6 +3742,10 @@ void Session::useItem(const RayHit& hit) {
         return;
     }
     if (!isPlaceable(held.id)) return;
+    // 4.1.0: while sneaking a plain block goes into one quarter of the cell, not into the whole cell.
+    if (player_.sneaking && quartersAllowed() && isSolid(held.id) && isOpaque(held.id)) {
+        if (placeQuarter(hit, held)) return;
+    }
     // Tapping tall grass or a snow layer builds in its place, like in the classic games.
     if (w.getBlock(hit.x, hit.y, hit.z) == TALL_GRASS || w.getBlock(hit.x, hit.y, hit.z) == SNOW_LAYER) {
         x = hit.x;
@@ -3864,6 +3887,31 @@ void Session::breakBlock(const RayHit& hit) {
     }
     ItemId id = w.getBlock(hit.x, hit.y, hit.z);
     if (breakTime(id) < 0) return;
+    // 4.1.0: while sneaking only the quarter under the crosshair breaks; without sneaking the whole cell goes.
+    if (player_.sneaking && quartersAllowed() && hit.sub >= 0) {
+        if (const SubCell* sc = w.subAt(hit.x, hit.y, hit.z)) {
+            if ((sc->mask >> hit.sub) & 1) {
+                const ItemId quarter = sc->id[hit.sub];
+                particles_.spawnBurst(w, hit.x, hit.y, hit.z, quarter);
+                hand_.swing();
+                w.setQuarter(hit.x, hit.y, hit.z, hit.sub, AIR);
+                styledSound(digSound(soundMaterial(quarter)), quarter);
+                if (settings_.vibrate && onVibrate) onVibrate(25);
+                if (survival()) {
+                    rng_ ^= rng_ << 13;
+                    rng_ ^= rng_ >> 17;
+                    rng_ ^= rng_ << 5;
+                    const ItemId tool = state_.inventory.slots[state_.selectedSlot].id;
+                    const ItemId drop = dropFor(quarter, (rng_ % 10000) / 10000.0f, tool);
+                    if (drop != AIR) dropAt(hit.x, hit.y, hit.z, {drop, 1, 0});
+                    addExhaustion(0.005f);
+                    if (toolKind(tool) != ToolKind::None) damageHeldTool();
+                    if (onBlockMined) onBlockMined();
+                }
+                return;
+            }
+        }
+    }
     if (w.burnAt(hit.x, hit.y, hit.z) != 0) {
         // 4.0.0: a burnt block crumbles - with everything burnt it holds - into ash.
         hand_.swing();
@@ -4012,7 +4060,7 @@ void Session::updateMining(float dt, double time) {
             // Creative: the same cracks, swing and chips as in survival, but quick (about 0.35 s per block).
             if (time - t.startTime < kSurvivalDelay) return;
             RayHit hit = pick(t.x, t.y);
-            if (!hit.hit || !target_.hit || hit.x != target_.x || hit.y != target_.y || hit.z != target_.z) breakProgress_ = 0;
+            if (!hit.hit || !target_.hit || hit.x != target_.x || hit.y != target_.y || hit.z != target_.z || hit.sub != target_.sub) breakProgress_ = 0;
             target_ = hit;
             if (!hit.hit) return;
             const ItemId block = world_->getBlock(hit.x, hit.y, hit.z);
@@ -4040,7 +4088,7 @@ void Session::updateMining(float dt, double time) {
         }
         if (time - t.startTime < kSurvivalDelay) return;
         RayHit hit = pick(t.x, t.y);
-        if (!hit.hit || !target_.hit || hit.x != target_.x || hit.y != target_.y || hit.z != target_.z) breakProgress_ = 0;
+        if (!hit.hit || !target_.hit || hit.x != target_.x || hit.y != target_.y || hit.z != target_.z || hit.sub != target_.sub) breakProgress_ = 0;
         target_ = hit;
         if (!hit.hit) return;
         ItemId block = world_->getBlock(hit.x, hit.y, hit.z);

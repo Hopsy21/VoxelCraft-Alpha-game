@@ -92,6 +92,33 @@ RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float ma
     return r;
 }
 
+int quarterUnderCrosshair(const World& world, const Vec3& origin, const Vec3& dir, float maxDist, int x, int y, int z) {
+    (void)world;
+    float best = INFINITY;
+    int bestQ = -1;
+    for (int q = 0; q < 4; ++q) {
+        const Box b = quarterBox(q);
+        const float lo[3] = {x + b.x0, y + b.y0, z + b.z0};
+        const float hi[3] = {x + b.x1, y + b.y1, z + b.z1};
+        const float o[3] = {origin.x, origin.y, origin.z}, d[3] = {dir.x, dir.y, dir.z};
+        float t0 = 0, t1 = maxDist;
+        bool hit = true;
+        for (int k = 0; k < 3 && hit; ++k) {
+            if (std::fabs(d[k]) < 1e-9f) {
+                hit = o[k] >= lo[k] && o[k] <= hi[k];
+                continue;
+            }
+            float a = (lo[k] - o[k]) / d[k], c = (hi[k] - o[k]) / d[k];
+            if (a > c) std::swap(a, c);
+            if (a > t0) t0 = a;
+            t1 = std::min(t1, c);
+            hit = t0 <= t1;
+        }
+        if (hit && t0 < best) best = t0, bestQ = q;
+    }
+    return bestQ;
+}
+
 Vec3 Player::forward() const {
     return {std::cos(pitch) * std::sin(yaw), std::sin(pitch), -std::cos(pitch) * std::cos(yaw)};
 }

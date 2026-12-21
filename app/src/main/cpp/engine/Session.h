@@ -347,7 +347,11 @@ private:
     void breakBlock(const RayHit& hit);
     void dropAt(int x, int y, int z, const ItemStack& stack);
     void placeShape(const RayHit& hit, ItemStack& held, int x, int y, int z);  // stairs and slabs
-    bool placeSpecial(const RayHit& hit, ItemStack& held, int x, int y, int z);  // doors, trapdoors, cactus
+    bool placeSpecial(const RayHit& hit, ItemStack& held, int x, int y, int z);
+    // 4.1.0: sneaking fills one quarter of the cell under the crosshair (true: the tap was handled).
+    bool placeQuarter(const RayHit& hit, ItemStack& held);
+    // 4.1.0: quarters are off while the world is shared (a LAN or relay game): the protocol carries no quarters.
+    bool quartersAllowed() const { return !(world_ && world_->editLog); }  // doors, trapdoors, cactus
     void updateMining(float dt, double time);
     // 1.5.0 archaeology: brushing debris gravel takes this long (half in creative).
     static constexpr float kBrushTime = 2.0f;
