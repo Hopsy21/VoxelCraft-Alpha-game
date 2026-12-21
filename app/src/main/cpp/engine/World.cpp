@@ -98,6 +98,61 @@ void World::setBurn(int x, int y, int z, int state) {
     if (floorMod(z, kChunkSize) == kChunkSize - 1) markDirty(c->cx, c->cz + 1);
 }
 
+// 4.1.0: quarter blocks (see SubCell in World.h).
+const SubCell* World::subAt(int x, int y, int z) const {
+    if (y < 0 || y >= kChunkHeight) return nullptr;
+    const Chunk* c = getChunk(floorDiv(x, kChunkSize), floorDiv(z, kChunkSize));
+    if (!c || c->sub.empty()) return nullptr;
+    auto it = c->sub.find(Chunk::index(floorMod(x, kChunkSize), y, floorMod(z, kChunkSize)));
+    return it == c->sub.end() ? nullptr : &it->second;
+}
+
+ItemId World::quarterAt(int x, int y, int z, int q) const {
+    const SubCell* s = subAt(x, y, z);
+    return s && ((s->mask >> (q & 3)) & 1) ? s->id[q & 3] : (ItemId)AIR;
+}
+
+bool World::setQuarter(int x, int y, int z, int q, ItemId id) {
+    if (y < 0 || y >= kChunkHeight) return false;
+    const int cx = floorDiv(x, kChunkSize), cz = floorDiv(z, kChunkSize);
+    Chunk* c = getChunk(cx, cz);
+    if (!c) return false;
+    const int lx = floorMod(x, kChunkSize), lz = floorMod(z, kChunkSize);
+    const int i = Chunk::index(lx, y, lz);
+    SubCell cell;
+    auto it = c->sub.find(i);
+    if (it != c->sub.end()) cell = it->second;
+    else if (c->blocks[i] != AIR) return false;  // a whole block sits there: it has to go first
+    const int bit = 1 << (q & 3);
+    if (id == AIR) {
+        if (!(cell.mask & bit)) return false;
+        cell.mask = (uint8_t)(cell.mask & ~bit);
+    } else {
+        cell.mask = (uint8_t)(cell.mask | bit);
+        cell.id[q & 3] = id;
+    }
+    if (cell.mask == 0) {
+        c->sub.erase(i);
+        c->blocks[i] = AIR;
+    } else {
+        c->sub[i] = cell;
+        // The base block: the lowest filled quarter, so getBlock still answers something sensible.
+        for (int b = 0; b < 4; ++b)
+            if ((cell.mask >> b) & 1) {
+                c->blocks[i] = cell.id[b];
+                break;
+            }
+    }
+    // The height map is left alone on purpose: quarters are small blocks and do not darken the column below.
+    c->lights = -1;
+    c->dirty = c->modified = true;
+    if (lx == 0) markDirty(cx - 1, cz);
+    if (lx == kChunkSize - 1) markDirty(cx + 1, cz);
+    if (lz == 0) markDirty(cx, cz - 1);
+    if (lz == kChunkSize - 1) markDirty(cx, cz + 1);
+    return true;
+}
+
 // 4.0.0: the burnt clearings - in about one 64x64 region of six, a round patch of 9 to 17 blocks where
 // a fire went through: the grass, plants, trees and leaves are burnt, some leaves are gone.
 float World::burntPatchAt(int x, int z) const {
@@ -2853,6 +2908,22 @@ std::vector<uint8_t> encodeChunk(const Chunk& c) {
             runs.push_back(b);
         }
     }
+    if (!c.sub.empty()) {
+        // 4.1.0: "SUBB", the count, then (cell index, mask, the id of every filled quarter).
+        // Older versions stop reading before this and see the cell's base block.
+        runs.insert(runs.end(), {'S', 'U', 'B', 'B'});
+        const uint32_t count = (uint32_t)c.sub.size();
+        for (int k = 0; k < 4; ++k) runs.push_back((uint8_t)(count >> (8 * k)));
+        for (const auto& [idx, sc] : c.sub) {
+            for (int k = 0; k < 4; ++k) runs.push_back((uint8_t)((uint32_t)idx >> (8 * k)));
+            runs.push_back(sc.mask);
+            for (int b = 0; b < 4; ++b) {
+                if (!((sc.mask >> b) & 1)) continue;
+                runs.push_back((uint8_t)(sc.id[b] & 0xFF));
+                runs.push_back((uint8_t)(sc.id[b] >> 8));
+            }
+        }
+    }
     uLongf packedSize = compressBound((uLong)runs.size());
     std::vector<uint8_t> out(8 + packedSize);
     out[0] = 'V', out[1] = 'C', out[2] = 'C', out[3] = '5';  // 2.2.0: VCC5, chunks 192 blocks high
@@ -2895,6 +2966,7 @@ bool decodeChunk(const std::vector<uint8_t>& data, Chunk& c, bool* legacyHeight 
     if (pos != total) return false;
     c.facing.clear();
     c.burn.clear();
+    c.sub.clear();
     if (tall && at + 8 <= n && p[at] == 'F' && p[at + 1] == 'A' && p[at + 2] == 'C' && p[at + 3] == 'E') {
         // 3.1.0: which way the turning blocks look.
         const uint32_t count = p[at + 4] | p[at + 5] << 8 | p[at + 6] << 16 | (uint32_t)p[at + 7] << 24;
@@ -2912,6 +2984,33 @@ bool decodeChunk(const std::vector<uint8_t>& data, Chunk& c, bool* legacyHeight 
         for (uint32_t k = 0; k < count && q + 5 <= n; ++k, q += 5) {
             const uint32_t idx = p[q] | p[q + 1] << 8 | p[q + 2] << 16 | (uint32_t)p[q + 3] << 24;
             if (idx < total && p[q + 4] >= 1 && p[q + 4] <= 2) c.burn[(int)idx] = p[q + 4];
+        }
+        at = q;
+    }
+    if (tall && at + 8 <= n && p[at] == 'S' && p[at + 1] == 'U' && p[at + 2] == 'B' && p[at + 3] == 'B') {
+        // 4.1.0: the cells that hold quarters instead of one full block.
+        const uint32_t count = p[at + 4] | p[at + 5] << 8 | p[at + 6] << 16 | (uint32_t)p[at + 7] << 24;
+        size_t q = at + 8;
+        for (uint32_t k = 0; k < count; ++k) {
+            if (q + 5 > n) break;
+            const uint32_t idx = p[q] | p[q + 1] << 8 | p[q + 2] << 16 | (uint32_t)p[q + 3] << 24;
+            const uint8_t mask = p[q + 4];
+            q += 5;
+            if (idx >= total || mask == 0 || mask > 15) break;  // a broken tail: keep what was read
+            SubCell sc;
+            sc.mask = mask;
+            bool whole = true;
+            for (int b = 0; b < 4; ++b) {
+                if (!((mask >> b) & 1)) continue;
+                if (q + 2 > n) {
+                    whole = false;
+                    break;
+                }
+                sc.id[b] = (ItemId)(p[q] | p[q + 1] << 8);
+                q += 2;
+            }
+            if (!whole) break;
+            c.sub[(int)idx] = sc;
         }
     }
     if (!tall) {

@@ -11,6 +11,9 @@ struct RayHit {
     int nx, ny, nz;  // face normal, i.e. where a new block would go
     float fy = 0.5f;  // height of the hit point inside the hit block (0 bottom .. 1 top)
     int faceY = 0;    // shaped blocks: +1/-1 when the ray hit the top/bottom of a box (a slab's top)
+    // 4.1.0: which quarter of a cell of quarter blocks was hit (0..3), -1 for a whole block.
+    int sub = -1;
+    float hx = 0, hz = 0;  // the hit point, for the particles and the cracks of a quarter
 };
 
 // Voxel traversal (Amanatides & Woo). Water is ignored like in the original.

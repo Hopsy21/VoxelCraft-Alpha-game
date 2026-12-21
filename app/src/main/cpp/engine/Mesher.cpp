@@ -410,6 +410,54 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                         continue;
                     }
                 }
+                if (const SubCell* quarters = world.subAt(wx, y, wz)) {
+                    // 4.1.0: up to four small blocks in one cell (2 x 2 inside it, full height). Each shows the
+                    // block's own texture, placed by where it sits in the cell, so the picture goes on across
+                    // the four pieces as if they were one block.
+                    auto quarterOpaque = [&](int qx, int qy, int qz) {
+                        if (const SubCell* s2 = world.subAt(qx, qy, qz)) {
+                            const int q2 = (((qx % 2) + 2) % 2) | ((((qz % 2) + 2) % 2) << 1);
+                            return ((s2->mask >> q2) & 1) && isOpaque(s2->id[q2]);
+                        }
+                        return isOpaque(world.getBlock(qx, qy, qz));
+                    };
+                    for (int q = 0; q < 4; ++q) {
+                        if (!((quarters->mask >> q) & 1)) continue;
+                        const ItemId qid = quarters->id[q];
+                        if (qid == AIR) continue;
+                        const Box bx = quarterBox(q);
+                        const float lo[3] = {bx.x0, bx.y0, bx.z0}, hi[3] = {bx.x1, bx.y1, bx.z1};
+                        for (int f = 0; f < 6; ++f) {
+                            const FaceDef& fd = kFaces[f];
+                            const int axis = fd.dx ? 0 : fd.dy ? 1 : 2, dir = fd.dx + fd.dy + fd.dz;
+                            const bool onEdge = dir > 0 ? hi[axis] >= 0.999f : lo[axis] <= 0.001f;
+                            if (onEdge) {
+                                if (quarterOpaque(wx + fd.dx, y + fd.dy, wz + fd.dz)) continue;
+                            } else {
+                                // the quarter beside this one inside the same cell
+                                const int nb = q ^ (fd.dx ? 1 : 2);
+                                if (((quarters->mask >> nb) & 1) && isOpaque(quarters->id[nb])) continue;
+                            }
+                            const float light = nether ? fd.shade * 0.7f
+                                                       : fd.shade * (onEdge ? sky.at(x + fd.dx, y + fd.dy, z + fd.dz) : sky.at(x, y, z));
+                            const float block = isEmissive(qid) ? 1.0f
+                                                               : fd.shade * (onEdge ? glow.at(x + fd.dx, y + fd.dy, z + fd.dz) : glow.at(x, y, z));
+                            const int tile = tileFor(qid, (Face)f);
+                            const float tu = (tile % kAtlasCols) * kTile, tv = (tile / kAtlasCols) * kTile;
+                            Vertex vq[4];
+                            for (int i = 0; i < 4; ++i) {
+                                const float* c = fd.corners[i];
+                                float pp[3];
+                                for (int k = 0; k < 3; ++k) pp[k] = c[k] > 0.5f ? hi[k] : lo[k];
+                                float u = axis == 0 ? pp[2] : pp[0], v = axis == 1 ? pp[2] : 1 - std::min(pp[1], 1.0f);
+                                if (f == 2 || f == 5) u = 1 - u;  // north and west faces are seen mirrored
+                                vq[i] = {wx + pp[0], y + pp[1], wz + pp[2], tu + u * kTile, tv + v * kTile, light, block};
+                            }
+                            out.opaque.insert(out.opaque.end(), {vq[0], vq[1], vq[2], vq[0], vq[2], vq[3]});
+                        }
+                    }
+                    continue;
+                }
                 if (isShaped(id)) {
                     // Doors, trapdoors, fences, chests, cactus: a few textured boxes.
                     Box boxes[10];

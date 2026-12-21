@@ -4909,10 +4909,104 @@ static int testStructureSeeds250() {
     return 0;
 }
 
+// 4.1.0: quarter blocks - four small blocks inside one cell, placed and broken while sneaking.
+static int testQuarterBlocks() {
+    namespace fs = std::filesystem;
+    GenConfig flat = GenConfig::defaults();
+    flat.flat = true;
+    World w(4242, Dimension::Overworld, flat);
+    w.ensureChunksAround(0, 0, 1, 100);
+    const int x = 3, y = 40, z = 5;
+    CHECK(w.getBlock(x, y, z) == AIR);
+    CHECK(!w.hasQuarters(x, y, z));
+    // One quarter: the cell answers with that block, and only that quarter is filled.
+    CHECK(w.setQuarter(x, y, z, 0, STONE));
+    CHECK(w.hasQuarters(x, y, z));
+    CHECK(w.getBlock(x, y, z) == STONE);  // the base block, for anything that only asks for the block
+    CHECK(w.quarterAt(x, y, z, 0) == STONE);
+    CHECK(w.quarterAt(x, y, z, 1) == AIR && w.quarterAt(x, y, z, 2) == AIR && w.quarterAt(x, y, z, 3) == AIR);
+    // Four quarters of two kinds: the base follows the lowest filled quarter.
+    CHECK(w.setQuarter(x, y, z, 1, DIRT) && w.setQuarter(x, y, z, 2, PLANKS) && w.setQuarter(x, y, z, 3, COBBLESTONE));
+    const SubCell* sc = w.subAt(x, y, z);
+    CHECK(sc && sc->mask == 15 && sc->count() == 4);
+    CHECK(w.getBlock(x, y, z) == STONE);
+    // Taking one quarter away leaves the other three; the base moves on when the lowest one goes.
+    CHECK(w.setQuarter(x, y, z, 0, AIR));
+    CHECK(w.subAt(x, y, z) && w.subAt(x, y, z)->mask == 14);
+    CHECK(w.getBlock(x, y, z) == DIRT);
+    CHECK(w.quarterAt(x, y, z, 0) == AIR);
+    // A whole block cannot be quartered on top of an existing block, and a whole block replaces quarters.
+    CHECK(w.setBlock(x + 1, y, z, STONE));
+    CHECK(!w.setQuarter(x + 1, y, z, 0, DIRT));
+    CHECK(w.setQuarter(x, y, z, 0, STONE) && w.subAt(x, y, z)->mask == 15);
+    CHECK(w.setBlock(x, y, z, GRAVEL));
+    CHECK(!w.hasQuarters(x, y, z));  // a whole block clears the quarters
+    // Clearing the last quarter makes the cell air again.
+    for (int q = 0; q < 4; ++q) CHECK(w.setQuarter(x + 2, y, z, q, RUBY_BLOCK));
+    for (int q = 0; q < 4; ++q) CHECK(w.setQuarter(x + 2, y, z, q, AIR));
+    CHECK(!w.hasQuarters(x + 2, y, z) && w.getBlock(x + 2, y, z) == AIR);
+
+    // The chunk codec: quarters next to the other optional sections (a turning block and a burnt one).
+    {
+        Chunk c(0, 0);
+        c.set(1, 40, 1, FURNACE);
+        c.facing[Chunk::index(1, 40, 1)] = F_SOUTH;
+        c.burn[Chunk::index(2, 40, 2)] = 1;
+        SubCell a;
+        a.mask = 5, a.id[0] = STONE, a.id[2] = LOG;
+        c.sub[Chunk::index(4, 40, 4)] = a;
+        c.blocks[Chunk::index(4, 40, 4)] = STONE;
+        const std::vector<uint8_t> bytes = encodeChunkData(c);
+        CHECK(!bytes.empty());
+        Chunk back(0, 0);
+        CHECK(decodeChunkData(bytes, back));
+        CHECK(back.facing.size() == 1 && back.facing.at(Chunk::index(1, 40, 1)) == F_SOUTH);
+        CHECK(back.burn.size() == 1 && back.burn.at(Chunk::index(2, 40, 2)) == 1);
+        CHECK(back.sub.size() == 1);
+        const SubCell& got = back.sub.at(Chunk::index(4, 40, 4));
+        CHECK(got.mask == 5 && got.id[0] == STONE && got.id[2] == LOG && got.id[1] == AIR);
+        CHECK(back.blocks[Chunk::index(4, 40, 4)] == STONE);
+        // A chunk without quarters writes no SUBB and reads back unchanged (the 4.0.0 files).
+        Chunk plain(0, 0);
+        plain.set(1, 40, 1, STONE);
+        const std::vector<uint8_t> plainBytes = encodeChunkData(plain);
+        Chunk plainBack(0, 0);
+        CHECK(decodeChunkData(plainBytes, plainBack));
+        CHECK(plainBack.sub.empty() && plainBack.get(1, 40, 1) == STONE);
+    }
+
+    // A real save file on disk: quarters survive a save, a quit and a reload.
+    fs::path dir = fs::temp_directory_path() / "vc_quarters";
+    fs::remove_all(dir);
+    {
+        World save(4242, Dimension::Overworld, flat);
+        save.setStorageDir(dir.string());
+        save.ensureChunksAround(0, 0, 1, 100);
+        CHECK(save.setQuarter(x, y, z, 0, STONE) && save.setQuarter(x, y, z, 3, LOG));
+        CHECK(save.setQuarter(x, y + 1, z, 1, GLASS));
+        save.saveModifiedChunks();
+    }
+    {
+        World load(4242, Dimension::Overworld, flat);
+        load.setStorageDir(dir.string());
+        load.ensureChunksAround(0, 0, 1, 100);
+        const SubCell* a = load.subAt(x, y, z);
+        CHECK(a && a->mask == 9 && a->id[0] == STONE && a->id[3] == LOG);
+        CHECK(load.getBlock(x, y, z) == STONE);
+        const SubCell* b = load.subAt(x, y + 1, z);
+        CHECK(b && b->mask == 2 && b->id[1] == GLASS);
+        CHECK(load.quarterAt(x, y + 1, z, 3) == AIR);
+        CHECK(load.quarterAt(x + 1, y, z, 0) == AIR && !load.hasQuarters(x + 1, y, z));
+    }
+    fs::remove_all(dir);
+    std::printf("quarters: data, codec and a save file round trip\n");
+    return 0;
+}
+
 int main() {
     if (testOverworld() || testNether() || testPortal() || testTexturePacks() || testFontAndItems() || testSaves() ||
         testSurvivalSession() || testMenuFlow() || testCrafting() || testWorkbenchInSession() ||
-        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250())
+        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250() || testQuarterBlocks())
         return 1;
     std::printf("all tests passed\n");
     return 0;

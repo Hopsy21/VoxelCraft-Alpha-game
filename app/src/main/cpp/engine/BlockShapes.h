@@ -25,6 +25,11 @@ ItemId doorId(ItemId base, DoorState s);  // base: OAK_DOOR, IRON_DOOR or OAK_TR
 // otherwise the boxes that are drawn and targeted. Returns how many were written.
 int blockBoxes(const World& world, int x, int y, int z, ItemId id, bool collision, Box out[10]);
 
+// 4.1.0: one quarter of a cell (2 x 2 inside it, full height): q = (x half) | (z half << 1), and which
+// quarter a box is.
+Box quarterBox(int q);
+int quarterOf(const Box& b);
+
 // The shape of a block as an item (icons, the hand, items on the ground): stairs, slabs, fences
 // and a few small blocks keep their shape, everything else is one full cube. Returns how many
 // boxes were written (at most kItemBoxes).

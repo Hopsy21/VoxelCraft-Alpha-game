@@ -29,8 +29,9 @@ RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float ma
 
     while (t <= maxDist) {
         ItemId id = world.getBlock(x, y, z);
-        if (isTargetable(id)) {
-            if (!isShaped(id)) {
+        const SubCell* quarters = world.subAt(x, y, z);
+        if (isTargetable(id) || quarters) {
+            if (!isShaped(id) && !quarters) {
                 r = {true, x, y, z, nx, ny, nz, std::clamp(origin.y + dir.y * t - y, 0.0f, 1.0f)};
                 return r;
             }
@@ -38,7 +39,7 @@ RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float ma
             Box boxes[10];
             int n = blockBoxes(world, x, y, z, id, false, boxes);
             float bestT = INFINITY;
-            int bnx = 0, bny = 0, bnz = 0;
+            int bnx = 0, bny = 0, bnz = 0, bestBox = -1;
             for (int i = 0; i < n; ++i) {
                 const float lo[3] = {x + boxes[i].x0, y + boxes[i].y0, z + boxes[i].z0};
                 const float hi[3] = {x + boxes[i].x1, y + boxes[i].y1, z + boxes[i].z1};
@@ -62,6 +63,7 @@ RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float ma
                 }
                 if (hit && t0 < bestT) {
                     bestT = t0;
+                    bestBox = i;
                     bnx = axis == 0 ? (d[0] > 0 ? -1 : 1) : 0;
                     bny = axis == 1 ? (d[1] > 0 ? -1 : 1) : 0;
                     bnz = axis == 2 ? (d[2] > 0 ? -1 : 1) : 0;
@@ -73,6 +75,9 @@ RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float ma
                 if (nx == 0 && ny == 0 && nz == 0) r = {true, x, y, z, bnx, bny, bnz};
                 r.fy = std::clamp(origin.y + dir.y * bestT - y, 0.0f, 1.0f);
                 r.faceY = bny;
+                if (quarters && bestBox >= 0) r.sub = quarterOf(boxes[bestBox]);
+                r.hx = origin.x + dir.x * bestT;
+                r.hz = origin.z + dir.z * bestT;
                 return r;
             }
         }
@@ -102,8 +107,9 @@ bool Player::collides(const World& world, const Vec3& p) const {
         for (int y = y0 - 1; y <= y1; ++y)
             for (int z = z0; z <= z1; ++z) {
                 ItemId id = world.getBlock(x, y, z);
-                if (!isSolid(id)) continue;
-                if (!isShaped(id)) {
+                const bool quarters = world.hasQuarters(x, y, z);
+                if (!isSolid(id) && !quarters) continue;
+                if (!isShaped(id) && !quarters) {
                     if (y >= y0) return true;
                     continue;
                 }

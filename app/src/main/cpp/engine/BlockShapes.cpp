@@ -130,7 +130,21 @@ int itemBoxes(ItemId id, Box out[kItemBoxes]) {
     return 1;
 }
 
+Box quarterBox(int q) {
+    const float x0 = (q & 1) ? 0.5f : 0.0f, z0 = (q & 2) ? 0.5f : 0.0f;
+    return {x0, 0, z0, x0 + 0.5f, 1, z0 + 0.5f};
+}
+
+int quarterOf(const Box& b) { return (b.x0 > 0.25f ? 1 : 0) | (b.z0 > 0.25f ? 2 : 0); }
+
 int blockBoxes(const World& world, int x, int y, int z, ItemId id, bool collision, Box out[10]) {
+    // 4.1.0: a cell of quarter blocks is a few small boxes, whatever its base block is.
+    if (const SubCell* sc = world.subAt(x, y, z)) {
+        int count = 0;
+        for (int q = 0; q < 4; ++q)
+            if ((sc->mask >> q) & 1) out[count++] = quarterBox(q);
+        return count;
+    }
     if (isTorch(id)) return collision ? 0 : torchBoxes(id, out);  // nothing to bump into
     if (isDoor(id)) {
         DoorState s = doorState(id);
