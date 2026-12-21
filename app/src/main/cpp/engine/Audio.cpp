@@ -135,6 +135,8 @@ const char* soundName(Sound s) {
         case Sound::ArrowHit: return "arrow_hit";
         case Sound::Drink: return "drink";
         case Sound::ArmorEquip: return "armor_metal";
+        case Sound::MobHurt: return "mob_hurt";
+        case Sound::MobDeath: return "mob_death";
         case Sound::PlaceLeaves: return "place_leaves";
         default: return "";
     }
@@ -154,6 +156,8 @@ Sound synthesizedKind(Sound s) {
         case Sound::ShovelDig: return Sound::Dig;
         case Sound::BowDraw: case Sound::ArrowHit: return Sound::Click;
         case Sound::Drink: return Sound::Eat;
+        case Sound::MobHurt: return Sound::Hurt;
+        case Sound::MobDeath: return Sound::Hurt;
         case Sound::ArmorEquip: return Sound::Place;
         case Sound::StepGrass: case Sound::StepDirt: case Sound::StepLeaves: case Sound::StepGlass: return Sound::Step;
         case Sound::DigGrass: case Sound::DigSand: case Sound::DigSnow: case Sound::DigStone: return Sound::Dig;

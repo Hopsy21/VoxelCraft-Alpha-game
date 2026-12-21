@@ -2496,7 +2496,11 @@ void Session::attackMob(int index) {
         case ToolKind::Shovel: sound(Sound::ShovelDig); break;
         default: break;
     }
+    const bool wasDead = mobs_.mobs()[(size_t)index].deathTime > 0;
     mobs_.hurt(index, damage, player_.pos);
+    // 2.2.0: the creature's own hurt and death sounds, not the player's.
+    if (!wasDead && mobs_.mobs()[(size_t)index].deathTime > 0) sound(Sound::MobDeath);
+    else sound(Sound::MobHurt);
 }
 
 float Session::heldDamage() const {
