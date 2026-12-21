@@ -2587,7 +2587,7 @@ void Session::shootArrow(const Vec3& dir, float power) {
     arrows_.push_back({dimIndex(), eye, dir * (12.0f + 26.0f * power), 30.0f, false});
     if (arrows_.size() > 64) arrows_.erase(arrows_.begin());
     hand_.use();
-    sound(Sound::Click);
+    sound(Sound::BowDraw);  // 2.2.0: the bow, not a click
 }
 
 void Session::updateArrows(float dt) {
@@ -2625,14 +2625,14 @@ void Session::updateArrows(float dt) {
                     } else {
                         mobs_.hurt(mob, 1.5f + speed * 0.22f, a.pos - dir);
                     }
-                    sound(Sound::Hurt);
+                    sound(Sound::ArrowHit);  // 2.2.0: the arrow, not the player's hurt
                     achieve("archer");
                     gone = true;
                 } else if (blockDist <= step) {
                     a.pos = a.pos + dir * std::max(0.0f, blockDist - 0.05f);
                     a.stuck = true;
                     a.life = std::min(a.life, 20.0f);
-                    sound(Sound::Dig);
+                    sound(Sound::ArrowHit);  // 2.2.0: an arrow thudding into a block
                 } else {
                     a.pos = a.pos + a.vel * dt;
                     a.vel.y -= 16 * dt;
@@ -4085,6 +4085,14 @@ void Session::updateMining(float dt, double time) {
                 styledSound(digSound(soundMaterial(block)), block);
             }
             if (breakProgress_ == 0) {
+                // 2.2.0: the swing of the tool in hand, once per block, under the block's own dig sound.
+                switch (toolKind(state_.inventory.slots[state_.selectedSlot].id)) {
+                    case ToolKind::Pickaxe: sound(Sound::PickaxeSwing); break;
+                    case ToolKind::Axe: sound(Sound::AxeSwing); break;
+                    case ToolKind::Shovel: sound(Sound::ShovelDig); break;
+                    case ToolKind::Sword: sound(Sound::SwordSwing); break;
+                    default: break;
+                }
                 particles_.spawnChips(*world_, hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, block, 4);
                 chipTimer_ = 0;
             } else if ((chipTimer_ += dt) >= 0.08f) {

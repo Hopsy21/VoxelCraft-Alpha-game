@@ -19,6 +19,8 @@ enum class Sound {
     StepGrass, StepDirt, StepLeaves, StepGlass,
     DigGrass, DigSand, DigSnow, DigStone,
     PlaceGrass, PlaceDirt, PlaceSand, PlaceGravel, PlaceWood, PlaceSnow, PlaceIce, PlaceGlass, PlaceLeaves,
+    // 2.2.0: tools and weapons.
+    PickaxeSwing, AxeSwing, ShovelDig, SwordSwing, BowDraw, ArrowHit,
     Count
 };
 // The synthesized sound a kind falls back to (the Old World keeps the sounds of 0.1-0.3).
