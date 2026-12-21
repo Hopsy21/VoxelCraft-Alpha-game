@@ -1072,6 +1072,7 @@ GenConfig GenConfig::fromJson(const Json& doc, std::vector<std::string>* w) {
     }
     c.flat = doc["flat"].boolean(false);
     c.flatPreset = std::clamp((int)doc["flat_preset"].num(0), 0, kFlatPresets - 1);
+    c.skyblock = doc["skyblock"].boolean(false);
     c.devMap = std::clamp((int)doc["dev_map"].num(0), 0, kFeatures290 ? 7 : 6);  // 3.0.0: the VoxelSoftworks seat is map 7
     c.boundedChunks = std::clamp((int)doc["bounded_chunks"].num(0), 0, 64);
     c.spawnX = (int)doc["spawn_x"].num(8);
@@ -1173,6 +1174,7 @@ Json GenConfig::toJson() const {
     Json doc = Json::object();
     doc.set("flat", Json::fromBool(flat));
     doc.set("flat_preset", Json::number(flatPreset));
+    if (skyblock) doc.set("skyblock", Json::fromBool(true));
     if (devMap > 0) doc.set("dev_map", Json::number(devMap));
     doc.set("bounded_chunks", Json::number(boundedChunks));
     doc.set("spawn_x", Json::number(spawnX));

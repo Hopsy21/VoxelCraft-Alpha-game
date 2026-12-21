@@ -104,6 +104,7 @@ public:
     std::vector<RemoteAvatar> remotePlayers;
     // Developer actions
     void setMode(GameMode mode) { info_.mode = mode; }
+    void rename(const std::string& name) { info_.name = name; }  // 4.0: the server app renames its world
     void healAndFeed();
     void teleportToSpawn();
     // Chat commands
@@ -135,6 +136,25 @@ public:
         float moveX = 0, moveZ = 0;
         bool jump = false;
     } autopilot;
+    // Physical gamepad (D-pad design): D-pad / left stick move, right stick looks,
+    // A jump, B sneak, X mine, Y place/use, LB/RB hotbar, Start pause, Back inventory.
+    float padLookX = 0, padLookY = 0;
+    bool padMine = false, padPlace = false;
+    float padActionT = 0;
+    float padDigT = 0;                  // how long X has dug at padDigAt
+    std::array<int, 3> padDigAt{};
+    float padStickX = 0, padStickZ = 0, padLookSpeed = 1;
+    int padKeyX = 0, padKeyZ = 0;
+    bool padJump = false;
+    void gamepadAxes(float lx, float ly, float rx, float ry) {
+        auto dead = [](float v) { return v > 0.18f || v < -0.18f ? v : 0.0f; };
+        padStickX = dead(lx);
+        padStickZ = -dead(ly);  // the stick pushed up is -1, forward is +Z
+        padLookX = dead(rx);
+        padLookY = dead(ry);
+    }
+    void gamepadAction(int action, bool down);  // PadAction in Gamepad.h
+  // button ids in Gamepad.h
 
     bool wantsPause = false;
     bool wantsChat = false;
@@ -235,7 +255,9 @@ public:
     std::vector<Rocket> rockets_;
 
     // 1.4.0 multiplayer: set by the game while the world is shared.
-    std::function<bool(int x, int y, int z)> canEdit;  // spawn protection (null: anything goes)
+    std::function<bool(int x, int y, int z)> canEdit;
+    // 4.0 Skyblock: what a stone generator (flowing lava meeting water) makes at (x, z); null: cobblestone.
+    std::function<ItemId(int x, int z)> generatorBlock;  // spawn protection (null: anything goes)
     bool mobsFromHost = false;                          // a guest shows the host's mobs instead of its own
     std::function<void(uint32_t uid, float damage)> onHitRemoteMob;
     // The host: a guest's kill (killer = player id) gives the drops to that guest.
@@ -298,7 +320,7 @@ public:
 private:
     struct Touch {
         int id = -1;
-        enum Kind { None, DPad, Look, Jump, FlyDown, Hotbar, InventoryButton, BackpackButton, Pause, Chat, Map, Sneak, Joystick, Camera } kind = None;
+        enum Kind { None, DPad, Look, Jump, FlyDown, Hotbar, InventoryButton, BackpackButton, Pause, Chat, Map, Sneak, Joystick, Camera, Offhand } kind = None;
         float startX = 0, startY = 0, x = 0, y = 0, lastX = 0, lastY = 0;
         double startTime = 0, lastBreak = 0;
         bool moved = false;

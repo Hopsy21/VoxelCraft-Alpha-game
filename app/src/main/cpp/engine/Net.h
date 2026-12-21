@@ -67,6 +67,13 @@ public:
     void send(uint8_t type, const Writer& w) { send(type, w.data()); }
     // Sends what is queued and reads what arrived. Returns false once the connection is closed.
     bool poll(std::vector<Packet>& received);
+    // 4.0 VoxelSoftworks Relay: a text line goes out first ("VXR1 JOIN VX-AB12"), and the relay's one-line answer
+    // ("OK ..." or "ERR why") comes back before any packet; an ERR closes the connection with that reason.
+    void beginRelay(const std::string& line);
+    const std::string& relayReply() const { return relayReply_; }
+    // The relay's control channel speaks lines only (no packets).
+    void sendLine(const std::string& line);
+    bool pollLines(std::vector<std::string>& lines);
     void close();
     bool open() const { return fd_ >= 0; }
     bool connected() const { return fd_ >= 0 && !connecting_; }
@@ -79,6 +86,10 @@ private:
     std::vector<uint8_t> in_, out_;
     size_t outPos_ = 0;
     std::string error_;
+    bool expectLine_ = false;
+    std::string relayReply_;
+    bool splitPackets(std::vector<Packet>& received);
+    bool io();  // writes what is queued, reads what arrived; false once closed
 };
 
 // Accepts players on a TCP port.

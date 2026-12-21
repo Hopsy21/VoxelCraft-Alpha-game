@@ -726,11 +726,11 @@ Obsidiánový portál vede do Dimenze úhelného kamene, portál v pevnosti do K
 | <img src="img/enc/icons/159.png" width="24"> | Tvrdý kámen | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/26.png" width="24"> | Prázdnotné cihly | výroba: 4× Prázdnotný kámen → 4× |
 | <img src="img/enc/icons/39.png" width="24"> | Prázdnotná prkna | výroba: Prázdnotný kmen → 4× |
-| <img src="img/enc/icons/36.png" width="24"> | Netherperková prkna | výroba: Netherperkový kmen → 4× |
+| <img src="img/enc/icons/36.png" width="24"> | Úhelníková prkna | výroba: Úhelníkový kmen → 4× |
 | <img src="img/enc/icons/1000.png" width="24"> | Dubové schody | výroba: 6× Dubová prkna → 4× |
 | <img src="img/enc/icons/1008.png" width="24"> | Smrkové schody | výroba: 6× Smrková prkna → 4× |
 | <img src="img/enc/icons/1016.png" width="24"> | Prázdnotné schody | výroba: 6× Prázdnotná prkna → 4× |
-| <img src="img/enc/icons/1024.png" width="24"> | Netherperkové schody | výroba: 6× Netherperková prkna → 4× |
+| <img src="img/enc/icons/1024.png" width="24"> | Úhelníkové schody | výroba: 6× Úhelníková prkna → 4× |
 | <img src="img/enc/icons/1032.png" width="24"> | Schody z dlažebního kamene | výroba: 6× Dlažební kámen → 4× |
 | <img src="img/enc/icons/1040.png" width="24"> | Kamenné schody | výroba: 6× Kámen → 4× |
 | <img src="img/enc/icons/1048.png" width="24"> | Schody z kamenných cihel | výroba: 6× Kamenné cihly → 4× |
@@ -742,7 +742,7 @@ Obsidiánový portál vede do Dimenze úhelného kamene, portál v pevnosti do K
 | <img src="img/enc/icons/1100.png" width="24"> | Dubová deska | výroba: 3× Dubová prkna → 6× |
 | <img src="img/enc/icons/1103.png" width="24"> | Smrková deska | výroba: 3× Smrková prkna → 6× |
 | <img src="img/enc/icons/1106.png" width="24"> | Prázdnotná deska | výroba: 3× Prázdnotná prkna → 6× |
-| <img src="img/enc/icons/1109.png" width="24"> | Netherperková deska | výroba: 3× Netherperková prkna → 6× |
+| <img src="img/enc/icons/1109.png" width="24"> | Úhelníková deska | výroba: 3× Úhelníková prkna → 6× |
 | <img src="img/enc/icons/1112.png" width="24"> | Deska z dlažebního kamene | výroba: 3× Dlažební kámen → 6× |
 | <img src="img/enc/icons/1115.png" width="24"> | Kamenná deska | výroba: 3× Kámen → 6× |
 | <img src="img/enc/icons/1118.png" width="24"> | Deska z kamenných cihel | výroba: 3× Kamenné cihly → 6× |
@@ -752,18 +752,18 @@ Obsidiánový portál vede do Dimenze úhelného kamene, portál v pevnosti do K
 | <img src="img/enc/icons/1130.png" width="24"> | Deska z cihel úhelného kamene | výroba: 3× Cihly z úhelného kamene → 6× |
 | <img src="img/enc/icons/1133.png" width="24"> | Deska z prázdnotných cihel | výroba: 3× Prázdnotné cihly → 6× |
 | <img src="img/enc/icons/1201.png" width="24"> | Ztuhlý dehet | výroba: 4× Dehtová koule |
-| <img src="img/enc/icons/1160.png" width="24"> | Karmínové schody | výroba: 6× Karmínová prkna → 4× |
+| <img src="img/enc/icons/1160.png" width="24"> | Karmínové schody | výroba: 6× Žhavá prkna → 4× |
 | <img src="img/enc/icons/1168.png" width="24"> | Deepstonové schody | výroba: 6× Hlubinný kámen → 4× |
 | <img src="img/enc/icons/1176.png" width="24"> | Schody z deepstonových cihel | výroba: 6× Cihly z hlubinného kamene → 4× |
 | <img src="img/enc/icons/1184.png" width="24"> | Schody z mechových deepstonových cihel | výroba: 6× Mechové cihly z hlubinného kamene → 4× |
-| <img src="img/enc/icons/1148.png" width="24"> | Karmínová deska | výroba: 3× Karmínová prkna → 6× |
+| <img src="img/enc/icons/1148.png" width="24"> | Karmínová deska | výroba: 3× Žhavá prkna → 6× |
 | <img src="img/enc/icons/1151.png" width="24"> | Deepstonová deska | výroba: 3× Hlubinný kámen → 6× |
 | <img src="img/enc/icons/1154.png" width="24"> | Deska z deepstonových cihel | výroba: 3× Cihly z hlubinného kamene → 6× |
 | <img src="img/enc/icons/1157.png" width="24"> | Deska z mechových deepstonových cihel | výroba: 3× Mechové cihly z hlubinného kamene → 6× |
 | <img src="img/enc/icons/1513.png" width="24"> | Popraskané cihly z úhelného kamene | pec: Cihly z úhelného kamene |
 | <img src="img/enc/icons/1514.png" width="24"> | Zdobené cihly z úhelného kamene | výroba: 2× Deska z cihel úhelného kamene |
 | <img src="img/enc/icons/1525.png" width="24"> | Oko v prázdnotných cihlách | těžba, nález nebo kreativ |
-| <img src="img/enc/icons/1532.png" width="24"> | Karmínová prkna | výroba: Karmínový kmen → 4× |
+| <img src="img/enc/icons/1532.png" width="24"> | Žhavá prkna | výroba: Žhavý kmen → 4× |
 | <img src="img/enc/icons/1543.png" width="24"> | Cihly z hlubinného kamene | výroba: 4× Hlubinný kámen → 4× |
 | <img src="img/enc/icons/1544.png" width="24"> | Popraskané cihly z hlubinného kamene | pec: Cihly z hlubinného kamene |
 | <img src="img/enc/icons/1545.png" width="24"> | Mechové cihly z hlubinného kamene | výroba: Cihly z hlubinného kamene + Liány |
@@ -855,7 +855,7 @@ Obsidiánový portál vede do Dimenze úhelného kamene, portál v pevnosti do K
 | <img src="img/enc/icons/1842.png" width="24"> | Schody z karmínového kamene | výroba: 6× Karmínový kámen → 4× |
 | <img src="img/enc/icons/1850.png" width="24"> | Schody z duševního kamene | výroba: 6× Duševní kámen → 4× |
 | <img src="img/enc/icons/1858.png" width="24"> | Schody z nebeského kamene | výroba: 6× Nebeský duševní kámen → 4× |
-| <img src="img/enc/icons/1866.png" width="24"> | Krápníkové schody | výroba: 6× Krápníkový blok → 4× |
+| <img src="img/enc/icons/1866.png" width="24"> | Krápníkové schody | výroba: 6× Jeskynní kámen → 4× |
 | <img src="img/enc/icons/1874.png" width="24"> | Schody z tvrdého dehtu | výroba: 6× Ztuhlý dehet → 4× |
 | <img src="img/enc/icons/1890.png" width="24"> | Schody z popraskaných cihel úhelného kamene | výroba: 6× Popraskané cihly z úhelného kamene → 4× |
 | <img src="img/enc/icons/1898.png" width="24"> | Schody z popraskaných deepstonových cihel | výroba: 6× Popraskané cihly z hlubinného kamene → 4× |
@@ -868,7 +868,7 @@ Obsidiánový portál vede do Dimenze úhelného kamene, portál v pevnosti do K
 | <img src="img/enc/icons/1772.png" width="24"> | Deska z karmínového kamene | výroba: 3× Karmínový kámen → 6× |
 | <img src="img/enc/icons/1775.png" width="24"> | Deska z duševního kamene | výroba: 3× Duševní kámen → 6× |
 | <img src="img/enc/icons/1778.png" width="24"> | Deska z nebeského kamene | výroba: 3× Nebeský duševní kámen → 6× |
-| <img src="img/enc/icons/1781.png" width="24"> | Krápníková deska | výroba: 3× Krápníkový blok → 6× |
+| <img src="img/enc/icons/1781.png" width="24"> | Krápníková deska | výroba: 3× Jeskynní kámen → 6× |
 | <img src="img/enc/icons/1784.png" width="24"> | Deska z tvrdého dehtu | výroba: 3× Ztuhlý dehet → 6× |
 | <img src="img/enc/icons/1790.png" width="24"> | Deska z popraskaných cihel úhelného kamene | výroba: 3× Popraskané cihly z úhelného kamene → 6× |
 | <img src="img/enc/icons/1793.png" width="24"> | Deska z popraskaných deepstonových cihel | výroba: 3× Popraskané cihly z hlubinného kamene → 6× |
@@ -876,8 +876,8 @@ Obsidiánový portál vede do Dimenze úhelného kamene, portál v pevnosti do K
 | <img src="img/enc/icons/1799.png" width="24"> | Deska z mechového deepstonu | výroba: 3× Mechový hlubinný kámen → 6× |
 | <img src="img/enc/icons/19.png" width="24"> | Prázdnotný kmen | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/21.png" width="24"> | Oční kmen | těžba, nález nebo kreativ |
-| <img src="img/enc/icons/33.png" width="24"> | Netherperkový kmen | těžba, nález nebo kreativ |
-| <img src="img/enc/icons/1533.png" width="24"> | Karmínový kmen | těžba, nález nebo kreativ |
+| <img src="img/enc/icons/33.png" width="24"> | Úhelníkový kmen | těžba, nález nebo kreativ |
+| <img src="img/enc/icons/1533.png" width="24"> | Žhavý kmen | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/1556.png" width="24"> | Nebeský kmen | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/1565.png" width="24"> | Šedý kmen | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/1978.png" width="24"> | Crimsoniový kmen | těžba, nález nebo kreativ |
@@ -967,16 +967,16 @@ Obsidiánový portál vede do Dimenze úhelného kamene, portál v pevnosti do K
 | <img src="img/enc/icons/23.png" width="24"> | Rudý písek | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/28.png" width="24"> | Karmínové kořeny | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/27.png" width="24"> | Dýně | těžba, nález nebo kreativ |
-| <img src="img/enc/icons/34.png" width="24"> | Netherperková koruna | těžba, nález nebo kreativ |
+| <img src="img/enc/icons/34.png" width="24"> | Úhelníková koruna | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/40.png" width="24"> | Dubová sazenice | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/41.png" width="24"> | Borová sazenice | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/42.png" width="24"> | Prázdnotná sazenice | těžba, nález nebo kreativ |
-| <img src="img/enc/icons/43.png" width="24"> | Netherperková sazenice | těžba, nález nebo kreativ |
+| <img src="img/enc/icons/43.png" width="24"> | Úhelníková sazenice | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/44.png" width="24"> | Powerstonová ruda | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/97.png" width="24"> | Ornice | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/163.png" width="24"> | Semínka pšenice | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/1200.png" width="24"> | Dehet | těžba, nález nebo kreativ |
-| <img src="img/enc/icons/1202.png" width="24"> | Krápníkový blok | výroba: 4× Krápník |
+| <img src="img/enc/icons/1202.png" width="24"> | Jeskynní kámen | výroba: 4× Krápník |
 | <img src="img/enc/icons/1203.png" width="24"> | Krápník | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/1205.png" width="24"> | Sněhová pokrývka | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/1509.png" width="24"> | Pustá tráva | těžba, nález nebo kreativ |
@@ -1015,7 +1015,7 @@ Obsidiánový portál vede do Dimenze úhelného kamene, portál v pevnosti do K
 | <img src="img/enc/icons/1578.png" width="24"> | Celestiová ruda | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/1579.png" width="24"> | Bledý krystal | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/1582.png" width="24"> | Spadané listí | těžba, nález nebo kreativ |
-| <img src="img/enc/icons/60158.png" width="24"> | Měděný mech | těžba, nález nebo kreativ |
+| <img src="img/enc/icons/60158.png" width="24"> | Bronzový mech | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/60163.png" width="24"> | Skleněný rákos | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/60167.png" width="24"> | Zářící listí | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/60168.png" width="24"> | Keř hvězdnic | těžba, nález nebo kreativ |
@@ -1061,7 +1061,7 @@ Obsidiánový portál vede do Dimenze úhelného kamene, portál v pevnosti do K
 | <img src="img/enc/icons/153.png" width="24"> | Balík sena | výroba: 9× Pšenice |
 | <img src="img/enc/icons/1520.png" width="24"> | Smrkový plot | výroba: 4× Smrková prkna + 2× Klacek → 3× |
 | <img src="img/enc/icons/1521.png" width="24"> | Prázdnotný plot | výroba: 4× Prázdnotná prkna + 2× Klacek → 3× |
-| <img src="img/enc/icons/1522.png" width="24"> | Netherperkový plot | výroba: 4× Netherperková prkna + 2× Klacek → 3× |
+| <img src="img/enc/icons/1522.png" width="24"> | Úhelníkový plot | výroba: 4× Úhelníková prkna + 2× Klacek → 3× |
 | <img src="img/enc/icons/1523.png" width="24"> | Plot z cihel úhelného kamene | výroba: 6× Cihly z úhelného kamene → 6× |
 | <img src="img/enc/icons/1505.png" width="24"> | Lebka kostlivce | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/60008.png" width="24"> | Sedák | těžba, nález nebo kreativ |
@@ -1321,10 +1321,10 @@ Obsidiánový portál vede do Dimenze úhelného kamene, portál v pevnosti do K
 
 | | Název | Jak ho získat |
 |---|---|---|
-| <img src="img/enc/icons/1548.png" width="24"> | Líheň příšer | těžba, nález nebo kreativ |
-| <img src="img/enc/icons/1584.png" width="24"> | Blok struktur | těžba, nález nebo kreativ |
+| <img src="img/enc/icons/1548.png" width="24"> | Líheň tvorů | těžba, nález nebo kreativ |
+| <img src="img/enc/icons/1584.png" width="24"> | Stavební šablona | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/1585.png" width="24"> | Bariéra | těžba, nález nebo kreativ |
-| <img src="img/enc/icons/1586.png" width="24"> | Příkazový blok | těžba, nález nebo kreativ |
+| <img src="img/enc/icons/1586.png" width="24"> | Řídicí blok | těžba, nález nebo kreativ |
 | <img src="img/enc/icons/29.png" width="24"> | Konec světa | těžba, nález nebo kreativ |
 
 </details>

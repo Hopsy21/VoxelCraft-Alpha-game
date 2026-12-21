@@ -7,13 +7,13 @@
 **A block-building game for Android with its own C++ engine**
 *by Hoppy_Hopsy21 · VoxelSoftworks*
 
-![Version](https://img.shields.io/badge/version-3.0.2-2ea44f?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-4.0.0-2ea44f?style=for-the-badge)
 ![Preview](https://img.shields.io/badge/preview-3.1.0-orange?style=for-the-badge)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?style=for-the-badge&logo=cplusplus&logoColor=white)
 ![OpenGL ES](https://img.shields.io/badge/OpenGL%20ES-3.0-5586A4?style=for-the-badge&logo=opengl&logoColor=white)
 
-[⬇️ Download 3.0.2](release/VoxelCraft-3.0.2.apk) · [📦 All versions](release/) · [❓ FAQ](docs/FAQ.md) · [🎬 Trailer 3.0.0](trailers/t14_3.0.0.mp4) · [📜 History (Czech)](docs/HISTORIE.md) · [🇨🇿 Česky](docs/README_cs.md)
+[⬇️ Download 4.0.0](release/VoxelCraft-4.0.0.apk) · [📦 All versions](release/) · [❓ FAQ](docs/FAQ.md) · [🎬 Trailer 3.0.0](trailers/t14_3.0.0.mp4) · [📜 History (Czech)](docs/HISTORIE.md) · [🇨🇿 Česky](docs/README_cs.md)
 
 </div>
 
@@ -26,7 +26,7 @@ Everything is our own: the engine, the textures (drawn by the game's code), the 
 **No textures, sounds, music or code from Mojang.** VoxelCraft is an independent game, not connected with Mojang or Microsoft.
 
 - 🌍 Endless worlds, 192 blocks tall, 8 biomes, villages, metro lines and 22 structures
-- 🔥 Four dimensions: Overworld, the fiery dimension, Crimson Void and Celestial Reach
+- 🔥 Four dimensions: Overworld, Cornerstone, Crimson Void and Celestial Reach
 - 👹 Bosses: the Crimson Man and the Sky Guardian
 - ⛏️ Survival, Creative and Retro (the old world generation)
 - 🚇 Trains and a speaking metro
@@ -39,12 +39,17 @@ Everything is our own: the engine, the textures (drawn by the game's code), the 
 
 | Edition | Version | For |
 |---|---|---|
-| **Normal** | 3.0.2 | everyone, stable |
+| **Normal** | 4.0.0 | everyone, stable |
 | **Preview** | 3.1.0 build 11 | new things first (Voxel font, tester mode, spooky days, fireworks, sprint) |
 
 Updates never change your old worlds: new content appears only in newly generated land.
 
 ## 🆕 Latest
+
+**4.0.0**
+- Multiplayer in the normal edition: LAN host/join and relay rooms with codes, chat (both players on the same version)
+- Large chests side by side stay separate pairs; the large chest reads as one block
+- Cornerstone is the fiery dimension's name
 
 **3.1.0 Preview (build 11)**
 - New **Voxel** font: bold pixel letters with lowercase

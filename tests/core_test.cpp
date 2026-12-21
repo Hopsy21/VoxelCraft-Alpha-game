@@ -16,6 +16,8 @@
 #include <string>
 #include <vector>
 
+#include "engine/Mesher.h"
+#include "engine/TexturePack.h"
 #include "engine/Blocks.h"
 #include "engine/Trains.h"
 #include "engine/Crafting.h"
@@ -2362,6 +2364,168 @@ static int testAchievements() {
         else CHECK(got.empty());
     }
     std::printf("achievements: %d goals\n", kAchievementCount);
+    return 0;
+}
+
+// 4.0: VoxelSoftworks Relay - a host opens a room on the relay (relay/vx_relay.py), a player joins it by the code.
+static int testRelayGame() {
+    namespace fs = std::filesystem;
+    if (std::system("command -v python3 >/dev/null 2>&1") != 0 || !fs::exists("relay/vx_relay.py")) return 0;
+    std::system("python3 relay/vx_relay.py --port 25599 >/tmp/vx_relay_test.log 2>&1 & echo $! > /tmp/vx_relay_test.pid");
+    std::this_thread::sleep_for(std::chrono::milliseconds(800));
+    fs::path rootA = fs::temp_directory_path() / "vc_relay_host";
+    auto a = flatSession(rootA, GameMode::Creative);
+    Settings settings;
+    settings.renderDistance = 2;
+    double t = 0;
+    for (int i = 0; i < 30; ++i) a->update(1 / 60.0f, t += 1 / 60.0, 600, 270, settings);
+    CHECK(a->currentWorld().setBlock(5, 4, 5, RUBY_BLOCK));
+    std::vector<uint8_t> skin(64 * 64 * 4, 120);
+    Multiplayer host, client;
+    std::string err;
+    CHECK(host.host(*a, "Relay svět", "Hostitel", skin, false, err));
+    host.startRelay("127.0.0.1", 25599);
+    std::unique_ptr<Session> b;
+    auto pump = [&](float seconds, const std::function<bool()>& done) {
+        for (float e = 0; e < seconds; e += 1 / 60.0f) {
+            t += 1 / 60.0;
+            a->update(1 / 60.0f, t, 600, 270, settings);
+            host.update(a.get(), 1 / 60.0f, t);
+            client.update(b.get(), 1 / 60.0f, t);
+            if (done && done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return false;
+    };
+    const bool room = pump(6, [&] { return !host.relayCode().empty(); });
+    CHECK(room && host.relayCode().rfind("VX-", 0) == 0);
+    // The relay lists the room (the Friends tab and the server list read this).
+    {
+        net::Connection list;
+        CHECK(list.connect("127.0.0.1", 25599, err));
+        list.sendLine("VXR1 LIST");
+        std::vector<std::string> lines;
+        for (int i = 0; i < 300 && list.pollLines(lines); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        bool listed = false;
+        for (const std::string& l : lines) listed |= l.rfind(host.relayCode() + "\tHostitel\tRelay svět", 0) == 0;
+        CHECK(listed);
+    }
+    CHECK(client.joinRelay("127.0.0.1", 25599, host.relayCode(), "Kamarad", skin, true, err));
+    CHECK(pump(10, [&] { return client.joinState() == Multiplayer::JoinState::Ready; }));
+    CHECK(client.welcome().world == "Relay svět");
+    CHECK(client.welcome().host == "Hostitel");
+    CHECK(client.chunksReceived() > 0);
+    // A wrong code fails with the relay's reason.
+    Multiplayer nobody;
+    CHECK(nobody.joinRelay("127.0.0.1", 25599, "VX-ZZZZ", "X", skin, false, err));
+    for (int i = 0; i < 300 && nobody.joinState() != Multiplayer::JoinState::Failed; ++i) {
+        nobody.update(nullptr, 1 / 60.0f, t += 1 / 60.0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(nobody.joinState() == Multiplayer::JoinState::Failed && nobody.error().find("Místnost") != std::string::npos);
+    client.stop();
+    host.stop();
+    std::system("kill $(cat /tmp/vx_relay_test.pid) 2>/dev/null");
+    return 0;
+}
+
+static int testSkyblock() {
+    namespace fs = std::filesystem;
+    fs::path rootA = fs::temp_directory_path() / "vc_sky_host";
+    auto a = flatSession(rootA, GameMode::Survival);
+    Settings settings;
+    settings.renderDistance = 2;
+    double t = 0;
+    for (int i = 0; i < 30; ++i) a->update(1 / 60.0f, t += 1 / 60.0, 600, 270, settings);
+    std::vector<uint8_t> skin(64 * 64 * 4, 90);
+    Multiplayer host, client;
+    std::string err;
+    CHECK(host.host(*a, "Skyblock", "Server", skin, false, err));
+    host.skyStart(*a);
+    CHECK(host.skyblock());
+    CHECK(client.join("127.0.0.1", host.port(), "Ostrovan", skin, false, err));
+    for (int i = 0; i < 600 && client.joinState() != Multiplayer::JoinState::Ready; ++i) {
+        t += 1 / 60.0;
+        host.update(a.get(), 1 / 60.0f, t);
+        client.update(nullptr, 1 / 60.0f, t);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    CHECK(client.joinState() == Multiplayer::JoinState::Ready);
+    CHECK(host.islands().size() == 1 && host.islands()[0].owner == "Ostrovan");
+    const auto& is = host.islands()[0];
+    CHECK(is.z >= Multiplayer::kIslandSpacing);  // never on the HUB
+    CHECK(a->worldAt(0).getBlock(is.x, Multiplayer::kIslandY, is.z) == GRASS);
+    CHECK(a->worldAt(0).getBlock(is.x + 4, Multiplayer::kIslandY + 1, is.z + 1) == CHEST);
+    CHECK(a->worldAt(0).getBlock(is.x + 1, Multiplayer::kIslandY + 2, is.z + 4) == LOG);
+    // Saved, and found again by a new host.
+    std::ifstream in(a->info().folder + "/skyblock.txt");
+    std::string owner;
+    in >> owner;
+    CHECK(owner == "Ostrovan");
+    // The island's generator: ores appear among the cobblestone.
+    CHECK(a->generatorBlock);
+    int ores = 0;
+    for (int i = 0; i < 2000; ++i) ores += a->generatorBlock(is.x + 2, is.z + 2) != COBBLESTONE;
+    CHECK(ores > 10 && ores < 200);
+    // The island commands go to the server and come back as its answer.
+    client.sendChat("/is help");
+    bool answered = false;
+    for (int i = 0; i < 300 && !answered; ++i) {
+        t += 1 / 60.0;
+        host.update(a.get(), 1 / 60.0f, t);
+        client.update(nullptr, 1 / 60.0f, t);
+        for (const std::string& m : client.takeMessages()) answered |= m.find("/is invite") != std::string::npos;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    CHECK(answered);
+    client.stop();
+    host.stop();
+    return 0;
+}
+
+static int testGlowcapLeaves() {
+    // Glowcap leaves are leaves that glow: see-through, light passes, they decay, burn and break like leaves,
+    // and the mesher draws them exactly like oak leaves (inside faces for fancy leaves, none for fast leaves).
+    CHECK(isLeaves(GLOWCAP_LEAVES) && !isOpaque(GLOWCAP_LEAVES) && isSolid(GLOWCAP_LEAVES));
+    CHECK(isEmissive(GLOWCAP_LEAVES) && lightLevel(GLOWCAP_LEAVES) == 9);
+    CHECK(breakTime(GLOWCAP_LEAVES) == breakTime(LEAVES));
+    CHECK(GLOWCAP_LEAVES == 60167 && solidLeafTile(T_GLOWCAP_LEAVES) == T_LEAVES_SOLID + 9);
+    int size = 0;
+    Atlas atlas{buildFallbackAtlas(size), size};
+    fillOpaqueLeaves(atlas);
+    auto alphaHoles = [&](int tile) {
+        int n = 0;
+        const int ox = (tile % kAtlasCols) * 16, oy = (tile / kAtlasCols) * 16;
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x) n += atlas.rgba[((size_t)(oy + y) * size + ox + x) * 4 + 3] < 128;
+        return n;
+    };
+    CHECK(alphaHoles(T_GLOWCAP_LEAVES) > 20 && alphaHoles(T_LEAVES_SOLID + 9) == 0);
+    {
+        const int s = (T_LEAVES_SOLID + 9) % kAtlasCols * 16, t = (T_LEAVES_SOLID + 9) / kAtlasCols * 16;
+        const uint8_t* p = &atlas.rgba[((size_t)t * size + s) * 4];
+        CHECK(!(p[0] == 255 && p[1] == 0 && p[2] == 255));  // not the magenta placeholder
+    }
+    for (bool fast : {false, true}) {
+        size_t counts[2];
+        int k = 0;
+        for (ItemId id : {LEAVES, GLOWCAP_LEAVES}) {
+            GenConfig g = GenConfig::defaults();
+            g.flat = true, g.flatPreset = 5;
+            World w(1, Dimension::Overworld, g);
+            w.ensureChunksAround(0, 0, 1, 99);
+            for (int x = 4; x < 7; ++x)
+                for (int z = 4; z < 7; ++z)
+                    for (int y = 60; y < 63; ++y) w.setBlock(x, y, z, id);
+            g_meshSolidLeaves = fast;
+            ChunkMesh m;
+            buildChunkMesh(w, *w.getChunk(0, 0), m);
+            counts[k++] = m.opaque.size();
+        }
+        g_meshSolidLeaves = false;
+        CHECK(counts[0] == counts[1]);
+    }
+    std::printf("glowcap leaves: leaves that glow\n");
     return 0;
 }
 
@@ -4748,7 +4912,7 @@ static int testStructureSeeds250() {
 int main() {
     if (testOverworld() || testNether() || testPortal() || testTexturePacks() || testFontAndItems() || testSaves() ||
         testSurvivalSession() || testMenuFlow() || testCrafting() || testWorkbenchInSession() ||
-        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250())
+        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250())
         return 1;
     std::printf("all tests passed\n");
     return 0;

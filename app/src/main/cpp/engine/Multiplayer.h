@@ -3,6 +3,8 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <array>
+#include <algorithm>
 
 #include "Net.h"
 #include "PlayerModel.h"
@@ -95,6 +97,17 @@ public:
     std::vector<std::string> takeMessages() { return std::move(messages_); }
     // The connection to the host was lost (client) after the game had started.
     bool lost() const { return lost_; }
+    // 4.0 VoxelSoftworks Relay: the host also opens a room on the relay (players join from anywhere with its code)...
+    void startRelay(const std::string& relayHost, int relayPort);
+    // 4.0 VoxelCraft Server: no host figure in the world; the host may kick and ban players (by name).
+    void setDedicated(bool on) { dedicated_ = on; }
+    void setWorldName(const std::string& name) { worldName_ = name; }
+    void kick(int id, const std::string& reason);
+    std::vector<std::string> bans;
+    const std::string& relayCode() const { return relayCode_; }
+    // ...and a player joins a room by its code ("VX-AB12") through the relay.
+    bool joinRelay(const std::string& relayHost, int relayPort, const std::string& code, const std::string& name,
+                   const std::vector<uint8_t>& skin, bool slim, std::string& error);
 
     // The host sets the rules (sent to everyone); guests learn them on joining.
     void setRules(bool pvp, bool protectSpawn);
@@ -106,11 +119,38 @@ public:
     // The remote player under a ray, for PvP: their id, or -1.
     int pickPlayer(int dim, const Vec3& eye, const Vec3& dir, float maxDist, float& dist) const;
 
+    // 4.0 VoxelSoftworks Skyblock (a server world whose generator says "skyblock"): a HUB at the spawn and an
+    // island for every player, kept in the world folder (skyblock.txt).
+    struct Island {
+        std::string owner;
+        std::vector<std::string> members;
+        int x = 0, z = 0, level = 0;
+        int radius() const { return std::min(24 + 8 * level, 120); }
+        bool has(const std::string& n) const {
+            if (n == owner) return true;
+            for (const std::string& m : members)
+                if (m == n) return true;
+            return false;
+        }
+    };
+    static int generatorTier(int level) { return std::clamp(level, 0, 5); }  // upgrades with the island
+    static constexpr int kIslandSpacing = 256, kIslandY = 64;
+    bool skyblock() const { return skyblock_; }
+    const std::vector<Island>& islands() const { return islands_; }
+    // Island position number `k` (never the HUB's cell).
+    static void islandSpot(int k, int& x, int& z);
+    // Builds a starting island (grass, a tree, a chest) with its middle at (x, kIslandY, z); and the HUB.
+    static void buildIsland(Session& session, int x, int z);
+    static void buildHub(Session& session, int cx, int cz);
+    void skyStart(Session& session);  // the host turns Skyblock on (attach() does it for a skyblock world)
+
 private:
     enum Msg : uint8_t {
         Hello = 1, WelcomeMsg, Chunk, Ready, Join, Leave, Pose, Block, Kick, ChatMsg, WorldTime,
         // 1.4.0
-        RulesMsg, MobSync, MobHit, GiveItems, ContainerGet, ContainerData, ContainerSet, PlayerHit, Hurt
+        RulesMsg, MobSync, MobHit, GiveItems, ContainerGet, ContainerData, ContainerSet, PlayerHit, Hurt,
+        // 4.0 Skyblock
+        TeleportMsg, IslandMsg
     };
     struct Peer {
         std::unique_ptr<net::Connection> conn;
@@ -138,6 +178,21 @@ private:
     static bool readContainer(net::Reader& r, Session& session, int& kind, FurnaceKey& key);
     void sendTo(int id, uint8_t type, const net::Writer& w);
     void syncContainer(Session& session, float dt);
+    // Skyblock (host)
+    bool skyblock_ = false;
+    std::vector<Island> islands_;
+    std::string islandFile_;
+    std::vector<std::pair<int, double>> voidCooldown_;  // player id, when they were last sent home
+    void skySave() const;
+    Island* islandOf(const std::string& name);
+    Island& islandFor(Session& session, const std::string& name);  // finds or makes one
+    bool skyMayEdit(const std::string& name, int x, int z) const;
+    void skyHome(int id, const std::string& name);
+    void skySendIslands(int id, const std::string& name);
+    bool skyCommand(Session& session, int id, const std::string& name, const std::string& text);
+    void skyVoid(double now);
+    // Skyblock (guest): where this player may build
+    std::vector<std::array<int, 3>> myIslands_;  // x, z, radius
 
     Role role_ = Role::None;
     JoinState joinState_ = JoinState::Idle;
@@ -151,9 +206,19 @@ private:
     std::vector<Peer> peers_;
     int nextId_ = 1;
     float announceTimer_ = 0;
+    // 4.0: the host's room on the relay
+    bool dedicated_ = false;
+    std::vector<int> kickIds_;
+    net::Connection relayCtl_;
+    std::string relayHost_, relayCode_;
+    int relayPort_ = 0;
+    float relayRetry_ = 0, relayMeta_ = 0;
+    void relayTick(Session& session, float dt, double now);
     // Client
     net::Connection server_;
     bool helloSent_ = false, lost_ = false;
+    float joinWait_ = 0;  // seconds since the join started without the world arriving (gives up after kJoinTimeout)
+    static constexpr float kJoinTimeout = 15;
     Welcome welcome_;
     std::vector<std::pair<std::string, std::vector<uint8_t>>> chunkFiles_;  // relative path, file contents
     struct Edit { int dim, x, y, z; ItemId id; };

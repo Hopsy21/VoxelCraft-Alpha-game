@@ -77,6 +77,7 @@ bool Multiplayer::join(const std::string& address, int port, const std::string& 
     skin_ = skin;
     slim_ = slim;
     helloSent_ = lost_ = false;
+    joinWait_ = 0;
     welcome_ = {};
     chunkFiles_.clear();
     pendingEdits_.clear();
@@ -107,6 +108,8 @@ void Multiplayer::stop() {
             p.conn->poll(ignored);
         }
     peers_.clear();
+    relayCtl_.close();
+    relayHost_.clear(), relayCode_.clear();
     listener_.close();
     server_.close();
     players_.clear();
@@ -291,7 +294,63 @@ void Multiplayer::sendWorld(Session& session, net::Connection& c, int id) {
     c.send(Ready, net::Writer());
 }
 
+void Multiplayer::kick(int id, const std::string& reason) {
+    for (Peer& p : peers_)
+        if (p.id == id) {
+            p.conn->send(Kick, net::Writer().str(reason));
+            kickIds_.push_back(id);
+        }
+}
+
+void Multiplayer::startRelay(const std::string& relayHost, int relayPort) {
+    if (role_ != Role::Host || relayHost.empty()) return;
+    relayHost_ = relayHost, relayPort_ = relayPort;
+    relayRetry_ = 0, relayCode_.clear();
+}
+
+bool Multiplayer::joinRelay(const std::string& relayHost, int relayPort, const std::string& code, const std::string& name,
+                            const std::vector<uint8_t>& skin, bool slim, std::string& error) {
+    if (!join(relayHost, relayPort, name, skin, slim, error)) return false;
+    server_.beginRelay("VXR1 JOIN " + code);  // the game's own packets follow once the host has attached
+    return true;
+}
+
+void Multiplayer::relayTick(Session& session, float dt, double now) {
+    if (relayHost_.empty()) return;
+    if (!relayCtl_.open()) {
+        // (Re)open the room: at once, then every 10 seconds while the relay cannot be reached.
+        relayCode_.clear();
+        if ((relayRetry_ -= dt) > 0) return;
+        relayRetry_ = 10;
+        std::string err;
+        if (relayCtl_.connect(relayHost_, relayPort_, err)) relayCtl_.sendLine("VXR1 HOST " + name_ + "\t" + worldName_);
+        return;
+    }
+    std::vector<std::string> lines;
+    relayCtl_.pollLines(lines);
+    for (const std::string& l : lines) {
+        if (l.rfind("ROOM ", 0) == 0) {
+            relayCode_ = l.substr(5);
+        } else if (l.rfind("GUEST ", 0) == 0 && !relayCode_.empty() && (int)peers_.size() < kMaxPlayers - 1) {
+            // A player waits on the relay: a connection of its own to them, joined there.
+            Peer p;
+            p.conn = std::make_unique<net::Connection>();
+            std::string err;
+            if (!p.conn->connect(relayHost_, relayPort_, err)) continue;
+            p.conn->beginRelay("VXR1 ATTACH " + relayCode_ + " " + l.substr(6));
+            p.id = nextId_++;
+            p.since = now;
+            peers_.push_back(std::move(p));
+        }
+    }
+    if ((relayMeta_ -= dt) <= 0 && !relayCode_.empty()) {
+        relayMeta_ = 5;
+        relayCtl_.sendLine("META " + worldName_ + "\t" + std::to_string(playerCount()) + "\t" + std::to_string((int)session.mode()));
+    }
+}
+
 void Multiplayer::hostUpdate(Session& session, float dt, double now) {
+    relayTick(session, dt, now);
     // New players.
     for (int fd; (fd = listener_.accept()) >= 0;) {
         if ((int)peers_.size() >= kMaxPlayers - 1) {
@@ -325,6 +384,14 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
                     break;
                 }
                 if (name.empty()) name = "Hráč";
+                if (std::find(bans.begin(), bans.end(), name) != bans.end()) {
+                    peer.conn->send(Kick, net::Writer().str("Na tomto serveru máš ban"));
+                    std::vector<net::Packet> ignored;
+                    peer.conn->poll(ignored);
+                    alive = false;
+                    break;
+                }
+                if (skyblock_) islandFor(session, name);  // their island is in the world they download
                 sendWorld(session, *peer.conn, peer.id);
                 // Who is already here: the host and the other players.
                 peer.conn->send(Join, joinOf(0, name_, slim_, skin_));
@@ -335,6 +402,11 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
                 addPlayer(peer.id, name, slim, skin);
                 messages_.push_back(name);
                 messages_.back().insert(0, "+");
+                if (skyblock_) {
+                    skySendIslands(peer.id, name);
+                    skyHome(peer.id, name);
+                    sendTo(peer.id, ChatMsg, net::Writer().str("[Skyblock] Vítej na svém ostrově! Příkazy: /is help"));
+                }
             } else if (pk.type == Pose && peer.joined) {
                 handlePose(r, peer.id);
                 net::Writer w;
@@ -377,6 +449,7 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
                 std::string text = r.str().substr(0, 200);
                 Player* from = player(peer.id);
                 if (!r.ok() || text.empty() || !from) continue;
+                if (skyblock_ && text[0] == '/' && skyCommand(session, peer.id, from->name, text)) continue;
                 std::string line = "<" + from->name + "> " + text;
                 messages_.push_back("#" + line);
                 broadcast(ChatMsg, net::Writer().str(line), peer.id);
@@ -384,7 +457,8 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
                 int dim = r.u8(), x = r.i32(), y = r.u8(), z = r.i32();
                 ItemId id = r.u16();
                 if (!r.ok()) continue;
-                if (dim == 0 && rules_.protects(x, z)) {
+                const Player* who = player(peer.id);
+                if (dim == 0 && (rules_.protects(x, z) || (skyblock_ && (!who || !skyMayEdit(who->name, x, z))))) {
                     // Only the host builds around the spawn: put the block back for the guest.
                     const ItemId keep = session.worldAt(0).getBlock(x, y, z);
                     peer.conn->send(Block, net::Writer().u8(0).i32(x).u8((uint8_t)y).i32(z).u16(keep));
@@ -397,6 +471,11 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
         }
         // A silent socket that never said hello is dropped after a while.
         if (!peer.joined && now - peer.since > 15) alive = false;
+        if (std::find(kickIds_.begin(), kickIds_.end(), peer.id) != kickIds_.end()) {
+            std::vector<net::Packet> ignored;
+            peer.conn->poll(ignored);  // the Kick message goes out before the socket closes
+            alive = false;
+        }
         if (!alive) {
             if (peer.joined) {
                 Player* p = player(peer.id);
@@ -408,6 +487,7 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
             --i;
         }
     }
+    if (skyblock_) skyVoid(now);
     // Everyone sees the same sky: the time of day and the weather, every two seconds.
     if ((timeTimer_ += dt) >= 2.0f) {
         timeTimer_ = 0;
@@ -437,7 +517,8 @@ void Multiplayer::hostUpdate(Session& session, float dt, double now) {
     for (int d = 0; d < 4; ++d)
         for (const BlockEdit& e : session.takeEdits(d))
             broadcast(Block, net::Writer().u8((uint8_t)d).i32(e.x).u8((uint8_t)e.y).i32(e.z).u16(e.id), -1);
-    if ((poseTimer_ += dt) >= kPoseInterval) {
+    kickIds_.clear();
+    if ((poseTimer_ += dt) >= kPoseInterval && !dedicated_) {
         poseTimer_ = 0;
         net::Writer w;
         w.i32(0);
@@ -491,6 +572,13 @@ void Multiplayer::clientUpdate(Session* session, float dt, double now) {
     }
     std::vector<net::Packet> in;
     bool alive = server_.poll(in);
+    // 4.0 Serverovna: a host that never answers (another network, a Wi-Fi that keeps phones apart) fails clearly.
+    if (joinState_ == JoinState::Connecting || (joinState_ == JoinState::Downloading && welcome_.yourId == 0)) {
+        if ((joinWait_ += dt) > kJoinTimeout) {
+            error_ = server_.connected() ? "Hostitel neodpovídá" : "Server nenalezen: jiná síť nebo Wi-Fi odděluje zařízení (zkus hotspot)";
+            alive = false;
+        }
+    }
     for (net::Packet& pk : in) {
         net::Reader r(pk.data);
         switch (pk.type) {
@@ -608,6 +696,21 @@ void Multiplayer::clientUpdate(Session* session, float dt, double now) {
                 }
                 break;
             }
+            case TeleportMsg: {
+                const Vec3 to{r.f32(), r.f32(), r.f32()};
+                if (r.ok() && session && std::isfinite(to.x) && std::isfinite(to.y) && std::isfinite(to.z)) {
+                    if (session->dimIndex() != 0) session->teleportToSpawn();  // back to the Overworld first
+                    session->teleport(to);
+                }
+                break;
+            }
+            case IslandMsg: {
+                const int n = r.u8();
+                std::vector<std::array<int, 3>> got;
+                for (int k = 0; k < n; ++k) got.push_back({r.i32(), r.i32(), (int)r.u16()});
+                if (r.ok()) myIslands_ = got;
+                break;
+            }
             case Kick:
                 error_ = r.str();
                 if (error_.empty()) error_ = "Odpojeno";
@@ -648,12 +751,20 @@ void Multiplayer::attach(Session& session) {
         rules_.spawnX = spawn.x;
         rules_.spawnZ = spawn.z;
         session.onRemoteKill = [this](int killer, const std::vector<std::pair<ItemId, int>>& drops) { gifts_.emplace_back(killer, drops); };
+        if (session.worldAt(0).config().skyblock) skyStart(session);
     } else {
         // A guest: the host's mobs, the host's rules around the spawn.
         session.mobsFromHost = true;
         session.mobs().mobs().clear();
         Session* s = &session;
-        session.canEdit = [this, s](int x, int, int z) { return s->dimIndex() != 0 || !rules_.protects(x, z); };
+        const bool sky = session.worldAt(0).config().skyblock;
+        session.canEdit = [this, s, sky](int x, int, int z) {
+            if (s->dimIndex() != 0) return true;
+            if (!sky) return !rules_.protects(x, z);
+            for (const auto& is : myIslands_)  // Skyblock: only on our own islands
+                if (std::abs(x - is[0]) <= is[2] && std::abs(z - is[1]) <= is[2]) return true;
+            return false;
+        };
         session.onHitRemoteMob = [this](uint32_t uid, float damage) { mobHits_.emplace_back(uid, damage); };
     }
     Session* s = &session;

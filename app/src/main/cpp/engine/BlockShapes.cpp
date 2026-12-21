@@ -469,7 +469,20 @@ void chestPartner(const World& world, int x, int y, int z, int& dx, int& dz) {
     if (world.getBlock(x, y, z) != CHEST) return;
     const int front = chestFront(world, x, y, z);
     const bool alongX = front == F_NORTH || front == F_SOUTH;  // the width runs across the front
-    for (int s : {-1, 1}) {
+    // Pair chests from the start of a row of same-facing chests, so
+    // two large chests side by side (four in a row) stay two separate
+    // large chests instead of the middle two pairing across the seam.
+    // A third chest next to a large one stays single until a fourth
+    // chest completes the next pair.
+    int run = 0;
+    for (int bx = x, bz = z;;) {
+        bx -= alongX ? 1 : 0;
+        bz -= alongX ? 0 : 1;
+        if (world.getBlock(bx, y, bz) != CHEST || chestFront(world, bx, y, bz) != front) break;
+        run++;
+    }
+    const int s = run % 2 ? -1 : 1;
+    {
         const int nx = x + (alongX ? s : 0), nz = z + (alongX ? 0 : s);
         if (world.getBlock(nx, y, nz) == CHEST && chestFront(world, nx, y, nz) == front) {
             dx = alongX ? s : 0, dz = alongX ? 0 : s;

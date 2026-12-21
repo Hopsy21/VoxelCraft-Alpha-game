@@ -5,11 +5,14 @@
 #include <jni.h>
 
 #include <atomic>
+#include <chrono>
+#include <thread>
 #include <ctime>
 #include <memory>
 #include <string>
 
 #include "engine/Game.h"
+#include "engine/Gamepad.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "VoxelCraft", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "VoxelCraft", __VA_ARGS__)
@@ -150,11 +153,59 @@ int32_t onInput(android_app* android, AInputEvent* event) {
                 callActivity(android, "typerKey", "(I)V", [code](JNIEnv* env, jobject obj, jmethodID m) { env->CallVoidMethod(obj, m, (jint)code); });
             return 1;
         }
-        if (code != AKEYCODE_BACK) return 0;
-        if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_UP) ++g_backRequests;
+        
+        if (code == AKEYCODE_BACK) { if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_UP) ++g_backRequests; return 1; }
+    }
+    // Physical gamepad buttons (D-pad design, Gamepad.h).
+    if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
+        const int32_t act = AKeyEvent_getAction(event);
+        if (act == AKEY_EVENT_ACTION_MULTIPLE) return 1;
+        int pad = -1;
+        switch (AKeyEvent_getKeyCode(event)) {
+            case AKEYCODE_BUTTON_A: pad = vc::PadA; break;
+            case AKEYCODE_BUTTON_B: pad = vc::PadB; break;
+            case AKEYCODE_BUTTON_X: pad = vc::PadX; break;
+            case AKEYCODE_BUTTON_Y: pad = vc::PadY; break;
+            case AKEYCODE_BUTTON_L1: pad = vc::PadLB; break;
+            case AKEYCODE_BUTTON_R1: pad = vc::PadRB; break;
+            case AKEYCODE_BUTTON_START: pad = vc::PadStart; break;
+            case AKEYCODE_BUTTON_SELECT: pad = vc::PadBack; break;
+            case AKEYCODE_DPAD_UP: pad = vc::PadDpadUp; break;
+            case AKEYCODE_DPAD_DOWN: pad = vc::PadDpadDown; break;
+            case AKEYCODE_DPAD_LEFT: pad = vc::PadDpadLeft; break;
+            case AKEYCODE_DPAD_RIGHT: pad = vc::PadDpadRight; break;
+            case AKEYCODE_BUTTON_L2: pad = vc::PadLT; break;
+            case AKEYCODE_BUTTON_R2: pad = vc::PadRT; break;
+            case AKEYCODE_BUTTON_THUMBL: pad = vc::PadL3; break;
+            case AKEYCODE_BUTTON_THUMBR: pad = vc::PadR3; break;
+            default: break;
+        }
+        if (pad < 0) return 0;
+        if (vc::Game* game = g_game) game->onGamepadButton(pad, act == AKEY_EVENT_ACTION_DOWN);
         return 1;
     }
     if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION) return 0;
+    // Gamepad sticks and D-pad hat: left moves, right looks.
+    if ((AInputEvent_getSource(event) & AINPUT_SOURCE_JOYSTICK) == AINPUT_SOURCE_JOYSTICK) {
+        float lx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_X, 0);
+        float ly = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Y, 0);
+        const float hatX = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_X, 0);
+        const float hatY = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_Y, 0);
+        const float rx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Z, 0);
+        const float ry = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RZ, 0);
+        if (vc::Game* game = g_game) {
+            game->onGamepadAxes(lx, ly, rx, ry);
+            // Triggers that report as axes (most pads) press LT / RT; the D-pad as a hat presses the D-pad buttons.
+            static bool held[6] = {};
+            const float lt = std::max(AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_LTRIGGER, 0), AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_BRAKE, 0));
+            const float rt = std::max(AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RTRIGGER, 0), AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_GAS, 0));
+            const bool now[6] = {lt > 0.5f, rt > 0.5f, hatY < -0.5f, hatY > 0.5f, hatX < -0.5f, hatX > 0.5f};
+            const int ids[6] = {vc::PadLT, vc::PadRT, vc::PadDpadUp, vc::PadDpadDown, vc::PadDpadLeft, vc::PadDpadRight};
+            for (int i = 0; i < 6; ++i)
+                if (now[i] != held[i]) held[i] = now[i], game->onGamepadButton(ids[i], now[i]);
+        }
+        return 1;
+    }
     int32_t action = AMotionEvent_getAction(event);
     int32_t masked = action & AMOTION_EVENT_ACTION_MASK;
     size_t index = (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
@@ -181,10 +232,33 @@ int32_t onInput(android_app* android, AInputEvent* event) {
 
 }  // namespace
 
+// 4.0 VoxelCraft Server: when the app's window closes while a server runs, the game is kept here and a thread
+// keeps ticking the world and the network (the foreground service keeps the process alive). The next start of
+// the app takes the game back.
+static std::unique_ptr<vc::Game> g_kept;
+static std::thread g_keeper;
+static std::atomic<bool> g_keeperRun{false};
+
 void android_main(android_app* android) {
     App app;
-    app.game = std::make_unique<vc::Game>(android->activity->internalDataPath);
+    if (g_kept) {
+        g_keeperRun = false;
+        if (g_keeper.joinable()) g_keeper.join();
+        app.game = std::move(g_kept);
+    } else {
+        app.game = std::make_unique<vc::Game>(android->activity->internalDataPath);
+    }
     app.game->onTexturePackButton = [android] { showTexturePackMenu(android); };
+    app.game->onMinimize = [android] {
+        callActivity(android, "moveTaskToBack", "(Z)Z", [&](JNIEnv* env, jobject obj, jmethodID m) { env->CallBooleanMethod(obj, m, (jboolean)true); });
+    };
+    app.game->onServerState = [android](bool running, const std::string& status) {
+        callActivity(android, "setServerRunning", "(ZLjava/lang/String;)V", [&](JNIEnv* env, jobject obj, jmethodID m) {
+            jstring s = toJavaString(env, status);
+            env->CallVoidMethod(obj, m, (jboolean)running, s);
+            env->DeleteLocalRef(s);
+        });
+    };
     // Build 6: one-line texts are typed in the game (Game draws the input bar), not in a dialog.
     vc::Game* gamePtr = app.game.get();
     app.game->onTextPrompt = [gamePtr](int id, const std::string& title, const std::string& initial) {
@@ -289,7 +363,8 @@ void android_main(android_app* android) {
         int events;
         android_poll_source* source;
         bool active = app.focused && app.surface != EGL_NO_SURFACE;
-        while (ALooper_pollOnce(active ? 0 : -1, nullptr, &events, (void**)&source) >= 0) {
+        // A running server is ticked 20 times a second even without a window.
+        while (ALooper_pollOnce(active ? 0 : app.game->serverRunning() ? 50 : -1, nullptr, &events, (void**)&source) >= 0) {
             if (source) source->process(android, source);
             if (android->destroyRequested) break;
             active = app.focused && app.surface != EGL_NO_SURFACE;
@@ -297,7 +372,10 @@ void android_main(android_app* android) {
         if (android->destroyRequested) break;
         for (int n = g_backRequests.exchange(0); n > 0; --n)
             if (!app.game->onBack()) ANativeActivity_finish(android->activity);
-        if (app.surface == EGL_NO_SURFACE) continue;
+        if (app.surface == EGL_NO_SURFACE) {
+            app.game->serverTick(now());
+            continue;
+        }
 
         EGLint w, h;
         eglQuerySurface(app.display, app.surface, EGL_WIDTH, &w);
@@ -316,6 +394,19 @@ void android_main(android_app* android) {
     g_game = nullptr;
     app.game->onSurfaceDestroyed();
     termEgl(app);
+    if (app.game->serverRunning()) {
+        // The app was closed, the server goes on (see g_kept).
+        app.game->clearPlatformCallbacks();
+        g_kept = std::move(app.game);
+        g_keeperRun = true;
+        g_keeper = std::thread([] {
+            while (g_keeperRun) {
+                g_kept->serverTick(now());
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+        });
+        return;
+    }
     app.game.reset();  // saves the open world
 }
 

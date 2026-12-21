@@ -12,7 +12,7 @@ android {
         minSdk = 21  // 2.5.0: Android 5.0 and newer
         targetSdk = 36
         versionCode = 43
-        versionName = "3.0.2"
+        versionName = "4.0.0"
         // Test builds (test-build.yml sets VC_TEST_VERSION): own app id ".imgmine" so they sit beside the real game
         // with separate worlds, and a rising versionCode so each test APK updates over the one before.
         // 3.5.0: the tester edition has an id of its own, so no suffix here any more.
@@ -35,8 +35,8 @@ android {
     productFlavors {
         create("normal") {
             dimension = "edition"
-            versionName = "3.9.9"  // 3.9.9: the release carries everything of the preview and the Tester
-            versionCode = 99
+            versionName = "4.0.0"  // 4.0.0: the release carries everything of the preview and the Tester
+            versionCode = 100
             resValue("string", "app_name", "VoxelCraft")
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
             externalNativeBuild { cmake { arguments += listOf("-DVC_PREVIEW=ON", "-DVC_RELEASE=ON") } }
@@ -61,6 +61,18 @@ android {
             resValue("string", "app_name", "VoxelCraft Tester")
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
             externalNativeBuild { cmake { arguments += listOf("-DVC_PREVIEW=ON", "-DVC_TESTER=ON") } }
+        }
+        // 4.0: VoxelCraft Server - the app that runs a world as a server (LAN and the VoxelSoftworks Relay),
+        // with its dashboard: overview, players (kick, ban), console and settings.
+        create("server") {
+            dimension = "edition"
+            applicationId = "com.voxelsoftworks.server"
+            versionName = "4.0.0"
+            versionCode = 1
+            versionNameSuffix = "-server"
+            resValue("string", "app_name", "VoxelCraft Server")
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+            externalNativeBuild { cmake { arguments += listOf("-DVC_PREVIEW=ON", "-DVC_TESTER=ON", "-DVC_SERVER=ON") } }
         }
         // VoxelCraft Classic 0.0.3: the old game as its own small app (at most 20 MB): the old world,
         // the old look and the textures of the first HTML version; no music files, no Rozhlas voice.
@@ -106,6 +118,7 @@ android {
     sourceSets {
         getByName("classic") { assets.srcDirs("src/classic/assets") }
         getByName("devtest") { assets.srcDirs("src/preview/assets") }
+        getByName("server") { assets.srcDirs("src/preview/assets") }
     }
     applicationVariants.all {
         if (flavorName == "classic") {

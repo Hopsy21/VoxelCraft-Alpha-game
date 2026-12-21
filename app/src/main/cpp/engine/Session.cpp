@@ -2,6 +2,7 @@
 #include <set>
 #include <tuple>
 #include "Session.h"
+#include "Gamepad.h"
 
 #include <filesystem>
 #include <fstream>
@@ -25,6 +26,24 @@
 
 namespace vc {
 
+void Session::gamepadAction(int action, bool down) {
+    switch (action) {
+        case ActJump: padJump = down; break;
+        case ActSneak: if (down) player_.sneaking = !player_.sneaking; break;  // like the touch sneak button: on / off
+        case ActMine: padMine = down; break;
+        case ActPlace: padPlace = down; if (down) padActionT = 0; break;
+        case ActPrevSlot: if (down) selectedSlot() = (selectedSlot() + 8) % 9; break;
+        case ActNextSlot: if (down) selectedSlot() = (selectedSlot() + 1) % 9; break;
+        case ActPause: if (down) wantsPause = true; break;
+        case ActInventory: if (down) wantsInventory = true; break;
+        case ActForward: padKeyZ = down ? 1 : (padKeyZ > 0 ? 0 : padKeyZ); break;  // forward is +Z here (as dragging up)
+        case ActBackward: padKeyZ = down ? -1 : (padKeyZ < 0 ? 0 : padKeyZ); break;
+        case ActLeft: padKeyX = down ? -1 : (padKeyX < 0 ? 0 : padKeyX); break;
+        case ActRight: padKeyX = down ? 1 : (padKeyX > 0 ? 0 : padKeyX); break;
+        default: break;
+    }
+}
+
 namespace {
 constexpr double kHoldToBreak = 0.3;    // creative: a finger must rest this long before breaking
 constexpr double kBreakRepeat = 0.25;   // creative: repeated breaking while holding
@@ -37,7 +56,7 @@ constexpr float kAutosave = 60;
 
 const ItemId kCreativeHotbar[kHotbarSize] = {GRASS, COBBLESTONE, PLANKS, LOG, GLASS, BRICKS, NETHERRACK, OBSIDIAN, FLINT_AND_STEEL};
 uint64_t cellKey(int x, int y, int z) { return World::liquidCellKey(x, y, z); }
-bool fallsDown(ItemId b) { return b == SAND || b == GRAVEL || b == RED_SAND || b == DEBRIS_GRAVEL || b == DARK_SAND || isConcretePowder(b); }  // 1.7.2 build 2: dusty concrete is a powder
+bool fallsDown(ItemId b) { return (kTesterEdition && b == ASH_BLOCK) || b == SAND || b == GRAVEL || b == RED_SAND || b == DEBRIS_GRAVEL || b == DARK_SAND || isConcretePowder(b); }  // 1.7.2 build 2: dusty concrete is a powder
 // What a falling block or a flowing liquid simply replaces.
 bool washedAway(ItemId b) { return b == AIR || isPlant(b) || isTorch(b) || b == SNOW_LAYER || b == LEAF_LITTER; }
 // 1.9.5: what a block sounds like underfoot and when it is dug (the Minetest Game sound sets).
@@ -1687,6 +1706,14 @@ void Session::tickInsideFire(int d, int x, int y, int z) {
     if (w.burnAt(x, y, z) != 2) return;
     const bool rained = d == 0 && state_.raining && precipitation() == Precipitation::Rain && y + 1 >= w.skyHeight(x, z);
     if (rained || fireRandom() < 0.2f) {
+        if (kTesterEdition && !rained) {
+            // 4.0 Tester: what burns out turns into ash, which falls like sand (and what stood on it after it).
+            w.setBurn(x, y, z, 0);
+            w.setBlock(x, y, z, ASH_BLOCK);
+            for (int k = 0; k < 2; ++k)
+                if (ticking_[d].insert(cellKey(x, y + k, z)).second) blockTicks_.push_back({d, x, y + k, z, 0.05f});
+            return;
+        }
         w.setBurn(x, y, z, 1);  // burnt out
         return;
     }
@@ -1732,7 +1759,7 @@ void Session::tickLiquid(int d, int x, int y, int z) {
     auto harden = [&](int lx, int ly, int lz) {
         const bool source = !flow_[d].count(cellKey(lx, ly, lz));
         flow_[d].erase(cellKey(lx, ly, lz));
-        w.setBlock(lx, ly, lz, source ? OBSIDIAN : COBBLESTONE);
+        w.setBlock(lx, ly, lz, source ? OBSIDIAN : generatorBlock && d == 0 ? generatorBlock(lx, lz) : COBBLESTONE);
         sound(Sound::LavaCool);
     };
     for (int k = 0; k < 6; ++k) {
@@ -2151,7 +2178,22 @@ void Session::touchDown(int id, float x, float y, double time) {
         }
     } else if (player_.flying && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
         t->kind = Touch::FlyDown;
-    } else if (!player_.flying && riding_ < 0 && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
+    } else if (kOffhandButton && !player_.flying && riding_ < 0 && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
+        // 4.0 (Tester): the off-hand button: uses what the other hand holds - a block is built where you aim.
+        t->kind = Touch::Offhand;
+        ItemStack& slot = state_.inventory.slots[state_.selectedSlot];
+        if (!state_.offhand.empty()) {
+            std::swap(state_.offhand, slot);
+            useItem(pick(guiW_ * 0.5f, guiH_ * 0.5f));
+            std::swap(state_.offhand, slot);
+        } else if (onMessage) {
+            onMessage(tr("Druhá ruka je prázdná: dej do ní blok v inventáři (políčko Ruka)."));
+        }
+    } else if (kOffhandButton && !player_.flying && riding_ < 0 && in(l.padX + l.padButton, l.padY + l.padButton, l.padButton, l.padButton)) {
+        // 4.0 (IMGMINE): the sneak button sits right in the middle of the D-pad.
+        t->kind = Touch::Sneak;
+        player_.sneaking = !player_.sneaking;
+    } else if (!kOffhandButton && !player_.flying && riding_ < 0 && in(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize)) {
         // 1.5.7: crouch on and off: walk slowly and raise a shield.
         t->kind = Touch::Sneak;
         player_.sneaking = !player_.sneaking;
@@ -4668,6 +4710,36 @@ void Session::update(float dt, double time, float guiW, float guiH, const Settin
     moveX += autopilot.moveX;
     moveZ += autopilot.moveZ;
     jump = jump || autopilot.jump;
+    // Physical gamepad: the left stick, or the buttons set to move, and the jump button.
+    moveX = std::clamp(moveX + padStickX + (float)padKeyX, -1.0f, 1.0f);
+    moveZ = std::clamp(moveZ + padStickZ + (float)padKeyZ, -1.0f, 1.0f);
+    jump = jump || padJump;
+    // Physical gamepad: right stick looks, X mines and Y places at the crosshair.
+    if (padLookX != 0 || padLookY != 0) {
+        player_.yaw += padLookX * dt * 2.6f * padLookSpeed;
+        player_.pitch = std::clamp(player_.pitch - padLookY * dt * 2.2f * padLookSpeed, -1.55f, 1.55f);
+    }
+    padActionT -= dt;
+    if (padMine) {
+        // Survival: X digs like holding a finger on the block (its break time with the held tool).
+        RayHit hit = pick(guiW / 2, guiH / 2);
+        const std::array<int, 3> at{hit.x, hit.y, hit.z};
+        if (!hit.hit || at != padDigAt) padDigAt = at, padDigT = 0;
+        if (hit.hit) {
+            padDigT += dt;
+            const float need = survival() ? breakTime(world_->getBlock(hit.x, hit.y, hit.z), state_.inventory.slots[state_.selectedSlot].id) : 0.22f;
+            if (need >= 0 && padDigT >= need) {
+                breakBlock(hit);
+                padDigT = 0;
+            }
+        }
+    } else {
+        padDigT = 0;
+    }
+    if (padPlace && padActionT <= 0) {
+        padActionT = 0.22f;
+        if (RayHit hit = pick(guiW / 2, guiH / 2); hit.hit) useItem(hit);
+    }
     moveX = std::clamp(moveX, -1.0f, 1.0f);
     moveZ = std::clamp(moveZ, -1.0f, 1.0f);
     if (kFeatures310 && !oldMode()) {
@@ -6388,14 +6460,14 @@ void Session::drawHud(Ui& ui) const {
         // 2.2.0 preview: the project's own button pictures.
         ui.hudPicture(l.jumpX, l.jumpY, l.buttonSize, l.buttonSize, Font::HudJump, jumpHeld);
         if (player_.flying) ui.hudPicture(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::HudDown, downHeld);
-        else if (riding_ < 0) ui.hudPicture(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::HudSneak, player_.sneaking);
+        else if (riding_ < 0 && !kOffhandButton) ui.hudPicture(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::HudSneak, player_.sneaking);
     } else {
     ui.hudButton(l.jumpX, l.jumpY, l.buttonSize, l.buttonSize, jumpHeld);
     ui.hudGlyph(l.jumpX, l.jumpY, l.buttonSize, l.buttonSize, Font::ArrowUp);
     if (player_.flying) {
         ui.hudButton(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, downHeld);
         ui.hudGlyph(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::ArrowDown);
-    } else if (riding_ < 0) {
+    } else if (riding_ < 0 && !kOffhandButton) {
         // 1.5.7: the crouch button stays pressed while crouching.
         ui.hudButton(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, player_.sneaking);
         ui.hudGlyph(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, Font::ArrowDown);
@@ -6404,6 +6476,18 @@ void Session::drawHud(Ui& ui) const {
 
     // D-pad: four arrow buttons around an empty centre; corner presses light up both arrows.
     const float b = l.padButton;
+    if (kOffhandButton && !player_.flying && riding_ < 0) {
+        // 4.0: the off-hand button where the sneak button was: shows what the other hand holds.
+        bool offHeld = false;
+        for (const Touch& t : touches_) offHeld |= t.id >= 0 && t.kind == Touch::Offhand;
+        ui.hudButton(l.flyDownX, l.jumpY, l.buttonSize, l.buttonSize, offHeld);
+        const float is = l.buttonSize * 0.6f;
+        if (!state_.offhand.empty()) ui.item(l.flyDownX + (l.buttonSize - is) / 2, l.jumpY + (l.buttonSize - is) / 2, is, state_.offhand.id);
+        else ui.tile(l.flyDownX + (l.buttonSize - is) / 2, l.jumpY + (l.buttonSize - is) / 2, is, T_SHIELD, {1, 1, 1, 0.35f});
+        // 4.0 (IMGMINE): the sneak button in the middle of the pad.
+        if (kFeatures220) ui.hudPicture(l.padX + b + 1, l.padY + b + 1, b - 2, b - 2, Font::HudSneak, player_.sneaking);
+        else ui.hudButton(l.padX + b + 1, l.padY + b + 1, b - 2, b - 2, player_.sneaking);
+    }
     const int arrows[4][3] = {{1, 0, Font::ArrowUp}, {0, 1, Font::ArrowLeft}, {2, 1, Font::ArrowRight}, {1, 2, Font::ArrowDown}};
     for (const auto& a : arrows) {
         int col = a[0], row = a[1];

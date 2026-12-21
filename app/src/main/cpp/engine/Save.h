@@ -86,6 +86,10 @@ struct Settings {
     bool vibrate = true;      // short buzz when a block breaks
     bool lefty = false;       // joystick on the right, buttons on the left
     float buttonScale = 1.0f;
+    // 4.0: a physical gamepad: what each button does (PadAction for each GamepadButton, Gamepad.h)
+    int padMap[16] = {1, 2, 8, 4, 5, 6, 7, 13, 9, 10, 11, 12, 4, 3, 2, 0};
+    float padLookSpeed = 1.0f;
+    bool padInvertY = false;
     // Video
     int guiScale = 0;         // 0 = automatic
     float brightness = 1.0f;

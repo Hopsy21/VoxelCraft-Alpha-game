@@ -10,6 +10,9 @@ struct Atlas {
     int size = 0;  // square, 16x16 tiles
     int tilesFromPack = 0;
 };
+// 3.0.3: the fast-leaves tiles (T_LEAVES_SOLID..) made from the leaf tiles, holes filled with their colour.
+void fillOpaqueLeaves(Atlas& atlas);
+
 
 // Where a tile lives inside a texture pack, e.g. "blocks/stone.png".
 std::string tileFilePath(int tile);

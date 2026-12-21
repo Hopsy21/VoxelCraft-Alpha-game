@@ -42,7 +42,18 @@ public:
     bool onSurfaceCreated();
     void onSurfaceDestroyed();
     void onResize(int width, int height);
-    void onTouch(int pointerId, TouchAction action, float x, float y, double time);
+    void onTouch(int id, TouchAction action, float x, float y, double t);
+    // Physical gamepad (D-pad design, Gamepad.h): forwarded to the session.
+    void onGamepadButton(int button, bool down);  // does what Settings > Controller says for that button
+    void onGamepadAxes(float lx, float ly, float rx, float ry);
+    int lastPadButton_ = -1;  // shown in Settings > Controller (which button is which)
+    double lastPadAt_ = 0;
+    int padBind_ = 0;  // 4.0: Settings > Controller waits for a button for this action (0: not waiting)
+    // 4.0: in the menus and the inventory the left stick moves a pointer and A taps with it.
+    float padMenuX_ = 0, padMenuY_ = 0, padCursorX_ = -1, padCursorY_ = -1;
+    bool padCursorDown_ = false;
+    double padCursorSeen_ = -100;
+    void padCursorFrame(float dt);
     void frame(double time);
     // The app goes to the background: save and pause.
     void onAppPause();
@@ -172,7 +183,7 @@ private:
                     PromptJoinAddress = 13, PromptChat = 14, PromptCode = 15, PromptPublicIp = 16, PromptWorldImported = 17,
                     PromptShaderPackName = 18, PromptWaypoint = 19, PromptBookPage = 20, PromptBookTitle = 21,
                     PromptBlockText = 22, PromptBugTitle = 23, PromptBugText = 24, PromptCreatorName = 25, PromptAddonName = 26, PromptAddonText = 27, PromptShaderName = 28, PromptTesterCode = 29,
-                    PromptCreativeSearch = 30 };  // 3.0.3  // 2.5.0: the bug report  // 1.9.5 build 3: command and structure blocks
+                    PromptCreativeSearch = 30, PromptAddServer = 31, PromptRelay = 32, PromptAddFriend = 33, PromptServerCommand = 34, PromptServerName = 35, PromptServerMotd = 36 };  // 3.0.3  // 2.5.0: the bug report  // 1.9.5 build 3: command and structure blocks
 
     void setScreen(Screen s);
     Settings playSettings() const;  // settings_ without developer options for normal players
@@ -358,7 +369,7 @@ private:
     void startLoading(const std::string& title, bool dimension);
     void loadingScreen(float dt);
     // LAN: open the running world to others, or join someone's game.
-    void openToLan();
+    void openToLan(bool online = false);  // 4.0: online = also a room on the VoxelSoftworks Relay
     void joinLan(const std::string& address, int port, const std::string& label);
     void updateLan(float dt);
     void setLanActive(bool active);
@@ -449,7 +460,52 @@ private:
     std::vector<WorldInfo> worlds_;
     float worldScroll_ = 0;
     int playTab_ = 0;           // the Play screen: 0 Singleplayer, 1 Multiplayer
-    bool hostAfterLoad_ = false;  // open the world to the LAN once it has loaded
+    bool hostAfterLoad_ = false;
+    // 4.0 (Tester): VoxelSoftworks Serverovna, the new multiplayer: saved servers, your worlds as servers, the LAN.
+    struct SavedServer { std::string name, address; int port = 0; };
+    std::vector<SavedServer> servers_;
+    bool serversLoaded_ = false;
+    int srvTab_ = 0, srvSel_ = 0;
+    float srvScroll_ = 0;
+    void serverovnaScreen();
+    // 4.0 VoxelCraft Server app: the dashboard instead of the title; the world runs without being drawn.
+    void serverAppScreen();
+public:
+    // 4.0 VoxelCraft Server in the background: ticks the world and the network without drawing anything
+    // (the app's window is gone); serverRunning() tells the platform to keep the process alive.
+    void serverTick(double time);
+    bool serverRunning() const { return kServerEdition && session_ != nullptr; }
+    std::string serverStatus() const;
+    std::function<void()> onMinimize;
+    std::function<void(bool running, const std::string& status)> onServerState;
+    void clearPlatformCallbacks();
+private:
+    bool srvStateSent_ = false;
+    std::string srvStateText_;
+    int srvAppTab_ = 0, srvPlayerSel_ = 0;
+    double srvStarted_ = 0, srvLastFrame_ = 0;
+    float srvTps_ = 20;
+    std::vector<std::string> srvLog_;
+    std::string srvMotd_;
+    bool srvMotdLoaded_ = false;
+    void srvLogLine(const std::string& line);
+    // 4.0 VoxelSoftworks Relay: its address (relay.txt, "host:port"), the room code shown once, the room list for the
+    // server list and the friends, and the friends themselves (friends.txt, one name per line).
+    std::string relayHost_;
+    int relayPort_ = 25570;
+    bool relayLoaded_ = false;
+    std::string relayAnnounced_;
+    struct RelayRoom { std::string code, host, world; int players = 0, mode = 0; };
+    std::vector<RelayRoom> relayRooms_;
+    net::Connection relayList_;
+    std::vector<std::string> relayLines_;
+    double relayListAt_ = -100;
+    std::vector<std::string> friends_;
+    void loadRelay();
+    void pollRelayRooms();
+    void joinRelayCode(const std::string& code);
+    void loadServers();
+    void saveServers() const;  // open the world to the LAN once it has loaded
     int deleteIndex_ = -1;
     std::string newWorldName_, newWorldSeed_;
     GameMode newWorldMode_ = GameMode::Creative;

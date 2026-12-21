@@ -18,7 +18,7 @@ struct Structure;
 
 namespace vc {
 
-// Same dimensions as the original Pocket Edition chunks.
+// VoxelCraft chunk dimensions.
 constexpr int kChunkSize = 16;
 constexpr int kChunkHeight = 192;
 // 2.2.0: the generators still build worlds 128 blocks high; the Overworld of the preview is then lifted by
@@ -28,9 +28,10 @@ constexpr int kDeepShift = 64;
 constexpr int kCaveLakeLevel = 11;  // cavern floors up to this height hold water or tar
 constexpr int kSeaLevel = 62;
 constexpr int kNetherLavaLevel = 31;
+constexpr int kCornerstoneLavaLevel = kNetherLavaLevel;  // Cornerstone is this dimension's name
 
-// The Crimson Void (Void) is VoxelCraft's own dimension, reached through a void portal in the Nether.
-enum class Dimension { Overworld, Nether, Void, Celestial };  // 1.7.0: the Celestial Reach
+// The Crimson Void (Void) is VoxelCraft's own dimension, reached through a void portal in the Cornerstone.
+enum class Dimension { Overworld, Nether, Cornerstone = Nether, Void, Celestial };  // 1.7.0: the Celestial Reach
 
 // One changed block, as sent between LAN players.
 struct BlockEdit {
