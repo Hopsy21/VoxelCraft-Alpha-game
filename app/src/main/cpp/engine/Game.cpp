@@ -4906,9 +4906,27 @@ void Game::speakAnnouncement(const std::string& czech, const std::string& englis
     }
 }
 
+// 2.2.0: the recorded takes are peak-normalised, so their loudness in play has to be balanced by group -
+// a footstep sits under a block break, and a block break under a weapon or an explosion.
+static float soundTrim(Sound s) {
+    switch (s) {
+        case Sound::Step: case Sound::StepWood: case Sound::StepWet: case Sound::StepSand: case Sound::StepGravel:
+        case Sound::StepStone: case Sound::StepSnow: case Sound::StepIce: case Sound::StepGrass: case Sound::StepDirt:
+        case Sound::StepLeaves: case Sound::StepGlass: return 0.55f;
+        case Sound::Dig: case Sound::DigWood: case Sound::DigDirt: case Sound::DigGravel: case Sound::DigLeaves:
+        case Sound::DigIce: case Sound::DigGrass: case Sound::DigSand: case Sound::DigSnow: case Sound::DigStone:
+        case Sound::Place: case Sound::PlaceStone: case Sound::PlaceGrass: case Sound::PlaceDirt: case Sound::PlaceSand:
+        case Sound::PlaceGravel: case Sound::PlaceWood: case Sound::PlaceSnow: case Sound::PlaceIce:
+        case Sound::PlaceGlass: case Sound::PlaceLeaves: return 0.8f;
+        case Sound::Click: case Sound::Confirm: case Sound::Page: return 0.7f;
+        case Sound::Hurt: case Sound::Grunt: return 0.9f;
+        default: return 1.0f;
+    }
+}
+
 void Game::playSound(Sound s) {
     if (!onPlaySound || settings_.soundVolume <= 0) return;
-    float volume = settings_.soundVolume;
+    float volume = settings_.soundVolume * soundTrim(s);
     if (settings_.calmMode) volume *= (s == Sound::Explode || s == Sound::Hurt || s == Sound::Grunt) ? 0.35f : 0.6f;  // softer
     // 1.9.5: recorded sounds (assets/sounds) everywhere; the Old World keeps the synthesized ones.
     const bool old = session_ && session_->oldMode();
