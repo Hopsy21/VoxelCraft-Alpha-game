@@ -169,7 +169,7 @@ Sound synthesizedKind(Sound s) {
         case Sound::BowDraw: case Sound::ArrowHit: return Sound::Click;
         case Sound::Drink: return Sound::Eat;
         case Sound::MobHurt: return Sound::Hurt;
-        case Sound::BookOpen: case Sound::Backpack: return Sound::Page;
+        case Sound::BookOpen: case Sound::Backpack: return Sound::Click;  // straight to Click: synthesizedKind is one pass
         case Sound::MobSpider: case Sound::MobZombie: case Sound::MobGhost: case Sound::MobGolem:
         case Sound::MobStalker: case Sound::MobSlime: case Sound::MobMoth: case Sound::MobFox:
         case Sound::MobSnowman: return Sound::Grunt;
