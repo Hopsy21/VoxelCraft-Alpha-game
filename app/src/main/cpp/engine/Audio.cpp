@@ -111,6 +111,23 @@ const char* soundName(Sound s) {
         case Sound::DoorIron: return "door_iron";
         case Sound::Fire: return "fire";
         case Sound::LavaCool: return "lava_cool";
+        case Sound::StepGrass: return "step_grass";
+        case Sound::StepDirt: return "step_dirt";
+        case Sound::StepLeaves: return "step_leaves";
+        case Sound::StepGlass: return "step_glass";
+        case Sound::DigGrass: return "dig_grass";
+        case Sound::DigSand: return "dig_sand";
+        case Sound::DigSnow: return "dig_snow";
+        case Sound::DigStone: return "dig_stone";
+        case Sound::PlaceGrass: return "place_grass";
+        case Sound::PlaceDirt: return "place_dirt";
+        case Sound::PlaceSand: return "place_sand";
+        case Sound::PlaceGravel: return "place_gravel";
+        case Sound::PlaceWood: return "place_wood";
+        case Sound::PlaceSnow: return "place_snow";
+        case Sound::PlaceIce: return "place_ice";
+        case Sound::PlaceGlass: return "place_glass";
+        case Sound::PlaceLeaves: return "place_leaves";
         default: return "";
     }
 }
@@ -125,6 +142,11 @@ Sound synthesizedKind(Sound s) {
         case Sound::FlintSteel: case Sound::Extinguish: case Sound::Fire: case Sound::LavaCool: return Sound::Fuse;
         case Sound::Thunder: return Sound::Explode;
         case Sound::Page: case Sound::Confirm: return Sound::Click;
+        case Sound::StepGrass: case Sound::StepDirt: case Sound::StepLeaves: case Sound::StepGlass: return Sound::Step;
+        case Sound::DigGrass: case Sound::DigSand: case Sound::DigSnow: case Sound::DigStone: return Sound::Dig;
+        case Sound::PlaceGrass: case Sound::PlaceDirt: case Sound::PlaceSand: case Sound::PlaceGravel:
+        case Sound::PlaceWood: case Sound::PlaceSnow: case Sound::PlaceIce: case Sound::PlaceGlass:
+        case Sound::PlaceLeaves: return Sound::Place;
         default: return s;
     }
 }

@@ -16,7 +16,7 @@ static void dump(World& w, const char* tag, int x0, int x1, int y, int z0, int z
         if (v.x < x0 - 0.01f || v.x > x1 + 0.01f) continue;
         if (v.z < z0 - 0.01f || v.z > z1 + 0.01f) continue;
         if (v.y < y - 0.01f || v.y > y + 1.01f) continue;
-        std::printf("   (%.2f,%.2f,%.2f) light=%.3f block=%.3f\n", v.x, v.y, v.z, v.light, v.block);
+        std::printf("   (%.2f,%.2f,%.2f) uv=(%.3f,%.3f) light=%.3f block=%.3f\n", v.x, v.y, v.z, v.u, v.v, v.light, v.block);
     }
 }
 

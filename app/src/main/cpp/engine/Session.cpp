@@ -103,13 +103,18 @@ const char* blockSoundStyle(ItemId b) {
 }
 
 Sound stepSound(SoundMat m) {
-    static const Sound k[] = {Sound::Step, Sound::Step, Sound::StepSand, Sound::StepGravel, Sound::StepStone, Sound::StepWood, Sound::StepSnow,
-                              Sound::StepIce, Sound::StepIce, Sound::Step};
+    static const Sound k[] = {Sound::StepGrass, Sound::StepDirt, Sound::StepSand, Sound::StepGravel, Sound::StepStone, Sound::StepWood,
+                              Sound::StepSnow, Sound::StepIce, Sound::StepGlass, Sound::StepLeaves};
+    return k[(int)m];
+}
+Sound placeSound(SoundMat m) {
+    static const Sound k[] = {Sound::PlaceGrass, Sound::PlaceDirt, Sound::PlaceSand, Sound::PlaceGravel, Sound::PlaceStone,
+                              Sound::PlaceWood, Sound::PlaceSnow, Sound::PlaceIce, Sound::PlaceGlass, Sound::PlaceLeaves};
     return k[(int)m];
 }
 Sound digSound(SoundMat m) {
-    static const Sound k[] = {Sound::DigDirt, Sound::DigDirt, Sound::DigDirt, Sound::DigGravel, Sound::Dig, Sound::DigWood, Sound::DigDirt,
-                              Sound::DigIce, Sound::Glass, Sound::DigLeaves};
+    static const Sound k[] = {Sound::DigGrass, Sound::DigDirt, Sound::DigSand, Sound::DigGravel, Sound::DigStone, Sound::DigWood,
+                              Sound::DigSnow, Sound::DigIce, Sound::Glass, Sound::DigLeaves};
     return k[(int)m];
 }
 
@@ -590,7 +595,7 @@ bool Session::placeSpecial(const RayHit& hit, ItemStack& held, int x, int y, int
     }
     if (survival()) state_.inventory.removeOne(state_.selectedSlot);
     hand_.place();
-    styledSound(soundMaterial(w.getBlock(x, y, z)) == SoundMat::Stone ? Sound::PlaceStone : Sound::Place, w.getBlock(x, y, z));  // 2.0.0: by the block
+    styledSound(placeSound(soundMaterial(w.getBlock(x, y, z))), w.getBlock(x, y, z));  // 2.2.0: by the block's material
     return true;
 }
 
@@ -610,7 +615,7 @@ bool Session::placeQuarter(const RayHit& hit, ItemStack& held) {
     if (survival()) state_.inventory.removeOne(state_.selectedSlot);
     hand_.place();
     ++blocksPlaced;
-    styledSound(soundMaterial(held.id) == SoundMat::Stone ? Sound::PlaceStone : Sound::Place, held.id);
+    styledSound(placeSound(soundMaterial(held.id)), held.id);
     return true;
 }
 
@@ -650,7 +655,7 @@ void Session::placeShape(const RayHit& hit, ItemStack& held, int x, int y, int z
     }
     if (survival()) state_.inventory.removeOne(state_.selectedSlot);
     hand_.place();
-    styledSound(soundMaterial(place) == SoundMat::Stone ? Sound::PlaceStone : Sound::Place, place);  // 2.0.0: by the block
+    styledSound(placeSound(soundMaterial(place)), place);  // 2.2.0: by the block's material
 }
 
 void Session::giveItem(const ItemStack& given) {
@@ -3873,7 +3878,7 @@ void Session::useItem(const RayHit& hit) {
     if (survival()) state_.inventory.removeOne(state_.selectedSlot);
     hand_.place();  // only after the game really placed it
     ++blocksPlaced;
-    styledSound(soundMaterial(place) == SoundMat::Stone || soundMaterial(place) == SoundMat::Glass ? Sound::PlaceStone : Sound::Place, place);
+    styledSound(placeSound(soundMaterial(place)), place);
 }
 
 void Session::dropAt(int x, int y, int z, const ItemStack& stack) {

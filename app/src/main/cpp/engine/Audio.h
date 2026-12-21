@@ -15,6 +15,10 @@ enum class Sound {
     StepSand, StepGravel, StepStone, StepSnow, StepIce, DigDirt, DigGravel, DigLeaves, DigIce,
     PlaceStone, ToolBreak, FlintSteel, Extinguish, DoorIron, Fire, LavaCool,
     TrainHorn, CrossingChime,  // 2.1.0 preview: synthesized (our own), for the horn and chime makers
+    // 2.2.0: every block material its own step, dig and place, from recorded takes in assets/sounds.
+    StepGrass, StepDirt, StepLeaves, StepGlass,
+    DigGrass, DigSand, DigSnow, DigStone,
+    PlaceGrass, PlaceDirt, PlaceSand, PlaceGravel, PlaceWood, PlaceSnow, PlaceIce, PlaceGlass, PlaceLeaves,
     Count
 };
 // The synthesized sound a kind falls back to (the Old World keeps the sounds of 0.1-0.3).

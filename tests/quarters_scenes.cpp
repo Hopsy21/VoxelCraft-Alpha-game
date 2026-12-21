@@ -121,8 +121,8 @@ int main() {
         World w(4242, Dimension::Overworld, flat);
         w.ensureChunksAround(0, 0, 4, 1000);
         for (int q = 0; q < 8; ++q) w.setQuarter(0, gy, zr, q, STONE);
-        w.setBlock(2, gy, zr, STONE);
-        renderOne("/downloads/q3_full_cell.png", w, Vec3(1.0f, (float)gy - 0.75f, (float)zr + 3.2f), 0.0f, -0.1f, atlas, atlasSize);
+        w.setBlock(3, gy, zr, STONE);  // same distance and angle from the camera as the small-block cell
+        renderOne("/downloads/q3_full_cell.png", w, Vec3(1.5f, (float)gy - 0.75f, (float)zr + 3.6f), 0.0f, -0.1f, atlas, atlasSize);
     }
     // 4) A wall of cells, each with a different set of cubes: the worst case for culling between cells.
     {
