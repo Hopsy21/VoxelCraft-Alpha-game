@@ -19,3 +19,15 @@ Changes made for VoxelCraft: trimmed, levelled, converted to mono Ogg Vorbis; th
 blocks and dimensions of VoxelCraft. The modified CC BY-SA sounds are shared under CC BY-SA 3.0 too.
 License texts: https://creativecommons.org/licenses/by-sa/3.0/ and https://creativecommons.org/licenses/by/3.0/
 The Old World plays VoxelCraft's own synthesized sounds.
+
+
+2.2.0: recorded takes from "Game Sound Effects" by untamedpixels (untamedpixels.itch.io/gamesoundeffects),
+released CC0 1.0 (public domain): no attribution required, commercial use, modification and redistribution
+permitted. The pack's own LICENSES.txt names its 74 source collections, all CC0 (Kenney, rubberduck's CC0
+sets, qubodup, Independent.nu, artisticdude, Ogrebane, HaelDB, TinyWorlds, legoluft and others). We credit it
+anyway. These kinds now play the new takes, so the Minetest sounds listed above no longer ship for them:
+
+  step_grass, step_dirt, step_leaves, step_glass, step_sand, step_gravel, step_stone, step_wood, step_snow, step_ice, dig_grass, dig_dirt, dig_sand, dig_gravel, dig_stone, dig_wood, dig_snow, dig_ice, dig_leaves, glass, place_grass, place_dirt, place_sand, place_gravel, place_stone, place_wood, place_snow, place_ice, place_glass, place_leaves, chest, door, door_iron, thunder, splash, fire, fuse, explode, flint_steel, tool_break, page, lava_cool, click, confirm, hurt, step_wet, coin
+
+The remaining sounds keep their licenses exactly as listed above. The new takes were trimmed, faded and
+peak-normalised to -3 dBFS, converted to mono Ogg Vorbis at 44.1 kHz.
