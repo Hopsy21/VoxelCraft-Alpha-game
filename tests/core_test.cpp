@@ -5119,10 +5119,70 @@ static int testGrassNotTargetable() {
     return 0;
 }
 
+// 4.1.0 Split Screen: with it on, the moving half of the screen is a joystick and only the other half looks;
+// with it off the screen behaves exactly as it always did.
+static int testSplitControls() {
+    namespace fs = std::filesystem;
+    fs::path root = fs::temp_directory_path() / "vc_split_test";
+    fs::remove_all(root);
+    Settings settings;
+    settings.renderDistance = 2;
+    settings.autoJump = false;
+    WorldInfo info;
+    info.folder = createWorldFolder(root.string());
+    info.seed = 13;
+    info.mode = GameMode::Creative;
+    Session s(info, PlayerState{});
+    double t = 0;
+    auto run = [&](float seconds) {
+        for (float e = 0; e < seconds; e += 1 / 60.0f) s.update(1 / 60.0f, t += 1 / 60.0, 600, 270, settings);
+    };
+    run(1);
+    const float leftPt[2] = {110, 110}, rightPt[2] = {470, 110};
+
+    // Off (as always): a drag on the left of the screen turns the camera and does not walk.
+    settings.crosshair = false;
+    run(0.1f);
+    float yaw0 = s.player().yaw;
+    Vec3 pos0 = s.player().pos;
+    s.touchDown(1, leftPt[0], leftPt[1], t);
+    s.touchMove(1, leftPt[0] + 40, leftPt[1]);
+    run(0.3f);
+    CHECK(std::fabs(s.player().yaw - yaw0) > 0.05f);          // the camera turned
+    CHECK((s.player().pos - pos0).length() < 0.6f);            // and it did not walk
+    s.touchUp(1, leftPt[0] + 40, leftPt[1], t);
+    run(0.2f);
+
+    // On: the same drag on the left walks, and the camera stays where it was.
+    settings.crosshair = true;
+    run(0.1f);
+    yaw0 = s.player().yaw;
+    pos0 = s.player().pos;
+    s.touchDown(2, leftPt[0], leftPt[1], t);
+    s.touchMove(2, leftPt[0], leftPt[1] - 40);   // push forward: up on the stick
+    run(0.5f);
+    CHECK(std::fabs(s.player().yaw - yaw0) < 0.02f);           // the camera did not turn
+    CHECK((s.player().pos - pos0).length() > 0.5f);            // it walked
+    s.touchUp(2, leftPt[0], leftPt[1] - 40, t);
+    run(0.2f);
+
+    // On: the right half turns the camera and does not walk.
+    yaw0 = s.player().yaw;
+    pos0 = s.player().pos;
+    s.touchDown(3, rightPt[0], rightPt[1], t);
+    s.touchMove(3, rightPt[0] + 40, rightPt[1]);
+    run(0.3f);
+    CHECK(std::fabs(s.player().yaw - yaw0) > 0.05f);
+    CHECK((s.player().pos - pos0).length() < 0.6f);
+    s.touchUp(3, rightPt[0] + 40, rightPt[1], t);
+    std::printf("split controls: left walks, right looks, off behaves as before\n");
+    return 0;
+}
+
 int main() {
     if (testOverworld() || testNether() || testPortal() || testTexturePacks() || testFontAndItems() || testSaves() ||
         testSurvivalSession() || testMenuFlow() || testCrafting() || testWorkbenchInSession() ||
-        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250() || testQuarterBlocks() || testQuarterGeometry() || testGrassNotTargetable())
+        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250() || testQuarterBlocks() || testQuarterGeometry() || testGrassNotTargetable() || testSplitControls())
         return 1;
     std::printf("all tests passed\n");
     return 0;

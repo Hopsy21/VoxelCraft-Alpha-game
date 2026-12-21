@@ -2219,6 +2219,10 @@ void Session::touchDown(int id, float x, float y, double time) {
         player_.sneaking = !player_.sneaking;
     } else if (int dx, dz; dpadDirection(l, x, y, dx, dz)) {
         t->kind = Touch::DPad;
+    } else if (settings_.crosshair && (settings_.lefty ? x >= guiW_ * 0.5f : x < guiW_ * 0.5f)) {
+        // 4.1.0 Split Screen: the moving half of the screen is a floating joystick where the thumb goes down
+        // (the D-pad keeps working); only the other half turns the camera and breaks or builds, at the crosshair.
+        t->kind = Touch::Joystick;
     } else {
         t->kind = Touch::Look;
         target_ = pick(x, y);
