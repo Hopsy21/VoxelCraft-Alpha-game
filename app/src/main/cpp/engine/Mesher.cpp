@@ -472,16 +472,46 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                             float ao[4] = {1, 1, 1, 1};
                             if (!isEmissive(qid)) {
                                 static const float kAo[4] = {0.5f, 0.68f, 0.84f, 1.0f};
-                                for (int i = 0; i < 4; ++i) {
+                                if (onEdge) {
+                                    // 2.2.0: a face on the cell boundary shades like the full block it stands in
+                                    // for. The four corners of the whole cell face are sampled exactly as a full
+                                    // block samples them, then interpolated to this small corner - sampling per
+                                    // small cube instead left the upper half of a filled cell flat and bright.
+                                    const int t1 = axis == 0 ? 1 : 0, t2 = axis == 2 ? 1 : 2;
+                                    const float bx0 = wx + fd.dx, by0 = (float)y + fd.dy, bz0 = wz + fd.dz;
+                                    float ca[2][2];
+                                    for (int u = 0; u < 2; ++u)
+                                        for (int v = 0; v < 2; ++v) {
+                                            float o1[3] = {0, 0, 0}, o2[3] = {0, 0, 0};
+                                            o1[t1] = u ? 1.0f : -1.0f;
+                                            o2[t2] = v ? 1.0f : -1.0f;
+                                            const bool a = solidAt(bx0 + o1[0], by0 + o1[1], bz0 + o1[2]);
+                                            const bool b = solidAt(bx0 + o2[0], by0 + o2[1], bz0 + o2[2]);
+                                            const bool d = solidAt(bx0 + o1[0] + o2[0], by0 + o1[1] + o2[1], bz0 + o1[2] + o2[2]);
+                                            ca[u][v] = kAo[a && b ? 0 : 3 - (a + b + d)];
+                                        }
+                                    for (int i = 0; i < 4; ++i) {
+                                        const float* c = fd.corners[i];
+                                        const float fu = c[t1], fv = c[t2];
+                                        ao[i] = ca[0][0] * (1 - fu) * (1 - fv) + ca[1][0] * fu * (1 - fv) +
+                                                ca[0][1] * (1 - fu) * fv + ca[1][1] * fu * fv;
+                                    }
+                                }
+                                for (int i = 0; !onEdge && i < 4; ++i) {
                                     const float* c = fd.corners[i];
-                                    const float px = wx + (c[0] > 0.5f ? hi[0] : lo[0]) + fd.dx * 0.25f;
-                                    const float py = y + (c[1] > 0.5f ? hi[1] : lo[1]) + fd.dy * 0.25f;
-                                    const float pz = wz + (c[2] > 0.5f ? hi[2] : lo[2]) + fd.dz * 0.25f;
+                                    // 2.2.0: a face on the cell boundary takes its occlusion from the same three
+                                    // neighbouring cells a full block looks at, so a cell filled with small blocks
+                                    // shades exactly like the block it replaces. Faces inside the cell keep the
+                                    // finer quarter grid.
+                                    const float gstep = onEdge ? 1.0f : 0.25f;
+                                    const float px = onEdge ? wx + fd.dx : wx + (c[0] > 0.5f ? hi[0] : lo[0]) + fd.dx * gstep;
+                                    const float py = onEdge ? (float)y + fd.dy : y + (c[1] > 0.5f ? hi[1] : lo[1]) + fd.dy * gstep;
+                                    const float pz = onEdge ? wz + fd.dz : wz + (c[2] > 0.5f ? hi[2] : lo[2]) + fd.dz * gstep;
                                     float s1[3] = {0, 0, 0}, s2[3] = {0, 0, 0};
                                     int n = 0;
                                     for (int k = 0; k < 3; ++k) {
                                         if ((k == 0 && fd.dx) || (k == 1 && fd.dy) || (k == 2 && fd.dz)) continue;
-                                        (n++ == 0 ? s1 : s2)[k] = c[k] > 0.5f ? 0.25f : -0.25f;
+                                        (n++ == 0 ? s1 : s2)[k] = c[k] > 0.5f ? gstep : -gstep;
                                     }
                                     const bool a = solidAt(px + s1[0], py + s1[1], pz + s1[2]);
                                     const bool b = solidAt(px + s2[0], py + s2[1], pz + s2[2]);
