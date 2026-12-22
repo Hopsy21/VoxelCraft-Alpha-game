@@ -166,7 +166,7 @@ public:
                     // torches, lava and glowing ores light them. 2.2.0: it fades to a dim floor instead of black -
                     // a tunnel reads without a torch, while the surface at night is untouched (its light comes
                     // from the sky, not from this column).
-                    col[y] = y < top ? std::max(0.80f, 0.88f - 0.05f * (float)(top - 1 - y)) : 1.0f - 0.13f * std::min(leaves, 4);
+                    col[y] = y < top ? 1.35f : 1.0f - 0.13f * std::min(leaves, 4);
                 }
             }
     }
@@ -176,7 +176,7 @@ public:
     float at(int x, int y, int z) const {
         if (y >= kChunkHeight) return 1.0f;
         if (y < 0) return 0.0f;
-        return std::pow(column(x, z)[y], 0.75f);
+        return column(x, z)[y];
     }
 
 private:

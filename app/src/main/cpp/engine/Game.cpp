@@ -728,6 +728,24 @@ void Game::updateMusic(float dt) {
         play("asset:music/void_theme.mp3", true);
         return;
     }
+    // 2.2.0: two quiet music beds cover the whole world instead of a song per biome - the temperate one for the
+    // green places and the caves, the dry one for sand, stone, ice, water and the other dimensions. They are
+    // long (65 s and 82 s), seamless, and sit on the music channel so they balance against the ambience
+    // separately. A track the player added for the context still wins.
+    if (context == "overworld" || context == "nether" || context == "celestial" || context == "void" || context == "stone" ||
+        context == "deepstone" || context == "dappled_forest" || context == "desert" || context == "taiga" ||
+        context == "mountains" || context == "ice" || context == "ocean" || context == "ash" || context == "caves") {
+        std::string own = findMusic(context);
+        if (own.empty()) own = findMusic("overworld");
+        if (!own.empty()) {
+            play(own, true);
+        } else {
+            const bool dry = context == "desert" || context == "mountains" || context == "ice" || context == "ocean" ||
+                             context == "nether" || context == "void" || context == "celestial";
+            play(dry ? "asset:sounds/music_bed_b.ogg" : "asset:sounds/music_bed_a.ogg", true);
+        }
+        return;
+    }
     if (context == "void") {
         // 2.6.0: a calm song for the rest of the Crimson Void, unless the player adds a "void" track.
         std::string own = findMusic("void");
