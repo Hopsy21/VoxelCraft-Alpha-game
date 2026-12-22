@@ -69,3 +69,14 @@ Mono Ogg Vorbis 44.1 kHz, peak-normalised to -3 dBFS.
   water_in_1..4.ogg    sounds/plinkfx/nature/dive-splash-1..4.ogg   (going into water)
   chest_close_1..4.ogg sounds/plinkfx/world/thud-1..4.ogg           (a chest lid going down)
 Trimmed with a short fade, peak-normalised to -3 dBFS, mono Ogg Vorbis 44.1 kHz.
+
+2.2.0: the biome ambience loops. Sources, all CC0 1.0 (public domain, no attribution required):
+  The wind bed, the ocean waves, the rain and the thunder, the birds, the leaf rustle, the frogs and the
+  cave drips come from "free-sfx-library" by Robj1925 (github.com/Robj1925/free-sfx-library), CC0 1.0:
+    sounds/plinkfx/nature/wind-loop-1..4.ogg, ocean-wave-1..4.ogg, rain-loop-1..4.ogg, thunder-far-1..4.ogg,
+    bird-chirp-1..4.ogg, leaf-rustle-1..4.ogg, frog-croak-1..4.ogg, stone-drop-1..4.ogg
+  The night crickets come from OpenGameArt, "Crickets Ambient Noise - loopable" by Wolfgang_ (CC0 1.0,
+  optional credit to Ted Kerr), https://opengameart.org/content/crickets-ambient-noise-loopable - CC0 badge
+  and "Copyright/Attribution Notice: (optional) Ted Kerr" on the file page, checked before use.
+  Every loop is 12 or 14 seconds, mono Ogg Vorbis 44.1 kHz, mixed so each sits at the same loudness, and
+  wrapped so the end runs into the beginning without a seam.
