@@ -3321,7 +3321,6 @@ bool Session::openBackpack(ItemStack& bag) {
 
 void Session::useItem(const RayHit& hit) {
     ItemStack& held = state_.inventory.slots[state_.selectedSlot];
-    std::fprintf(stderr, "[dbg] useItem held %d hit %d at %d %d %d\n", (int)held.id, (int)hit.hit, hit.x, hit.y, hit.z);
     World& w = *world_;
     // 2.7.0: a wallet in the hand opens (unless the tap was on a chest, a table or a furnace).
     if (kFeatures270 && held.id == WALLET) {
@@ -3731,7 +3730,6 @@ void Session::useItem(const RayHit& hit) {
     }
     if (!hit.hit) return;
     int x = hit.x + hit.nx, y = hit.y + hit.ny, z = hit.z + hit.nz;
-    std::fprintf(stderr, "[dbg] place target %d %d %d held %d canEdit %d\n", x, y, z, (int)held.id, canEdit ? 1 : 0);
     if (canEdit && (!canEdit(x, y, z) || !canEdit(hit.x, hit.y, hit.z))) {
         protectedSpot();
         return;
@@ -3801,7 +3799,6 @@ void Session::useItem(const RayHit& hit) {
         return;
     }
     // 2.2.0: a custom block puts its whole arrangement back into the cell, filling only the empty positions.
-    std::fprintf(stderr, "[dbg] reached place section, held %d\n", (int)held.id);
     if (held.id == CUSTOM_BLOCK) {
         const auto* arr = customAt(held.damage);
         if (!arr || arr->first == 0) return;
