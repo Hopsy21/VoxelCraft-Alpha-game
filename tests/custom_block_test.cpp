@@ -63,14 +63,28 @@ int main() {
     CHECK(found >= 0 && s.inventory().slots[found].count == 1);
     CHECK(w.getBlock(x0, y0, z0) == AIR && !w.hasQuarters(x0, y0, z0));
 
-    // TODO(2.2.0): the place side is written (useItem's CUSTOM_BLOCK branch) but useItem returns before it in
-    // this harness - with the item in hand and a hit at the pedestal, the branch is never entered, and an air
-    // tap returns at "if (!hit.hit) return;". Next step: find which earlier return catches CUSTOM_BLOCK, then
-    // verify the round trip. Break and save are verified below.
-    // TODO(2.2.0): the place side is written (useItem's CUSTOM_BLOCK branch) but never reached in this harness:
-    // useItem is entered with the item in hand, yet control leaves before the branch, so an early return in the
-    // long item chain catches it. Next step: bisect that chain with prints anchored by unique surrounding text
-    // (a bare "if (held.empty()) return;" matches more than one place). Break and save are verified below.
+    // Put it back: the same arrangement returns in one go, filling all eight cells.
+    {
+        ItemStack custom{};
+        for (int i = 0; i < kInventorySize; ++i)
+            if (s.inventory().slots[i].id == CUSTOM_BLOCK) { custom = s.inventory().slots[i]; s.inventory().slots[i] = {}; break; }
+        s.inventory().slots[s.selectedSlot()] = custom;
+        RayHit placeAt;
+        placeAt.hit = true, placeAt.x = x0, placeAt.y = y0 - 1, placeAt.z = z0, placeAt.nx = 0, placeAt.ny = 1, placeAt.nz = 0;  // the pedestal's top face: the block goes into the empty cell above it
+        s.useItem(placeAt);
+    }
+    {
+        int still = 0;
+        for (int i = 0; i < kInventorySize; ++i) if (s.inventory().slots[i].id == CUSTOM_BLOCK) still += s.inventory().slots[i].count;
+        std::printf("after place: cell %d quarters %d, %d custom items left, %zu arrangements\n",
+                    (int)w.getBlock(x0, y0, z0), (int)w.hasQuarters(x0, y0, z0), still, s.stats().customs.size());
+        CHECK(w.hasQuarters(x0, y0, z0));  // the cell's base block is its lowest quarter, so the quarters are the check
+        int stone = 0, planks = 0;
+        for (int q = 0; q < 8; ++q) { int id = w.quarterAt(x0, y0, z0, q); if (id == STONE) ++stone; else if (id == PLANKS) ++planks; }
+        std::printf("  cells back: %d stone, %d planks\n", stone, planks);
+        CHECK(stone == 4 && planks == 4);
+        CHECK(still == 0);
+    }
     // Save and reload: the arrangement has to come back with the item.
     std::printf("before save: %zu arrangements, slot0 id %d\n", s.stats().customs.size(), s.inventory().slots[0].id);
     s.save();

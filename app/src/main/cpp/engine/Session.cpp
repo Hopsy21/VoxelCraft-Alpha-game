@@ -3320,6 +3320,7 @@ bool Session::openBackpack(ItemStack& bag) {
 }
 
 void Session::useItem(const RayHit& hit) {
+
     ItemStack& held = state_.inventory.slots[state_.selectedSlot];
     World& w = *world_;
     // 2.7.0: a wallet in the hand opens (unless the tap was on a chest, a table or a furnace).
