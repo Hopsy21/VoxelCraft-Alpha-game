@@ -516,7 +516,10 @@ public class VoxelActivity extends NativeActivity {
         });
     }
 
-    public void playSound(String name, float volume) {
+    public void playSound(String name, float volume) { playSound(name, volume, 1f); }
+
+    /** 2.2.0: rate is the playback speed - 1 is the recording as it is, below 1 deeper and slower. */
+    public void playSound(String name, float volume, float rate) {
         ensureSounds();
         if (!soundsReady) return;  // still loading: silent rather than stuck
         if (!name.startsWith("px:")) {
@@ -531,14 +534,14 @@ public class VoxelActivity extends NativeActivity {
                 Integer turn = nextTake.get(name);
                 int t = (turn == null ? soundRandom.nextInt(takes.size()) : turn + 1) % takes.size();
                 nextTake.put(name, t);
-                soundPool.play(takes.get(t), volume, volume, 1, 0, 1f);  // 2.0.0: the recording as it is, no pitch change
+                soundPool.play(takes.get(t), volume, volume, 1, 0, rate);  // 2.2.0: the event's own rate, 1 is unchanged
                 return;
             }
         } else {
             name = name.substring(3);
         }
         Integer id = sounds.get(name);
-        if (id != null) soundPool.play(id, volume, volume, 1, 0, 1f);
+        if (id != null) soundPool.play(id, volume, volume, 1, 0, rate);
     }
 
     /** Request id for "the music track finished" (Game::PromptMusicEnded). */

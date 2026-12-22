@@ -123,6 +123,9 @@ public:
     // Short vibration in milliseconds (when a block breaks and vibration is on).
     std::function<void(int)> onVibrate;
     std::function<void(Sound)> onSound;
+    // 2.2.0: a sound with its own balance: a volume scale on top of the kind's trim, and a playback
+    // rate (1.0 is the recording as it is; a step at a run plays a touch faster, a sneak a touch lower).
+    std::function<void(Sound, float, float)> onSoundStyled;
     // A short message for the player (already translated), e.g. "You can only sleep at night".
     std::function<void(const std::string&)> onMessage;
     // A block was broken in survival (the profile turns these into coins).
@@ -378,7 +381,12 @@ private:
     void drawOldHud(Ui& ui) const;  // 1.8.0 Old World
     void updateCamera(float dt, bool walking);
     void sound(Sound s) const { if (onSound) onSound(s); }
+    void sound(Sound s, float volume, float rate) const {
+        if (onSoundStyled) onSoundStyled(s, volume, rate);
+        else if (onSound) onSound(s);
+    }
     void styledSound(Sound s, ItemId block) const;  // 1.9.5: with the style of the block or dimension
+    void styledSound(Sound s, ItemId block, float volume, float rate) const;
     mutable const char* soundStyle_ = "";
 public:
     const char* soundStyle() const { return soundStyle_; }  // read while a sound is being played

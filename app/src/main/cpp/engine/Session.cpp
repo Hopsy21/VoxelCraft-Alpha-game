@@ -1559,6 +1559,14 @@ void Session::updateExperiments20(float dt) {
     }
 }
 
+void Session::styledSound(Sound s, ItemId block, float volume, float rate) const {
+    const char* style = blockSoundStyle(block);
+    if (!*style) style = world_ == &nether_ ? "cs" : world_ == &void_ ? "void" : world_ == &celestial_ ? "sky" : "";
+    soundStyle_ = style;
+    sound(s, volume, rate);
+    soundStyle_ = "";
+}
+
 void Session::styledSound(Sound s, ItemId block) const {
     // The block's own style, or the dimension's (steps on ordinary blocks in another dimension).
     const char* style = blockSoundStyle(block);
@@ -5113,20 +5121,40 @@ void Session::update(float dt, double time, float guiW, float guiH, const Settin
     }
     updateSurvival(dt, jumped);
     updatePortal(dt);
-    bool walking = player_.onGround && player_.walked > 0.001f && !player_.flying;
-    if (walking && (stepDistance_ += player_.walked) > 1.7f) {
-        stepDistance_ = 0;
-        // 1.9.5: the step sounds like what is underfoot.
-        // The block the feet stand on (when the feet are a little above it, the one below that;
-        // empty air used to count as stone, so steps on grass mixed in stone steps).
-        const int fx = (int)std::floor(player_.pos.x), fz = (int)std::floor(player_.pos.z);
-        ItemId under = world_->getBlock(fx, (int)std::floor(player_.pos.y - 0.05f), fz);
-        if (!isSolid(under)) under = world_->getBlock(fx, (int)std::floor(player_.pos.y - 0.6f), fz);
-        if (!isSolid(under)) under = GRASS;
-        const ItemId on = world_->getBlock((int)std::floor(player_.pos.x), (int)std::floor(player_.pos.y + 0.05f), (int)std::floor(player_.pos.z));
-        const ItemId surface = on == SNOW_LAYER || on == LEAF_LITTER || isCarpet(on) ? on : under;
-        styledSound(player_.inWater ? Sound::StepWet : stepSound(soundMaterial(surface)), surface);
+    // 2.2.0: a step sounds when the feet actually cover ground, and the stride is the player's own, so a run
+    // gives quick short steps, a sneak slow quiet ones and a swim a short, soft stroke. Nothing plays in the air.
+    const bool walking = player_.onGround && player_.walked > 0.001f && !player_.flying;
+    if (walking) {
+        const bool swim = player_.inWater;
+        // One stride of ground is one step, so the cadence is the player's own speed: a run steps quicker than a
+        // walk and a sneak slower, with no timer anywhere in it.
+        const float stride = 1.70f;
+        float volume = 1.0f, rate = 1.0f;
+        if (swim) volume = 0.70f, rate = 0.92f;                        // a stroke, not a footfall
+        else if (player_.sneaking) volume = 0.40f, rate = 0.90f;        // quiet and a little lower
+        else if (player_.sprinting) volume = 1.15f, rate = 1.08f;       // heavier and a little brighter
+        stepDistance_ += player_.walked;
+        if (stepDistance_ >= stride) {
+            stepDistance_ -= stride;  // keep what is left, so a long frame never swallows a step
+            if (stepDistance_ > stride) stepDistance_ = 0;
+            // 1.9.5: the step sounds like what is underfoot.
+            // The block the feet stand on (when the feet are a little above it, the one below that;
+            // empty air used to count as stone, so steps on grass mixed in stone steps).
+            const int fx = (int)std::floor(player_.pos.x), fz = (int)std::floor(player_.pos.z);
+            ItemId under = world_->getBlock(fx, (int)std::floor(player_.pos.y - 0.05f), fz);
+            if (!isSolid(under)) under = world_->getBlock(fx, (int)std::floor(player_.pos.y - 0.6f), fz);
+            if (!isSolid(under)) under = GRASS;
+            const ItemId on = world_->getBlock((int)std::floor(player_.pos.x), (int)std::floor(player_.pos.y + 0.05f), (int)std::floor(player_.pos.z));
+            const ItemId surface = on == SNOW_LAYER || on == LEAF_LITTER || isCarpet(on) ? on : under;
+            // A touch of variation per step, so a run does not sound like a metronome.
+            rng_ = rng_ * 1664525u + 1013904223u;
+            const float jitter = 0.97f + 0.06f * (float)((rng_ >> 16) % 1000) / 1000.0f;
+            styledSound(swim ? Sound::StepWet : stepSound(soundMaterial(surface)), surface, volume, rate * jitter);
+        }
     }
+    // In the air nothing plays and no stride is lost: the ground covered before a small hop still counts, and a
+    // long jump cannot queue up a burst of steps on landing.
+    if (stepDistance_ > 3.0f) stepDistance_ = 1.0f;
     updateCamera(dt, walking);
     {
         const ItemStack& held = state_.inventory.slots[state_.selectedSlot];

@@ -888,9 +888,9 @@ void Game::startSession(const WorldInfo& info, const PlayerState& player) {
         // 3.1.0: Doppler 2.0's voice, in Czech or English; the jumpscare screams too.
         if (!onPlaySound || settings_.soundVolume <= 0) return;
         const std::string k = kind;
-        if (k == "vanish") return onPlaySound("doppler_vanish", settings_.soundVolume * 0.8f);
-        onPlaySound("doppler_" + k + (settings_.language == "cs" ? "_cs" : "_en"), settings_.soundVolume * (k == "watch" ? 0.6f : 1.0f));
-        if (k == "jumpscare") onPlaySound("doppler_scream", settings_.soundVolume);
+        if (k == "vanish") return onPlaySound("doppler_vanish", settings_.soundVolume * 0.8f, 1.0f);
+        onPlaySound("doppler_" + k + (settings_.language == "cs" ? "_cs" : "_en"), settings_.soundVolume * (k == "watch" ? 0.6f : 1.0f), 1.0f);
+        if (k == "jumpscare") onPlaySound("doppler_scream", settings_.soundVolume, 1.0f);
     };
     session_->onAnnounce = [this](const std::string& cz, const std::string& en) {
         addChat("§b[" + tr("Metro") + "]§r " + cz + " · " + en);
@@ -4932,9 +4932,11 @@ static float soundTrim(Sound s) {
     }
 }
 
-void Game::playSound(Sound s) {
+void Game::playSound(Sound s) { playSound(s, 1.0f, 1.0f); }
+
+void Game::playSound(Sound s, float volumeScale, float rate) {
     if (!onPlaySound || settings_.soundVolume <= 0) return;
-    float volume = settings_.soundVolume * soundTrim(s);
+    float volume = settings_.soundVolume * soundTrim(s) * volumeScale;
     if (settings_.calmMode) volume *= (s == Sound::Explode || s == Sound::Hurt || s == Sound::Grunt) ? 0.35f : 0.6f;  // softer
     // 1.9.5: recorded sounds (assets/sounds) everywhere; the Old World keeps the synthesized ones.
     const bool old = session_ && session_->oldMode();
@@ -4942,7 +4944,7 @@ void Game::playSound(Sound s) {
     // back to the plain sound when a style has no recordings).
     std::string name = soundName(s);
     if (session_ && *session_->soundStyle()) name += std::string("@") + session_->soundStyle();
-    onPlaySound(old ? std::string("px:") + soundName(synthesizedKind(s)) : name, volume);
+    onPlaySound(old ? std::string("px:") + soundName(synthesizedKind(s)) : name, volume, rate);
 }
 
 void Game::loadSkins() {

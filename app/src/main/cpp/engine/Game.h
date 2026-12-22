@@ -128,7 +128,7 @@ public:
     std::function<void(const std::string& title, const std::string& body)> onOpenBugReport;
     void openBugReport(const std::string& title, const std::string& text);
     void openDevMap(int map);  // 2.5.0: the developer tab of the world list
-    std::function<void(const std::string& sound, float volume)> onPlaySound;
+    std::function<void(const std::string& sound, float volume, float rate)> onPlaySound;
     std::function<void(const std::string& path, float volume)> onPlayFile;  // 2.2.0: the Rozhlas voice (a WAV file)
     std::function<void(float volume)> onMusicVolume;
     // Plays a music track ("asset:music/x.mp3" or a file path, "" = silence), crossfading.
@@ -189,6 +189,7 @@ private:
     Settings playSettings() const;  // settings_ without developer options for normal players
     void speakRadio(const std::string& text);  // 2.2.0: Rozhlas, in our own synthesized voice
     void playSound(Sound s);
+    void playSound(Sound s, float volumeScale, float rate);  // 2.2.0: an event's own balance and playback rate
     void loadSkins();
     void applySkin();
     int skinIndex(const std::string& id) const;
