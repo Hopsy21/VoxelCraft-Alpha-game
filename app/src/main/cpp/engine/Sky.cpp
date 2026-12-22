@@ -140,7 +140,8 @@ void buildPrecipitation(const World& world, const Vec3& eye, Precipitation kind,
                         float light, std::vector<Vertex>& out) {
     out.clear();
     if (kind == Precipitation::None || intensity <= 0.01f) return;
-    const int radius = kind == Precipitation::Rain ? 7 : 9;
+    // 2.2.0: realistic rain - fewer, much finer drops than before (the radius and the density both came down).
+    const int radius = kind == Precipitation::Rain ? 6 : 9;
     const int ex = (int)std::floor(eye.x), ez = (int)std::floor(eye.z);
     const int tile = kind == Precipitation::Rain ? T_RAIN : T_SNOWFLAKE;
     for (int dx = -radius; dx <= radius; ++dx)
@@ -148,7 +149,7 @@ void buildPrecipitation(const World& world, const Vec3& eye, Precipitation kind,
             if (dx * dx + dz * dz > radius * radius) continue;
             const int x = ex + dx, z = ez + dz;
             const uint32_t h = hash3(x, 3, z, 0x4A1Du);
-            if ((h % 1000) / 1000.0f > intensity * 0.85f) continue;
+            if ((h % 1000) / 1000.0f > intensity * 0.42f) continue;  // 2.2.0: fewer of them
             // 1.7.2 build 3: rain and snow stop on any solid block (slabs, stairs, leaves, glass),
             // not only on full opaque ones, so nothing falls under a roof.
             float ground = (float)world.skyHeight(x, z);
@@ -170,7 +171,7 @@ void buildPrecipitation(const World& world, const Vec3& eye, Precipitation kind,
                     float va = v0 + kTile * (1 - (ya - y) / 4), vb = v0 + kTile * (1 - (yb - y) / 4);
                     float cxp = x + 0.5f, czp = z + 0.5f;
                     for (int p = 0; p < 2; ++p) {
-                        float ox = p ? 0.5f : 0, oz = p ? 0 : 0.5f;
+                        float ox = p ? 0.05f : 0, oz = p ? 0 : 0.05f;  // 2.2.0: thin streaks, not wide planes
                         // The wind leans the streaks: the higher, the farther along x.
                         const float la = (ya - bottom) * gWind * 0.12f, lb = (yb - bottom) * gWind * 0.12f;
                         Vertex a{cxp - ox + la, ya, czp - oz, u0, va, light}, b{cxp + ox + la, ya, czp + oz, u0 + kTile, va, light};
@@ -178,22 +179,7 @@ void buildPrecipitation(const World& world, const Vec3& eye, Precipitation kind,
                         out.insert(out.end(), {a, b, c, a, c, d});
                     }
                 }
-                // 1.7.2 build 3: where a drop hits open ground it splashes: a few droplets jump up
-                // and out from the spot and fall back (close to the player only).
-                if (bottom == ground && dx * dx + dz * dz <= 25) {
-                    const float phase = std::fmod(seconds * 1.7f + offset * 7.0f, 1.0f);
-                    if (phase < 0.3f) {
-                        const float t = phase / 0.3f;
-                        const float sx = x + 0.2f + (h >> 4) % 60 / 100.0f, sz = z + 0.2f + (h >> 14) % 60 / 100.0f;
-                        for (int k = 0; k < 3; ++k) {
-                            const float ang = k * 2.094f + offset * 6.28f;
-                            const Vec3 at(sx + std::cos(ang) * 0.28f * t, ground + 0.02f + 1.2f * t * (1 - t) * 0.5f, sz + std::sin(ang) * 0.28f * t);
-                            Vec3 to = at - eye;
-                            Vec3 right = cross(to, Vec3(0, 1, 0)).normalized() * 0.035f;
-                            quad(out, at, right, Vec3(0, 0.035f, 0), T_SNOWFLAKE, light * 0.9f);
-                        }
-                    }
-                }
+                // 2.2.0: no splash droplets - the pack he wants has none, and they read as heavy rain.
             } else {
                 // A few flakes per column drifting down slowly.
                 for (int f = 0; f < 3; ++f) {

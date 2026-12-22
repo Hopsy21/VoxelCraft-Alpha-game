@@ -556,6 +556,19 @@ std::string Game::findMusic(const std::string& name) const {
 // eight overworld biomes, a separate one at night, and the caves' own. It sits under the gameplay sounds, in a
 // group of its own, and the Android side crossfades whenever the choice changes.
 void Game::updateAmbience(const std::string& musicContext) {
+    // 2.2.0: the rain has a loop of its own, under the gameplay sounds like the ambience.
+    if (onPlayWeather) {
+        static std::string lastWeather;
+        std::string w;
+        if (session_ && screen_ != Screen::Title && !kServerEdition && settings_.soundVolume > 0 &&
+            session_->raining() && session_->precipitation() == Precipitation::Rain &&
+            !session_->currentWorld().config().oldWorld && !session_->musicOff)
+            w = "asset:sounds/rain_loop.ogg";
+        if (w != lastWeather) {
+            lastWeather = w;
+            onPlayWeather(w, settings_.soundVolume * 0.6f);
+        }
+    }
     if (!onPlayAmbience) return;
     static std::string last;
     std::string want;
@@ -7775,7 +7788,7 @@ void Game::clearPlatformCallbacks() {
     onTexturePackButton = nullptr, onTextPrompt = nullptr, onShowKeyboard = nullptr, onHideKeyboard = nullptr;
     onEditText = nullptr, onImportPack = nullptr, onVibrate = nullptr, onQuit = nullptr, onOpenBugReport = nullptr;
     onPlayFile = nullptr, onPlaySound = nullptr, onMusicVolume = nullptr, onPlayMusic = nullptr, onPlayVideo = nullptr,
-    onPlayAmbience = nullptr;
+    onPlayAmbience = nullptr, onPlayWeather = nullptr;
     onImportSkin = nullptr, onLanguage = nullptr, onLanActive = nullptr, onPasswordPrompt = nullptr;
     onImportStructure = nullptr, onImportWorld = nullptr, onExportWorld = nullptr, onMinimize = nullptr, onServerState = nullptr;
 }

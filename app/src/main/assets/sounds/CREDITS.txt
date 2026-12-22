@@ -80,3 +80,6 @@ Trimmed with a short fade, peak-normalised to -3 dBFS, mono Ogg Vorbis 44.1 kHz.
   and "Copyright/Attribution Notice: (optional) Ted Kerr" on the file page, checked before use.
   Every loop is 12 or 14 seconds, mono Ogg Vorbis 44.1 kHz, mixed so each sits at the same loudness, and
   wrapped so the end runs into the beginning without a seam.
+
+2.2.0: rain_loop.ogg is the rain bed, from "free-sfx-library" by Robj1925 (CC0 1.0):
+  sounds/plinkfx/nature/rain-loop-1.ogg, wrapped into a seamless 12 second loop, mono Ogg Vorbis 44.1 kHz.

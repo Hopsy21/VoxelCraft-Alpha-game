@@ -135,6 +135,8 @@ public:
     std::function<void(const std::string& source, bool loop)> onPlayMusic;
     // 2.2.0: the biome ambience loop ("" stops it) and its own level, below the gameplay sounds.
     std::function<void(const std::string& source, float volume)> onPlayAmbience;
+    // 2.2.0: the rain loop, on its own channel.
+    std::function<void(const std::string& source, float volume)> onPlayWeather;
     // 1.5.7: plays a video from the app's assets full screen (the trailer gallery).
     std::function<void(const std::string& asset)> onPlayVideo;
     // 1.5.7 battery saver: the phone's battery (percent, -1 unknown) and whether it charges.

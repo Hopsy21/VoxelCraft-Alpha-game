@@ -1529,6 +1529,15 @@ void Session::updateExperiments20(float dt) {
     if (world_ != &overworld_ || oldMode()) return;  // 1.9.5: nothing of this in the Old World
     World& w = *world_;
     if (thunderIn_ >= 0 && (thunderIn_ -= dt) < 0) sound(Sound::Thunder);  // thunder, late by the distance
+    // 2.2.0: rain that is not a storm still rolls now and then, far off and soft.
+    if (state_.raining && precipitation() == Precipitation::Rain && !storm_) {
+        if ((thunderFar_ -= dt) <= 0) {
+            thunderFar_ = 28.0f + fireRandom() * 45.0f;
+            sound(Sound::Thunder, 0.45f, 0.78f);
+        }
+    } else {
+        thunderFar_ = 18.0f + fireRandom() * 30.0f;
+    }
     if ((storm_ || info_.expStorms) && state_.raining && precipitation() == Precipitation::Rain && (stormTimer_ -= dt) <= 0) {
         // 1.9.5: thunderstorms (the 2.0 preview of 1.9.0): lightning strikes the ground near the
         // player with a flash; the thunder follows a moment later the farther it struck, and dry
