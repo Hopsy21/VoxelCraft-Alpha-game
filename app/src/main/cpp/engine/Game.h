@@ -133,6 +133,8 @@ public:
     std::function<void(float volume)> onMusicVolume;
     // Plays a music track ("asset:music/x.mp3" or a file path, "" = silence), crossfading.
     std::function<void(const std::string& source, bool loop)> onPlayMusic;
+    // 2.2.0: the biome ambience loop ("" stops it) and its own level, below the gameplay sounds.
+    std::function<void(const std::string& source, float volume)> onPlayAmbience;
     // 1.5.7: plays a video from the app's assets full screen (the trailer gallery).
     std::function<void(const std::string& asset)> onPlayVideo;
     // 1.5.7 battery saver: the phone's battery (percent, -1 unknown) and whether it charges.
@@ -377,6 +379,7 @@ private:
     const Skin* currentSkin() const;
     void unlockAchievement(const std::string& id);
     void updateMusic(float dt);
+    void updateAmbience(const std::string& musicContext);  // 2.2.0
     std::string findMusic(const std::string& name) const;  // the player's own track, if any
     void refreshStructures();
 

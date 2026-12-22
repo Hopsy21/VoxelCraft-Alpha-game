@@ -307,6 +307,13 @@ void android_main(android_app* android) {
             env->DeleteLocalRef(n);
         });
     };
+    app.game->onPlayAmbience = [android](const std::string& source, float volume) {
+        callActivity(android, "playAmbience", "(Ljava/lang/String;F)V", [&](JNIEnv* env, jobject obj, jmethodID m) {
+            jstring s = toJavaString(env, source);
+            env->CallVoidMethod(obj, m, s, (jfloat)volume);
+            env->DeleteLocalRef(s);
+        });
+    };
     app.game->onMusicVolume = [android](float volume) {
         callActivity(android, "setMusicVolume", "(F)V",
                      [volume](JNIEnv* env, jobject obj, jmethodID m) { env->CallVoidMethod(obj, m, (jfloat)volume); });

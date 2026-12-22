@@ -552,6 +552,48 @@ std::string Game::findMusic(const std::string& name) const {
     return "";
 }
 
+// 2.2.0: the ambience follows the ground the player stands on and the time of day: one bed for each of the
+// eight overworld biomes, a separate one at night, and the caves' own. It sits under the gameplay sounds, in a
+// group of its own, and the Android side crossfades whenever the choice changes.
+void Game::updateAmbience(const std::string& musicContext) {
+    if (!onPlayAmbience) return;
+    static std::string last;
+    std::string want;
+    if (session_ && screen_ != Screen::Title && !kServerEdition && settings_.soundVolume > 0) {
+        const World& w = session_->currentWorld();
+        const Vec3 p = session_->player().pos;
+        const int px = (int)std::floor(p.x), pz = (int)std::floor(p.z);
+        std::string biome;
+        if (w.dimension() != Dimension::Overworld) {
+            biome = w.dimension() == Dimension::Celestial ? "mountains" : "cave";  // the sky is airy, the rest is deep
+        } else if (musicContext == "caves" || musicContext == "stone" || musicContext == "deepstone") {
+            biome = "cave";
+        } else if (const BiomeDef* bio = w.biomeAt(px, pz)) {
+            const std::string& id = bio->id;
+            if (id.find("dappled") != std::string::npos) biome = "dappled_forest";
+            else if (id.find("forest") != std::string::npos) biome = "forest";
+            else if (id.find("desert") != std::string::npos || id.find("mesa") != std::string::npos) biome = "desert";
+            else if (id.find("taiga") != std::string::npos) biome = "taiga";
+            else if (id.find("mountain") != std::string::npos || id.find("peak") != std::string::npos) biome = "mountains";
+            else if (id.find("ice") != std::string::npos || id.find("frozen") != std::string::npos) biome = "ice";
+            else if (id.find("ocean") != std::string::npos || id.find("sea") != std::string::npos) biome = "ocean";
+            else biome = "plains";
+        } else {
+            biome = "plains";
+        }
+        if (biome != "cave") {
+            const double t = session_->timeOfDay();
+            const bool night = t > 13000 && t < 23000;
+            biome += night ? "_night" : "_day";
+        }
+        want = "asset:sounds/amb_" + biome + ".ogg";
+        if (w.config().oldWorld || session_->musicOff) want.clear();  // the Old World stays quiet, /music off silences it
+    }
+    if (want == last) return;
+    last = want;
+    onPlayAmbience(want, settings_.soundVolume * 0.55f);  // its own group, under the footsteps and blocks
+}
+
 void Game::updateMusic(float dt) {
     if (!onPlayMusic) return;
     if (!presentsDone_) return;  // 1.7.2 build 2: the menu theme starts after "Tap to continue"
@@ -608,6 +650,7 @@ void Game::updateMusic(float dt) {
             }
         }
     }
+    updateAmbience(context);  // 2.2.0: the biome's own bed, day or night
     // 2.6.0: /music off silences the world's songs.
     if (session_ && screen_ != Screen::Title && session_->musicOff) context = "off";
     if (kServerEdition) context = "off";  // the server app is silent
@@ -7731,7 +7774,8 @@ std::string Game::serverStatus() const {
 void Game::clearPlatformCallbacks() {
     onTexturePackButton = nullptr, onTextPrompt = nullptr, onShowKeyboard = nullptr, onHideKeyboard = nullptr;
     onEditText = nullptr, onImportPack = nullptr, onVibrate = nullptr, onQuit = nullptr, onOpenBugReport = nullptr;
-    onPlayFile = nullptr, onPlaySound = nullptr, onMusicVolume = nullptr, onPlayMusic = nullptr, onPlayVideo = nullptr;
+    onPlayFile = nullptr, onPlaySound = nullptr, onMusicVolume = nullptr, onPlayMusic = nullptr, onPlayVideo = nullptr,
+    onPlayAmbience = nullptr;
     onImportSkin = nullptr, onLanguage = nullptr, onLanActive = nullptr, onPasswordPrompt = nullptr;
     onImportStructure = nullptr, onImportWorld = nullptr, onExportWorld = nullptr, onMinimize = nullptr, onServerState = nullptr;
 }
