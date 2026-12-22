@@ -2263,9 +2263,10 @@ void Session::touchUp(int id, float x, float y, double time) {
     switch (t->kind) {
         case Touch::Look:
             if (state_.inventory.slots[state_.selectedSlot].id == BOW) {
-                // Hold to draw the bow, let go to shoot where the finger points.
+                // Hold to draw the bow, let go to shoot. 2.2.0: the arrow always flies where the camera looks -
+                // the centre of the screen - never towards the finger, and the same with Split Controls on or off.
                 if (bowCharge_ >= 0.15f) {
-                    shootArrow(rayThroughScreen(x, y), bowCharge_);
+                    shootArrow(player_.forward(), bowCharge_);
                     bowReleaseFrom_ = bowCharge_, bowRelease_ = 0.18f;
                 }
                 bowCharge_ = 0;
@@ -2595,7 +2596,7 @@ void Session::shootArrow(const Vec3& dir, float power) {
         state_.inventory.removeOne(slot);
         damageHeldTool();
     }
-    const Vec3 eye = camera_.eye() + dir * 0.4f;
+    const Vec3 eye = camera_.eye() + dir * 0.55f;  // 2.2.0: out of the bow's front, clear of the model
     arrows_.push_back({dimIndex(), eye, dir * (12.0f + 26.0f * power), 30.0f, false});
     if (arrows_.size() > 64) arrows_.erase(arrows_.begin());
     hand_.use();
