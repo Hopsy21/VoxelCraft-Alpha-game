@@ -16,7 +16,7 @@
 
 namespace vc {
 
-constexpr int kVcBuiltinRow = 22, kVcBuiltinRows = 6;
+constexpr int kVcBuiltinRow = 23, kVcBuiltinRows = 6;  // 2.2.0: one row down, the tiles reached row 22
 static_assert(T_COUNT <= kVcBuiltinRow * kAtlasCols, "the creature textures go after the tiles");
 // The first tile mods may use.
 constexpr int kFirstModTile = kFeatures280 ? (kVcBuiltinRow + kVcBuiltinRows) * kAtlasCols : T_COUNT;

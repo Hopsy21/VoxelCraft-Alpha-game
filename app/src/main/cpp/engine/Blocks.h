@@ -386,7 +386,7 @@ enum BlockId : uint16_t {
     XMAS_TREE = 60282,           // a decorated spruce; a present under it every day
     STRING_LIGHTS = 60283,       // coloured lights that glow at night
     STOCKING = 60284,            // hung by the fire: a present in it every morning
-    CUSTOM_BLOCK = 60276,        // 2.2.0: a cell of small blocks picked up whole (its damage indexes the arrangement); 60285 is LOLLIPOP
+    CUSTOM_BLOCK = 64000,        // 2.2.0: a cell of small blocks picked up whole (its damage indexes the arrangement); 60276 is JACK_LANTERN + 3, 60285 LOLLIPOP
     LOLLIPOP = 60285,            // (items from here on)
     CARAMEL = 60286,
     GINGERBREAD = 60287,
@@ -874,6 +874,7 @@ enum Tile : uint16_t {
     // 3.0.3: the leaf tiles with the see-through pixels filled in, for fast leaves on weaker devices.
     // The order matches opaqueLeafTile below: oak, spruce, void, netherperk, celestial, red, orange, yellow, crimsonium, glowcap.
     T_LEAVES_SOLID, T_LEAVES_SOLID_LAST = T_LEAVES_SOLID + 9,
+    T_CUSTOM_BLOCK,  // 2.2.0: the item of a whole cell of small blocks: four small cubes seen from the front
     T_COUNT
 };
 // 3.5.0: the colours of the low-poly lighters (2x2 pixel swatches, written by fillLighterPalette) in the atlas's very
@@ -1305,6 +1306,7 @@ inline int tileFor(ItemId id, Face face) {
                 case XMAS_TREE: return T_XMAS_TREE;
                 case STRING_LIGHTS: return T_STRING_LIGHTS;
                 case STOCKING: return T_STOCKING;
+                case CUSTOM_BLOCK: return T_CUSTOM_BLOCK;
                 case LOLLIPOP: return T_LOLLIPOP;
                 case CARAMEL: return T_CARAMEL;
                 case GINGERBREAD: return T_GINGERBREAD;

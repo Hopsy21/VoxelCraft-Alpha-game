@@ -751,6 +751,7 @@ const TileSource kSources[] = {
     /* yellow_solid    */ {-1, "blocks", {"vc_yellow_leaves_solid"}, 0},
     /* crimsonium_solid*/ {-1, "blocks", {"vc_crimsonium_leaves_solid"}, 0},
     /* glowcap_solid   */ {-1, "blocks", {"vc_glowcap_leaves_solid"}, 0},
+    /* custom_block    */ {-1, "items", {"vc_custom_block"}, 0},  // 2.2.0: the item of a whole cell of small blocks
 };
 static_assert(sizeof(kSources) / sizeof(kSources[0]) == T_COUNT, "a texture source for every tile");
 
