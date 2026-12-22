@@ -44,3 +44,15 @@ Trimmed, faded, peak-normalised to -3 dBFS and converted to mono Ogg Vorbis at 4
 2.2.0: the gravel break takes come from the same "free-sfx-library" by Robj1925 (CC0 1.0):
   dig_gravel_1..4.ogg  sounds/plinkfx/world/rock-crumble-1..4.ogg
 Trimmed to 0.6 s with a short fade, peak-normalised to -3 dBFS, mono Ogg Vorbis 44.1 kHz.
+
+2.2.0: the footstep takes were re-cut short (about 0.22 s) and given several takes each, from the same
+"free-sfx-library" by Robj1925 (CC0 1.0):
+  step_grass_1..4.ogg   sounds/plinkfx/footstep/step-grass-1..4.ogg
+  step_stone_1..4.ogg   sounds/plinkfx/footstep/step-stone-1..4.ogg
+  step_wood_1..4.ogg    sounds/plinkfx/footstep/step-wood-1..4.ogg
+  step_snow_1..4.ogg    sounds/plinkfx/footstep/step-snow-1..4.ogg
+  step_sand_1..4.ogg    sounds/plinkfx/footstep/step-sand-1..4.ogg
+  step_gravel_1..4.ogg  sounds/plinkfx/footstep/step-gravel-1..4.ogg
+  step_wet_1..4.ogg     sounds/plinkfx/footstep/step-water-1..4.ogg
+The older step takes for dirt, ice, leaves and the generic step were shortened to the same length and level.
+Mono Ogg Vorbis 44.1 kHz, peak-normalised to -3 dBFS.
