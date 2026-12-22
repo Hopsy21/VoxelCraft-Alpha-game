@@ -162,13 +162,22 @@ public:
                 int leaves = 0;
                 for (int y = kChunkHeight - 1; y >= 0; --y) {
                     if (isLeaves(n.get(x, y, z))) ++leaves;
-                    // 3.5.0: under the ground the daylight fades with depth (a few blocks in it is gone), so caves
-                    // are dark and only lamps, torches, lava and glowing ores light them.
-                    col[y] = y < top ? std::max(0.0f, 0.45f - 0.06f * (float)(top - 1 - y)) : 1.0f - 0.13f * std::min(leaves, 4);
+                    // 3.5.0: under the ground the daylight fades with depth, so caves are dark and only lamps,
+                    // torches, lava and glowing ores light them. 2.2.0: it fades to a dim floor instead of black -
+                    // a tunnel reads without a torch, while the surface at night is untouched (its light comes
+                    // from the sky, not from this column).
+                    col[y] = y < top ? std::max(0.80f, 0.88f - 0.05f * (float)(top - 1 - y)) : 1.0f - 0.13f * std::min(leaves, 4);
                 }
             }
     }
-    float at(int x, int y, int z) const { return y >= kChunkHeight ? 1.0f : y < 0 ? 0.0f : column(x, z)[y]; }
+    // 2.2.0: the eye is not linear - a dim cave has to look dim, not black, so the stored daylight is lifted
+    // with a gamma on the way out. The open sky stays 1, the surface at night is dimmed elsewhere (u_brightness),
+    // so this only lifts the shadows and the underground.
+    float at(int x, int y, int z) const {
+        if (y >= kChunkHeight) return 1.0f;
+        if (y < 0) return 0.0f;
+        return std::pow(column(x, z)[y], 0.75f);
+    }
 
 private:
     float* column(int x, int z) { return &light_[((x + 1) * (kChunkSize + 2) + (z + 1)) * kChunkHeight]; }

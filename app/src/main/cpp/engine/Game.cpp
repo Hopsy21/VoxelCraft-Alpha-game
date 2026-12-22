@@ -552,58 +552,57 @@ std::string Game::findMusic(const std::string& name) const {
     return "";
 }
 
-// 2.2.0: the ambience follows the ground the player stands on and the time of day: one bed for each of the
-// eight overworld biomes, a separate one at night, and the caves' own. It sits under the gameplay sounds, in a
-// group of its own, and the Android side crossfades whenever the choice changes.
+// 2.2.0: which ambience bed belongs where. A free function so the choice can be tested without a phone:
+// the biome under the player, the depth (a roof over the head is a cave) and the time of day.
+std::string ambienceTrackFor(const World& w, const Vec3& pos, double timeOfDay, const std::string& musicContext) {
+    const int px = (int)std::floor(pos.x), pz = (int)std::floor(pos.z);
+    if (w.dimension() != Dimension::Overworld) {
+        if (w.dimension() == Dimension::Celestial) return "amb_mountains_day.ogg";  // open sky, always airy
+        return "amb_cave.ogg";
+    }
+    if (musicContext == "caves" || musicContext == "stone" || musicContext == "deepstone") return "amb_cave.ogg";
+    // A roof over the head is a cave even where the music context did not say so (the music has its own rules).
+    int roof = 0;
+    const int py = (int)std::floor(pos.y);
+    for (int y = py + 2; y < kChunkHeight && roof < 8; ++y) roof += isOpaque(w.getBlock(px, y, pz));
+    if (roof >= 8) return "amb_cave.ogg";
+    std::string biome = "plains";
+    if (const BiomeDef* bio = w.biomeAt(px, pz)) {
+        const std::string& id = bio->id;
+        if (id.find("dappled") != std::string::npos) biome = "dappled_forest";
+        else if (id.find("forest") != std::string::npos) biome = "forest";
+        else if (id.find("desert") != std::string::npos || id.find("mesa") != std::string::npos) biome = "desert";
+        else if (id.find("taiga") != std::string::npos) biome = "taiga";
+        else if (id.find("mountain") != std::string::npos || id.find("peak") != std::string::npos) biome = "mountains";
+        else if (id.find("ice") != std::string::npos || id.find("frozen") != std::string::npos) biome = "ice";
+        else if (id.find("ocean") != std::string::npos || id.find("sea") != std::string::npos) biome = "ocean";
+    }
+    const bool night = timeOfDay > 13000 && timeOfDay < 23000;
+    return "amb_" + biome + (night ? "_night" : "_day") + ".ogg";
+}
+
 void Game::updateAmbience(const std::string& musicContext) {
     // 2.2.0: the rain has a loop of its own, under the gameplay sounds like the ambience.
     if (onPlayWeather) {
-        static std::string lastWeather;
         std::string w;
         if (session_ && screen_ != Screen::Title && !kServerEdition && settings_.soundVolume > 0 &&
             session_->raining() && session_->precipitation() == Precipitation::Rain &&
             !session_->currentWorld().config().oldWorld && !session_->musicOff)
             w = "asset:sounds/rain_loop.ogg";
-        if (w != lastWeather) {
-            lastWeather = w;
+        if (w != weatherNow_) {
+            weatherNow_ = w;
             onPlayWeather(w, settings_.soundVolume * 0.6f);
         }
     }
     if (!onPlayAmbience) return;
-    static std::string last;
     std::string want;
-    if (session_ && screen_ != Screen::Title && !kServerEdition && settings_.soundVolume > 0) {
-        const World& w = session_->currentWorld();
-        const Vec3 p = session_->player().pos;
-        const int px = (int)std::floor(p.x), pz = (int)std::floor(p.z);
-        std::string biome;
-        if (w.dimension() != Dimension::Overworld) {
-            biome = w.dimension() == Dimension::Celestial ? "mountains" : "cave";  // the sky is airy, the rest is deep
-        } else if (musicContext == "caves" || musicContext == "stone" || musicContext == "deepstone") {
-            biome = "cave";
-        } else if (const BiomeDef* bio = w.biomeAt(px, pz)) {
-            const std::string& id = bio->id;
-            if (id.find("dappled") != std::string::npos) biome = "dappled_forest";
-            else if (id.find("forest") != std::string::npos) biome = "forest";
-            else if (id.find("desert") != std::string::npos || id.find("mesa") != std::string::npos) biome = "desert";
-            else if (id.find("taiga") != std::string::npos) biome = "taiga";
-            else if (id.find("mountain") != std::string::npos || id.find("peak") != std::string::npos) biome = "mountains";
-            else if (id.find("ice") != std::string::npos || id.find("frozen") != std::string::npos) biome = "ice";
-            else if (id.find("ocean") != std::string::npos || id.find("sea") != std::string::npos) biome = "ocean";
-            else biome = "plains";
-        } else {
-            biome = "plains";
-        }
-        if (biome != "cave") {
-            const double t = session_->timeOfDay();
-            const bool night = t > 13000 && t < 23000;
-            biome += night ? "_night" : "_day";
-        }
-        want = "asset:sounds/amb_" + biome + ".ogg";
-        if (w.config().oldWorld || session_->musicOff) want.clear();  // the Old World stays quiet, /music off silences it
+    if (session_ && screen_ != Screen::Title && !kServerEdition && settings_.soundVolume > 0 &&
+        !session_->musicOff && !session_->currentWorld().config().oldWorld) {
+        want = "asset:sounds/" + ambienceTrackFor(session_->currentWorld(), session_->player().pos,
+                                                  session_->timeOfDay(), musicContext);
     }
-    if (want == last) return;
-    last = want;
+    if (want == ambienceNow_) return;
+    ambienceNow_ = want;
     onPlayAmbience(want, settings_.soundVolume * 0.55f);  // its own group, under the footsteps and blocks
 }
 

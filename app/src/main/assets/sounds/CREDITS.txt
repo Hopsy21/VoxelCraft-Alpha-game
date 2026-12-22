@@ -96,3 +96,8 @@ did not sit well. Each biome is now built from the same CC0 sources listed above
   ocean      waves and gulls
   cave       drips only, with their echo
   night      the crickets recording itself, frogs in the wet biomes
+
+2.2.0 (third pass): every ambience bed is now 60 seconds (the cave 60 as well), mono Ogg Vorbis 32 kHz q0, and
+the loop point is built rather than left to chance: the last 1.5 seconds are crossfaded into the first 1.5
+seconds and the result is placed at the end, so the file's end runs into its start. The events inside are
+scattered over the whole minute, so the repeat is not a sting. Same CC0 sources as listed above.

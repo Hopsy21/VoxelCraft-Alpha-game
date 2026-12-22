@@ -25,6 +25,11 @@
 #include "World.h"
 
 namespace vc {
+
+class World;
+struct Vec3;
+// 2.2.0: the ambience bed for a place and a time ("amb_plains_day.ogg" and so on); free so it can be tested.
+std::string ambienceTrackFor(const World& w, const Vec3& pos, double timeOfDay, const std::string& musicContext);
 int detectPerfTier(const std::string& gpu, int memMb);  // 2.7.0: 0 full, 1 weak, 2 Smoother+
 int deviceMemoryMb();
 
@@ -382,6 +387,7 @@ private:
     void unlockAchievement(const std::string& id);
     void updateMusic(float dt);
     void updateAmbience(const std::string& musicContext);  // 2.2.0
+    std::string ambienceNow_, weatherNow_;  // what the channels are playing now
     std::string findMusic(const std::string& name) const;  // the player's own track, if any
     void refreshStructures();
 
