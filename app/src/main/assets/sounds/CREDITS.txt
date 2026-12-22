@@ -31,3 +31,12 @@ anyway. These kinds now play the new takes, so the Minetest sounds listed above 
 
 The remaining sounds keep their licenses exactly as listed above. The new takes were trimmed, faded and
 peak-normalised to -3 dBFS, converted to mono Ogg Vorbis at 44.1 kHz.
+
+
+2.2.0: eating, the TNT fuse and the train whistle come from "free-sfx-library" by Robj1925
+(github.com/Robj1925/free-sfx-library), released CC0 1.0 per its LICENSE, README and LICENSE-NOTES.
+Kinds added or replaced:
+  eat_1..4.ogg        sounds/plinkfx/pickup/eat-1..4.ogg
+  fuse_1..4.ogg       sounds/plinkfx/explosion/bomb-fuse-1..4.ogg (replaces the synthesized fuse hiss)
+  train_horn_1.ogg    sounds/lavender-cc0-sounds/MMRetroArcadeSoundsPack1_0_5/Vehicles/ogg/TrainWhistle1.ogg
+Trimmed, faded, peak-normalised to -3 dBFS and converted to mono Ogg Vorbis at 44.1 kHz like the rest.
