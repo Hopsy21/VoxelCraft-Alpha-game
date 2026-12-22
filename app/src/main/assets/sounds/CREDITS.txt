@@ -56,3 +56,16 @@ Trimmed to 0.6 s with a short fade, peak-normalised to -3 dBFS, mono Ogg Vorbis 
   step_wet_1..4.ogg     sounds/plinkfx/footstep/step-water-1..4.ogg
 The older step takes for dirt, ice, leaves and the generic step were shortened to the same length and level.
 Mono Ogg Vorbis 44.1 kHz, peak-normalised to -3 dBFS.
+
+2.2.0: the action sounds come from the same "free-sfx-library" by Robj1925 (CC0 1.0), four takes each:
+  jump_1..4.ogg        sounds/plinkfx/jump/jump-soft-1..4.ogg       (a jump from the ground)
+  land_1..4.ogg        sounds/plinkfx/jump/land-1..4.ogg            (a short fall)
+  land_heavy_1..4.ogg  sounds/plinkfx/jump/land-heavy-1..4.ogg      (a long fall)
+  pickup_1..4.ogg      sounds/plinkfx/pickup/pickup-item-1..4.ogg
+  drop_1..4.ogg        sounds/plinkfx/world/toss-1..4.ogg
+  equip_1..4.ogg       sounds/plinkfx/pickup/equip-1..4.ogg         (a tool or armour going on)
+  deny_1..4.ogg        sounds/plinkfx/ui/deny-1..4.ogg              (a placement that cannot happen)
+  punch_1..4.ogg       sounds/plinkfx/hit/punch-1..4.ogg            (a creature's blow)
+  water_in_1..4.ogg    sounds/plinkfx/nature/dive-splash-1..4.ogg   (going into water)
+  chest_close_1..4.ogg sounds/plinkfx/world/thud-1..4.ogg           (a chest lid going down)
+Trimmed with a short fade, peak-normalised to -3 dBFS, mono Ogg Vorbis 44.1 kHz.
