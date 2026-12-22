@@ -83,3 +83,16 @@ Trimmed with a short fade, peak-normalised to -3 dBFS, mono Ogg Vorbis 44.1 kHz.
 
 2.2.0: rain_loop.ogg is the rain bed, from "free-sfx-library" by Robj1925 (CC0 1.0):
   sounds/plinkfx/nature/rain-loop-1.ogg, wrapped into a seamless 12 second loop, mono Ogg Vorbis 44.1 kHz.
+
+2.2.0 (second pass): the ambience beds were rebuilt without a wind bed anywhere, because the wind-led mixes
+did not sit well. Each biome is now built from the same CC0 sources listed above:
+  plains     day insects (the crickets recording, high-passed and played a little faster), a few distant birds
+  forest     birds and leaf rustle over a light insect bed
+  dappled    denser birds and leaf rustle
+  desert     dry: sparse insect ticks and a stone ticking over
+  taiga      sparse birds and leaves
+  mountains  a distant bird and a stone falling, no bed
+  ice        hush: a rare ice crack
+  ocean      waves and gulls
+  cave       drips only, with their echo
+  night      the crickets recording itself, frogs in the wet biomes
