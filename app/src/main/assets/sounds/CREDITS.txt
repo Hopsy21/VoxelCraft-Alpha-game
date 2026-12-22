@@ -40,3 +40,7 @@ Kinds added or replaced:
   fuse_1..4.ogg       sounds/plinkfx/explosion/bomb-fuse-1..4.ogg (replaces the synthesized fuse hiss)
   train_horn_1.ogg    sounds/lavender-cc0-sounds/MMRetroArcadeSoundsPack1_0_5/Vehicles/ogg/TrainWhistle1.ogg
 Trimmed, faded, peak-normalised to -3 dBFS and converted to mono Ogg Vorbis at 44.1 kHz like the rest.
+
+2.2.0: the gravel break takes come from the same "free-sfx-library" by Robj1925 (CC0 1.0):
+  dig_gravel_1..4.ogg  sounds/plinkfx/world/rock-crumble-1..4.ogg
+Trimmed to 0.6 s with a short fade, peak-normalised to -3 dBFS, mono Ogg Vorbis 44.1 kHz.
