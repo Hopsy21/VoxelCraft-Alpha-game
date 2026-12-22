@@ -67,6 +67,10 @@ int main() {
     // this harness - with the item in hand and a hit at the pedestal, the branch is never entered, and an air
     // tap returns at "if (!hit.hit) return;". Next step: find which earlier return catches CUSTOM_BLOCK, then
     // verify the round trip. Break and save are verified below.
+    // TODO(2.2.0): the place side is written (useItem's CUSTOM_BLOCK branch) but never reached in this harness:
+    // useItem is entered with the item in hand, yet control leaves before the branch, so an early return in the
+    // long item chain catches it. Next step: bisect that chain with prints anchored by unique surrounding text
+    // (a bare "if (held.empty()) return;" matches more than one place). Break and save are verified below.
     // Save and reload: the arrangement has to come back with the item.
     std::printf("before save: %zu arrangements, slot0 id %d\n", s.stats().customs.size(), s.inventory().slots[0].id);
     s.save();
