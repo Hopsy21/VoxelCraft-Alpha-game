@@ -59,6 +59,9 @@ struct PlayerState {
     bool hasDeath = false;
     int deathX = 0, deathZ = 0;
     std::vector<std::pair<int, int>> structures;  // x, z of placed structures (newest last, at most 16)
+    // 2.2.0: the arrangements picked up as custom blocks: the mask, then the block in each of the eight
+    // positions (AIR where the position is empty). A CUSTOM_BLOCK stack's damage is an index into this.
+    std::vector<std::pair<uint8_t, std::array<ItemId, 8>>> customs;
     // 1.1.0: the sky and the weather of the world, beaten bosses.
     double dayTime = 1000;      // ticks since the world began (24000 a day, see Sky.h)
     bool raining = false;

@@ -341,11 +341,12 @@ private:
     static Layout baseLayout(float guiW, float guiH, const Settings& settings, bool mapBig);
     Touch* findTouch(int id);
     Vec3 rayThroughScreen(float sx, float sy) const;
-    RayHit pick(float sx, float sy) const;
     void selectSlot(int slot);
     void useItem(const RayHit& hit);
-    void breakBlock(const RayHit& hit);
     void dropAt(int x, int y, int z, const ItemStack& stack);
+    // 2.2.0: custom blocks - a whole cell of small blocks picked up and put back as one item.
+    uint16_t registerCustom(const SubCell& cell);          // index into state_.customs (deduplicated)
+    const std::pair<uint8_t, std::array<ItemId, 8>>* customAt(uint16_t index) const;
     void placeShape(const RayHit& hit, ItemStack& held, int x, int y, int z);  // stairs and slabs
     bool placeSpecial(const RayHit& hit, ItemStack& held, int x, int y, int z);
     // 4.1.0: sneaking fills one quarter of the cell under the crosshair (true: the tap was handled).
@@ -410,6 +411,9 @@ private:
     int devSignPage_ = 0;  // 2.5.0: the page of the HQ journal read next  // 2.5.0: the player waves hello until then
 public:
     void waveHello() { waveUntil_ = clock_ + 2.4f; }  // 2.5.0: "Ahoj!" (the button of developer maps, /wave)
+    // 2.2.0: the aiming and breaking entry points, public so a host test can drive them directly.
+    RayHit pick(float sx, float sy) const;
+    void breakBlock(const RayHit& hit);
 private:
     HandAnimator hand_;
     std::vector<Vertex> handSkin_, handAtlas_;

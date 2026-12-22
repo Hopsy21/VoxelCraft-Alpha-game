@@ -386,6 +386,7 @@ enum BlockId : uint16_t {
     XMAS_TREE = 60282,           // a decorated spruce; a present under it every day
     STRING_LIGHTS = 60283,       // coloured lights that glow at night
     STOCKING = 60284,            // hung by the fire: a present in it every morning
+    CUSTOM_BLOCK = 60285,        // 2.2.0: a cell of small blocks picked up whole (its damage indexes the arrangement)
     LOLLIPOP = 60285,            // (items from here on)
     CARAMEL = 60286,
     GINGERBREAD = 60287,
@@ -699,7 +700,7 @@ inline bool isRailSlope(ItemId id) { return id >= RAIL_SLOPE && id < RAIL_SLOPE 
 inline bool isCrossingSignal(ItemId id) { return id >= CROSSING_SIGNAL && id < CROSSING_SIGNAL + 12; }
 inline bool isCrossingGate(ItemId id) { return id >= CROSSING_GATE && id < CROSSING_GATE + 8; }
 inline bool isTurntable(ItemId id) { return id == TURNTABLE || id == TURNTABLE + 1; }
-constexpr int kExtLastBlock = STOCKING;
+constexpr int kExtLastBlock = CUSTOM_BLOCK;
 constexpr int kJournalPages = 12;
 inline bool isJournal(ItemId id) { return id >= JOURNAL && id < JOURNAL + kJournalPages; }
 inline bool isRailGentle(ItemId id) { return id >= RAIL_GENTLE && id < RAIL_GENTLE + 16; }

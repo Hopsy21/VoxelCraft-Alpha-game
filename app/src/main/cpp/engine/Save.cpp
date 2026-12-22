@@ -122,6 +122,12 @@ bool saveLevel(const WorldInfo& info, const PlayerState& p) {
             o << (i ? "," : "") << (int)p.inventory.slots[i].id << ":" << (int)p.inventory.slots[i].count << ":"
               << p.inventory.slots[i].damage;
         if (p.hasDeath) o << "\ndeath=" << p.deathX << ":" << p.deathZ;
+        o << "\ncustoms=";
+        for (size_t i = 0; i < p.customs.size(); ++i) {
+            if (i) o << ";";
+            o << (int)p.customs[i].first;
+            for (int b = 0; b < 8; ++b) o << ":" << (int)p.customs[i].second[b];
+        }
         o << "\nplaces=";
         for (size_t i = 0; i < p.structures.size(); ++i) o << (i ? "," : "") << p.structures[i].first << ":" << p.structures[i].second;
         o << "\ntime=" << (long long)p.dayTime << "\nraining=" << (p.raining ? 1 : 0) << "\nweatherTimer=" << p.weatherTimer
@@ -194,6 +200,20 @@ bool loadLevel(const std::string& folder, WorldInfo& info, PlayerState& p) {
             p.inventory.slots[i] = {(ItemId)id, (uint8_t)std::min(count, maxStack((ItemId)id)), (uint16_t)std::max(0, damage)};
     }
     if (kv.count("death") && std::sscanf(kv["death"].c_str(), "%d:%d", &p.deathX, &p.deathZ) == 2) p.hasDeath = true;
+    // 2.2.0: the custom block arrangements, in the order the items index them.
+    p.customs.clear();
+    {
+        std::istringstream all(kv.count("customs") ? kv.at("customs") : std::string());
+        std::string one;
+        while (std::getline(all, one, ';') && p.customs.size() < 4096) {
+            int v[9] = {0};
+            if (std::sscanf(one.c_str(), "%d:%d:%d:%d:%d:%d:%d:%d:%d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8]) != 9) continue;
+            std::pair<uint8_t, std::array<ItemId, 8>> row{};
+            row.first = (uint8_t)std::clamp(v[0], 0, 255);
+            for (int b = 0; b < 8; ++b) row.second[(size_t)b] = (ItemId)std::clamp(v[1 + b], 0, 65535);
+            p.customs.push_back(row);
+        }
+    }
     p.dayTime = std::max(0.0, (double)num(kv, "time", 1000));
     p.raining = num(kv, "raining", 0) != 0;
     p.weatherTimer = std::clamp((float)num(kv, "weatherTimer", 600), 1.0f, 3600.0f);

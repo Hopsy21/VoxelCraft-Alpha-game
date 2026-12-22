@@ -3797,6 +3797,28 @@ void Session::useItem(const RayHit& hit) {
         placeShape(hit, held, x, y, z);
         return;
     }
+    // 2.2.0: a custom block puts its whole arrangement back into the cell, filling only the empty positions.
+    if (held.id == CUSTOM_BLOCK) {
+        const auto* arr = customAt(held.damage);
+        if (!arr || arr->first == 0) return;
+        const ItemId there = w.getBlock(x, y, z);
+        if (there != AIR && !w.hasQuarters(x, y, z)) return;  // a whole block is in the way
+        if (player_.intersectsBlock(x, y, z)) return;
+        bool any = false;
+        for (int q = 0; q < 8; ++q) {
+            if (!((arr->first >> q) & 1)) continue;
+            if (w.quarterAt(x, y, z, q) != AIR) continue;
+            const ItemId b = arr->second[(size_t)q];
+            if (b == AIR) continue;
+            if (w.setQuarter(x, y, z, q, b)) any = true;
+        }
+        if (!any) return;
+        hand_.place();
+        ++blocksPlaced;
+        if (survival()) state_.inventory.removeOne(state_.selectedSlot);
+        styledSound(placeSound(soundMaterial(arr->second[0] ? arr->second[0] : STONE)), arr->second[0]);
+        return;
+    }
     if (!isPlaceable(held.id)) return;
     // 4.1.0: while sneaking a plain block goes into one quarter of the cell, not into the whole cell.
     if (player_.sneaking && quartersAllowed() && isQuarterable(held.id)) {  // 2.2.0: every full cube, glass included
@@ -3935,6 +3957,25 @@ void Session::dropAt(int x, int y, int z, const ItemStack& stack) {
     }
 }
 
+uint16_t Session::registerCustom(const SubCell& cell) {
+    // The same arrangement is the same item: reuse the slot so two identical cells stack.
+    for (size_t i = 0; i < state_.customs.size(); ++i) {
+        if (state_.customs[i].first != cell.mask) continue;
+        bool same = true;
+        for (int b = 0; b < 8 && same; ++b) same = state_.customs[i].second[(size_t)b] == cell.id[b];
+        if (same) return (uint16_t)i;
+    }
+    std::pair<uint8_t, std::array<ItemId, 8>> row{};
+    row.first = cell.mask;
+    for (int b = 0; b < 8; ++b) row.second[(size_t)b] = ((cell.mask >> b) & 1) ? cell.id[b] : (ItemId)AIR;
+    state_.customs.push_back(row);
+    return (uint16_t)(state_.customs.size() - 1);
+}
+
+const std::pair<uint8_t, std::array<ItemId, 8>>* Session::customAt(uint16_t index) const {
+    return index < state_.customs.size() ? &state_.customs[index] : nullptr;
+}
+
 void Session::breakBlock(const RayHit& hit) {
     World& w = *world_;
     if (!hit.hit) return;
@@ -3944,6 +3985,21 @@ void Session::breakBlock(const RayHit& hit) {
     }
     ItemId id = w.getBlock(hit.x, hit.y, hit.z);
     if (breakTime(id) < 0) return;
+    // 2.2.0: a cell of small blocks breaks as one custom block, unless the player sneaks - then it comes apart
+    // one cube at a time, exactly as before.
+    if (!player_.sneaking && quartersAllowed()) {
+        if (const SubCell* sc = w.subAt(hit.x, hit.y, hit.z); sc && sc->mask) {
+            const uint16_t index = registerCustom(*sc);
+            particles_.spawnBurst(w, hit.x, hit.y, hit.z, sc->id[0] ? sc->id[0] : STONE);
+            hand_.swing();
+            for (int q = 0; q < 8; ++q)
+                if ((sc->mask >> q) & 1) w.setQuarter(hit.x, hit.y, hit.z, q, AIR);
+            if (survival()) dropAt(hit.x, hit.y, hit.z, {CUSTOM_BLOCK, 1, index});
+            if (settings_.vibrate && onVibrate) onVibrate(25);
+            if (onBlockMined) onBlockMined();
+            return;
+        }
+    }
     // 4.1.0: while sneaking only the quarter under the crosshair breaks; without sneaking the whole cell goes.
     if (player_.sneaking && quartersAllowed() && hit.sub >= 0) {
         if (const SubCell* sc = w.subAt(hit.x, hit.y, hit.z)) {
@@ -6108,7 +6164,14 @@ void Session::drawOldHud(Ui& ui) const {
         const float x = l.hotbarX + i * l.slot;
         ui.fill(x + 1, l.hotbarY + 1, l.slot - 2, l.slot - 2, {0.22f, 0.22f, 0.22f, 0.9f});
         const ItemStack& st = state_.inventory.slots[i];
-        if (!st.empty()) ui.tile(x + 3, l.hotbarY + 3, l.slot - 6, tileFor(st.id, F_NORTH));  // flat, as in 0.3
+        if (!st.empty()) ui.tile(x + 3, l.hotbarY + 3, l.slot - 6,
+                    tileFor(st.id == CUSTOM_BLOCK ? ([&] {
+                                const auto* arr = customAt(st.damage);
+                                ItemId b = STONE;
+                                if (arr) for (int q = 0; q < 8; ++q)
+                                    if (((arr->first >> q) & 1) && arr->second[(size_t)q] != AIR) { b = arr->second[(size_t)q]; break; }
+                                return b;
+                            }()) : st.id, F_NORTH));  // flat, as in 0.3
     }
     const float sx = l.hotbarX + state_.selectedSlot * l.slot;
     const Color white{0.95f, 0.95f, 0.95f, 1};
