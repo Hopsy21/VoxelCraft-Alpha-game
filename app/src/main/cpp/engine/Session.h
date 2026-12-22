@@ -342,7 +342,6 @@ private:
     Touch* findTouch(int id);
     Vec3 rayThroughScreen(float sx, float sy) const;
     void selectSlot(int slot);
-    void useItem(const RayHit& hit);
     void dropAt(int x, int y, int z, const ItemStack& stack);
     // 2.2.0: custom blocks - a whole cell of small blocks picked up and put back as one item.
     uint16_t registerCustom(const SubCell& cell);          // index into state_.customs (deduplicated)
@@ -414,6 +413,7 @@ public:
     // 2.2.0: the aiming and breaking entry points, public so a host test can drive them directly.
     RayHit pick(float sx, float sy) const;
     void breakBlock(const RayHit& hit);
+    void useItem(const RayHit& hit);
 private:
     HandAnimator hand_;
     std::vector<Vertex> handSkin_, handAtlas_;

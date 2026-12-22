@@ -63,8 +63,9 @@ int main() {
     CHECK(found >= 0 && s.inventory().slots[found].count == 1);
     CHECK(w.getBlock(x0, y0, z0) == AIR && !w.hasQuarters(x0, y0, z0));
 
-    // TODO(2.2.0): the place side is written (useItem's CUSTOM_BLOCK branch) but not yet verified here: a
-    // simulated tap in this harness does not reach useItem, so the round trip is checked by hand for now.
+    // TODO(2.2.0): the place side (useItem's CUSTOM_BLOCK branch) is written but not verified here: calling
+    // useItem directly in this harness does not see the stack in the selected slot, so the round trip still
+    // needs a check. Break and save are verified below.
     // Save and reload: the arrangement has to come back with the item.
     std::printf("before save: %zu arrangements, slot0 id %d\n", s.stats().customs.size(), s.inventory().slots[0].id);
     s.save();
