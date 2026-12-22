@@ -24,6 +24,8 @@ enum class Sound {
     MobHurt, MobDeath, BookOpen, Backpack, ShieldBlock,
     // 2.2.0: each creature its own voice, by what it is. Types with no honest match in the pack stay silent.
     MobSpider, MobZombie, MobGhost, MobGolem, MobStalker, MobSlime, MobMoth, MobFox, MobSnowman,
+    // 2.2.0: the small moments of play that used to be silent.
+    Jump, Land, LandHeavy, Pickup, DropItem, Equip, Deny, Punch, WaterIn, ChestClose,
     Count
 };
 // The synthesized sound a kind falls back to (the Old World keeps the sounds of 0.1-0.3).

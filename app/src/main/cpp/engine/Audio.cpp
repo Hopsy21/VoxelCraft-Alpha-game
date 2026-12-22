@@ -150,6 +150,16 @@ const char* soundName(Sound s) {
         case Sound::MobFox: return "mob_fox_idle";
         case Sound::MobSnowman: return "mob_snowman_idle";
         case Sound::PlaceLeaves: return "place_leaves";
+        case Sound::Jump: return "jump";
+        case Sound::Land: return "land";
+        case Sound::LandHeavy: return "land_heavy";
+        case Sound::Pickup: return "pickup";
+        case Sound::DropItem: return "drop";
+        case Sound::Equip: return "equip";
+        case Sound::Deny: return "deny";
+        case Sound::Punch: return "punch";
+        case Sound::WaterIn: return "water_in";
+        case Sound::ChestClose: return "chest_close";
         default: return "";
     }
 }
@@ -176,6 +186,17 @@ Sound synthesizedKind(Sound s) {
         case Sound::ShieldBlock: return Sound::Place;
         case Sound::MobDeath: return Sound::Hurt;
         case Sound::ArmorEquip: return Sound::Place;
+        // 2.2.0: the Old World plays the nearest sound it has for these.
+        case Sound::Jump: return Sound::Step;
+        case Sound::Land: return Sound::Step;
+        case Sound::LandHeavy: return Sound::Step;
+        case Sound::Pickup: return Sound::Coin;
+        case Sound::DropItem: return Sound::Click;
+        case Sound::Equip: return Sound::Place;
+        case Sound::Deny: return Sound::Click;
+        case Sound::Punch: return Sound::Grunt;
+        case Sound::WaterIn: return Sound::Splash;
+        case Sound::ChestClose: return Sound::Chest;
         case Sound::StepGrass: case Sound::StepDirt: case Sound::StepLeaves: case Sound::StepGlass: return Sound::Step;
         case Sound::DigGrass: case Sound::DigSand: case Sound::DigSnow: case Sound::DigStone: return Sound::Dig;
         case Sound::PlaceGrass: case Sound::PlaceDirt: case Sound::PlaceSand: case Sound::PlaceGravel:

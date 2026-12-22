@@ -4927,6 +4927,18 @@ static float soundTrim(Sound s) {
         case Sound::MobStalker: case Sound::MobSlime: case Sound::MobMoth: case Sound::MobFox:
         case Sound::MobSnowman: return 0.5f;
         case Sound::Click: case Sound::Confirm: case Sound::Page: return 0.7f;
+        // 2.2.0: the small moments. A jump is light, a landing carries the weight of the fall, a pickup
+        // is a quiet tick and a refused placement a short, dull knock.
+        case Sound::Jump: return 0.5f;
+        case Sound::Land: return 0.6f;
+        case Sound::LandHeavy: return 0.95f;
+        case Sound::Pickup: return 0.45f;
+        case Sound::DropItem: return 0.5f;
+        case Sound::Equip: return 0.6f;
+        case Sound::Deny: return 0.45f;
+        case Sound::Punch: return 0.8f;
+        case Sound::WaterIn: return 0.8f;
+        case Sound::ChestClose: return 0.65f;
         case Sound::Hurt: case Sound::Grunt: return 0.9f;
         default: return 1.0f;
     }

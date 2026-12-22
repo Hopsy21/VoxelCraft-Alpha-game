@@ -663,6 +663,7 @@ void Session::giveItem(const ItemStack& given) {
     ItemStack stack = given;
     stack.id = withoutIron(stack.id);  // 2.9.0: no iron any more
     int left = state_.inventory.add(stack);
+    if (left == 0) sound(Sound::Pickup);  // 2.2.0: it went straight into the inventory
     if (left > 0) {
         ItemStack rest = stack;
         rest.count = (uint8_t)left;
@@ -2117,7 +2118,10 @@ bool Session::undoStructure() {
 }
 
 void Session::selectSlot(int slot) {
-    if (slot != state_.selectedSlot) itemNameTimer_ = 2.0f;
+    if (slot != state_.selectedSlot) {
+        itemNameTimer_ = 2.0f;
+        if (slot >= 0 && slot < kHotbarSize && !state_.inventory.slots[slot].empty()) sound(Sound::Equip, 0.55f, 1.04f);  // 2.2.0
+    }
     state_.selectedSlot = slot;
 }
 
@@ -2478,7 +2482,7 @@ void Session::attackMob(int index) {
     const ItemId held = state_.inventory.slots[state_.selectedSlot].id;
     const float damage = heldDamage();
     hand_.swing();
-    sound(Sound::Hurt);
+    sound(Sound::Punch);  // 2.2.0: the blow itself, not the player's own hurt cry
     if (survival() && toolKind(held) != ToolKind::None) damageHeldTool();
     if (mobsFromHost) {
         // The host owns the mobs: it is told, and the mob flashes here right away.
@@ -2573,6 +2577,7 @@ void Session::hurtByPlayer(float damage, const Vec3& knock) {
 void Session::protectedSpot() {
     if (clock_ - protectedToast_ < 2) return;
     protectedToast_ = clock_;
+    sound(Sound::Deny);  // 2.2.0: it cannot go here
     if (onMessage) onMessage(tr("Okolí spawnu je chráněné."));
 }
 
@@ -3960,6 +3965,7 @@ void Session::dropAt(int x, int y, int z, const ItemStack& stack) {
     // Straight into the inventory like in Pocket Edition; only what does not fit stays
     // in the world as a dropped item where the block was.
     int left = state_.inventory.add(stack);
+    if (left == 0) sound(Sound::Pickup);  // 2.2.0: it went straight into the inventory
     if (left > 0) {
         ItemStack rest = stack;
         rest.count = (uint8_t)left;
@@ -4315,6 +4321,11 @@ void Session::updateSurvival(float dt, bool jumped) {
         (world_->getBlock((int)std::floor(player_.pos.x), (int)std::floor(player_.pos.y - 0.05f), (int)std::floor(player_.pos.z)) == HONEY_BLOCK ||
          world_->getBlock((int)std::floor(player_.pos.x), (int)std::floor(player_.pos.y - 0.05f), (int)std::floor(player_.pos.z)) == AMBER_RESIN))
         player_.landedFall = 0;  // 1.9.5 build 3: honey catches every fall; 2.2.0: amber resin too
+    // 2.2.0: the landing, louder and heavier the further the fall.
+    if (player_.landedFall > 0.6f) {
+        const bool heavy = player_.landedFall > 4.0f;
+        sound(heavy ? Sound::LandHeavy : Sound::Land, std::min(1.15f, 0.5f + player_.landedFall * 0.09f), 1.0f);
+    }
     if (player_.landedFall > 3) damageCause("Spadl jsi z velké výšky ({0} bloků)", std::to_string((int)player_.landedFall)), hurt(std::ceil(player_.landedFall - 3), true, true);
     {
         // 2.2.0: thin ice holds a moment, then gives way under whoever stands on it.
@@ -4725,6 +4736,7 @@ void Session::updateLids(float dt) {
             w.remeshAt(cell[0], cell[2]);
         }
         if (a <= 0 && !want) {
+            sound(Sound::ChestClose);  // 2.2.0: the lid going down
             w.openChests.erase(cell);
             w.remeshAt(cell[0], cell[2]);
             it = lids_.erase(it);
@@ -5099,6 +5111,7 @@ void Session::update(float dt, double time, float guiW, float guiH, const Settin
         boats_.update(*world_, dimIndex(), dt, -1, 0, 0, 0);
         if (world_->getChunk(pcx, pcz)) {
             jumped = jump && player_.onGround && !player_.flying;
+            if (jumped && !player_.inWater) sound(Sound::Jump, 1.0f, 0.97f + 0.06f * (float)(rng_ % 100) / 100.0f);  // 2.2.0
             // Classic 0.0.3: the old water now and then held the player fast for a moment, as it did back then.
             if (kClassicEdition && player_.inWater) {
                 if (waterStuck_ <= 0 && fireRandom() < dt * 0.12f) waterStuck_ = 0.6f + fireRandom() * 0.8f;
@@ -5121,6 +5134,9 @@ void Session::update(float dt, double time, float guiW, float guiH, const Settin
     }
     updateSurvival(dt, jumped);
     updatePortal(dt);
+    if (player_.inWater && !wasInWater_)  // 2.2.0: going in, harder the faster the fall
+        sound(Sound::WaterIn, std::min(1.0f, 0.55f + std::fabs(player_.vel.y) * 0.08f), 1.0f);
+    wasInWater_ = player_.inWater;
     // 2.2.0: a step sounds when the feet actually cover ground, and the stride is the player's own, so a run
     // gives quick short steps, a sneak slow quiet ones and a swim a short, soft stroke. Nothing plays in the air.
     const bool walking = player_.onGround && player_.walked > 0.001f && !player_.flying;

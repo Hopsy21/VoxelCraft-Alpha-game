@@ -409,6 +409,7 @@ private:
     Player camera_;          // what the renderer looks through (third person, view bobbing)
     float cameraDistance_ = 0;
     float walkPhase_ = 0, swing_ = 0, stepDistance_ = 0;
+    bool wasInWater_ = false;  // 2.2.0: to hear the moment the player goes in
     ParticleSystem particles_;
     DropSystem drops_;
     std::vector<Vertex> dropVerts_;
