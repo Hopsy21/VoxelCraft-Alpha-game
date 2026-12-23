@@ -2543,6 +2543,8 @@
 {"Font style", "Styl písma", "Estilo de letra", "Стиль шрифта", "Schriftstil"},
 {"Bold, italic or thin", "Tučné, kurzíva nebo tenké", "Negrita, cursiva o fina", "Жирный, курсив или тонкий", "Fett, kursiv oder dünn"},
 {"Normal", "Normální", "Normal", "Обычный", "Normal"},
+{"Few", "Málo", "Pocos", "Мало", "Wenig"},
+{"Normally", "Normálně", "Normalmente", "Обычно", "Normal"},
 {"Bold", "Tučné", "Negrita", "Жирный", "Fett"},
 {"Italic", "Kurzíva", "Cursiva", "Курсив", "Kursiv"},
 {"Thin", "Tenké", "Fina", "Тонкий", "Dünn"},
