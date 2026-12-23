@@ -82,7 +82,6 @@ bool ModRegistry::tileBlockFor(const std::string& path, int w, int h, VcTexRect&
         for (int x = 0; x < tw; ++x)
             textures_.emplace_back((blockRow_ + y) * kAtlasCols + blockCol_ + x,
                                    path + "#" + std::to_string(x * w / tw) + "," + std::to_string(y * h / th) + "," + std::to_string(w / tw));
-    nextTile_ = std::max(nextTile_, (blockRow_ + th) * kAtlasCols);  // single tiles must not land inside the block
     rect.u0 = (float)blockCol_ / kAtlasCols, rect.v0 = (float)blockRow_ / kAtlasCols;
     rect.u1 = (float)(blockCol_ + tw) / kAtlasCols, rect.v1 = (float)(blockRow_ + th) / kAtlasCols;
     blockCol_ += tw;
@@ -93,6 +92,7 @@ int ModRegistry::tileFor(const std::string& path) {
     for (auto& [tile, p] : textures_)
         if (p == path) return tile;
     if (nextTile_ >= T_LIGHTER_PALETTE) return T_STONE;  // the atlas is full
+    if (blockRow_ < kAtlasCols && nextTile_ >= blockRow_ * kAtlasCols) return T_STONE;  // model texture blocks live below
     textures_.emplace_back(nextTile_, path);
     return nextTile_++;
 }
