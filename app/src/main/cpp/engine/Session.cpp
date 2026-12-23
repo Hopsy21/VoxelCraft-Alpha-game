@@ -5802,7 +5802,7 @@ void Session::render(Renderer& renderer, Ui& ui, const Settings& settings, bool 
     }
     renderer.setFogScale(kClassicEdition ? (settings.classicFog == 0 ? 6.0f : settings.classicFog == 2 ? 0.55f : 1.0f) : settings.addonHalloween ? 0.3f : 1.0f);
     // 1.5.7: the player (also in first person), other players and mobs cast shadows.
-    mobs_.buildVertices(dimIndex(), clock_, mobVerts_);
+    mobs_.buildVertices(dimIndex(), clock_, mobVerts_, &mobModelVerts_);
     shadowCasters_ = buildPlayerModel(this->pose());
     for (const RemoteAvatar& a : remotePlayers)
         if (a.dim == dimIndex()) {
@@ -5810,6 +5810,7 @@ void Session::render(Renderer& renderer, Ui& ui, const Settings& settings, bool 
             shadowCasters_.insert(shadowCasters_.end(), v.begin(), v.end());
         }
     shadowCasters_.insert(shadowCasters_.end(), mobVerts_.begin(), mobVerts_.end());
+    shadowCasters_.insert(shadowCasters_.end(), mobModelVerts_.begin(), mobModelVerts_.end());
     renderer.setShadowCasters(shadowCasters_);
     // 1.5.7: a torch in either hand lights up the dark around the player.
     const bool torchInHand = state_.inventory.slots[state_.selectedSlot].id == TORCH || state_.offhand.id == TORCH;
@@ -5925,6 +5926,7 @@ void Session::render(Renderer& renderer, Ui& ui, const Settings& settings, bool 
     }
     if (!fireballVerts_.empty()) renderer.drawParticles(fireballVerts_);
     if (!mobVerts_.empty()) renderer.drawParticles(mobVerts_);
+    renderer.drawModelMobs(mobModelVerts_);  // 4.2.0: the Bedrock-model mobs, with their own texture
     boats_.buildVertices(dimIndex(), boatVerts_);
     trains_.buildVertices(dimIndex(), boatVerts_);  // 2.1.0 preview: the trains go with the boats
     if (kFeatures310) buildLidVertices(boatVerts_);  // 3.1.0: chest lids opening

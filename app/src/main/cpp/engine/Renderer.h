@@ -32,6 +32,10 @@ public:
 
     // Uploads the terrain atlas (256x256 RGBA, 16x16 tiles of 16px).
     void setAtlas(const std::vector<uint8_t>& rgba, int size);
+    // 4.2.0: the picture the mobs' own Bedrock models are textured with (one texture, so they cost
+    // one draw call of their own and nothing else).
+    void setModelTexture(const std::vector<uint8_t>& rgba, int width, int height);
+    void drawModelMobs(const std::vector<Vertex>& verts);
     // Replaces one tile of the atlas with 16x16 RGBA pixels (scaled up for packs with larger tiles):
     // the animated eyes.
     void updateAtlasTile(int tile, const uint8_t* rgba16);
@@ -188,6 +192,7 @@ private:
     int width_ = 1, height_ = 1;
     int atlasSize_ = 0;
     GLuint worldProg_ = 0, uiProg_ = 0, atlas_ = 0, gui_ = 0, skin_ = 0, skinAtlas_ = 0, map_ = 0, logo_ = 0, crackTex_ = 0;
+    GLuint modelTex_ = 0;  // 4.2.0: the mobs' own model textures
     GLuint remoteSkins_[kRemoteSkins] = {};
     GLuint modelVao_ = 0, modelVbo_ = 0;
     Mat4 lastMvp_;

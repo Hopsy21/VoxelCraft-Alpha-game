@@ -47,6 +47,20 @@ bool readModel(const Json& g, const std::string& id, VcModel& m) {
             read3(cj["origin"], cube.origin);
             read3(cj["size"], cube.size);
             if (cj["uv"].isArray()) cube.uv[0] = (float)cj["uv"][0].num(0), cube.uv[1] = (float)cj["uv"][1].num(0);
+            // 4.2.0: a rectangle per face ("uv": {"north": {"uv": [u, v], "uv_size": [w, h]}, ...}).
+            if (cj["uv"].isObject()) {
+                static const char* const kFaces[6] = {"north", "east", "south", "west", "up", "down"};
+                bool any = false;
+                for (int f = 0; f < 6; ++f) {
+                    const Json& fj = cj["uv"][kFaces[f]];
+                    if (!fj.isObject()) continue;
+                    if (fj["uv"].isArray()) cube.faceUV[f][0] = (float)fj["uv"][0].num(0), cube.faceUV[f][1] = (float)fj["uv"][1].num(0);
+                    if (fj["uv_size"].isArray())
+                        cube.faceSize[f][0] = (float)fj["uv_size"][0].num(0), cube.faceSize[f][1] = (float)fj["uv_size"][1].num(0);
+                    any = true;
+                }
+                cube.perFace = any;
+            }
             cube.inflate = (float)cj["inflate"].num(0);
             if (cj["rotation"].isArray()) {
                 cube.rotated = true;
@@ -61,14 +75,41 @@ bool readModel(const Json& g, const std::string& id, VcModel& m) {
     return !m.bones.empty();
 }
 
-// Turns `p` round `pivot` by `deg` (x, then y, then z), in model pixels.
-Vec3 turn(Vec3 p, const float pivot[3], const Vec3& deg) {
-    p = p - Vec3(pivot[0], pivot[1], pivot[2]);
-    const float rx = deg.x * 3.14159265f / 180, ry = deg.y * 3.14159265f / 180, rz = deg.z * 3.14159265f / 180;
-    if (rx != 0) p = Vec3(p.x, p.y * std::cos(rx) - p.z * std::sin(rx), p.y * std::sin(rx) + p.z * std::cos(rx));
-    if (ry != 0) p = Vec3(p.x * std::cos(ry) + p.z * std::sin(ry), p.y, -p.x * std::sin(ry) + p.z * std::cos(ry));
-    if (rz != 0) p = Vec3(p.x * std::cos(rz) - p.y * std::sin(rz), p.x * std::sin(rz) + p.y * std::cos(rz), p.z);
-    return p + Vec3(pivot[0], pivot[1], pivot[2]);
+// One turn for a whole frame: a pivot, a rotation, a scale and a shift, with the sines and
+// cosines worked out once (4.2.0: a creature has a dozen bones and hundreds of corners, so the
+// trig must not run per corner).
+struct Turn {
+    float pivot[3] = {0, 0, 0};
+    Vec3 rot, pos, scale = Vec3(1, 1, 1);
+    float sx = 0, cx = 1, sy = 0, cy = 1, sz = 0, cz = 1;
+    bool turns = false, scales = false, moves = false;
+};
+
+void turnInit(Turn& t) {
+    t.turns = t.rot.x != 0 || t.rot.y != 0 || t.rot.z != 0;
+    t.scales = t.scale.x != 1 || t.scale.y != 1 || t.scale.z != 1;
+    t.moves = t.pos.x != 0 || t.pos.y != 0 || t.pos.z != 0;
+    if (!t.turns) return;
+    const float k = 3.14159265f / 180;
+    t.cx = std::cos(t.rot.x * k), t.sx = std::sin(t.rot.x * k);
+    t.cy = std::cos(t.rot.y * k), t.sy = std::sin(t.rot.y * k);
+    t.cz = std::cos(t.rot.z * k), t.sz = std::sin(t.rot.z * k);
+}
+
+// Turns `p` round the pivot by the turn's rotation (x, then y, then z), in model pixels.
+Vec3 turnApply(Vec3 p, const Turn& t) {
+    if (t.scales)
+        p = Vec3(t.pivot[0] + (p.x - t.pivot[0]) * t.scale.x, t.pivot[1] + (p.y - t.pivot[1]) * t.scale.y,
+                 t.pivot[2] + (p.z - t.pivot[2]) * t.scale.z);
+    if (t.turns) {
+        p = p - Vec3(t.pivot[0], t.pivot[1], t.pivot[2]);
+        if (t.rot.x != 0) p = Vec3(p.x, p.y * t.cx - p.z * t.sx, p.y * t.sx + p.z * t.cx);
+        if (t.rot.y != 0) p = Vec3(p.x * t.cy + p.z * t.sy, p.y, -p.x * t.sy + p.z * t.cy);
+        if (t.rot.z != 0) p = Vec3(p.x * t.cz - p.y * t.sz, p.x * t.sz + p.y * t.cz, p.z);
+        p = p + Vec3(t.pivot[0], t.pivot[1], t.pivot[2]);
+    }
+    if (t.moves) p = p + t.pos;
+    return p;
 }
 
 }  // namespace
@@ -288,6 +329,24 @@ float vcUsedTextureHeight(const VcModel& model) {
 void buildVcModel(const VcModel& model, const VcPose& pose, const VcTexRect& tex, const Vec3& feet, float yaw, float light,
                   std::vector<Vertex>& out) {
     const float cy = std::cos(yaw), sy = std::sin(yaw);
+    const bool posed = pose.boneRot.size() == model.bones.size();
+    // Every bone's turn for this frame: its own rest rotation plus what the clip says.
+    std::vector<Turn> bones(model.bones.size());
+    for (size_t b = 0; b < model.bones.size(); ++b) {
+        const VcBone& bb = model.bones[b];
+        Turn& t = bones[b];
+        for (int k = 0; k < 3; ++k) t.pivot[k] = bb.pivot[k];
+        t.rot = Vec3(bb.rotation[0], bb.rotation[1], bb.rotation[2]);
+        if (posed) {
+            t.rot = t.rot + pose.boneRot[b];
+            t.pos = pose.bonePos[b];
+            t.scale = pose.boneScale[b];
+        } else if (!pose.rotation.empty()) {
+            auto it = pose.rotation.find(bb.name);
+            if (it != pose.rotation.end()) t.rot = t.rot + it->second;
+        }
+        turnInit(t);
+    }
     for (size_t bi = 0; bi < model.bones.size(); ++bi) {
         const VcBone& bone = model.bones[bi];
         for (const VcCube& c : bone.cubes) {
@@ -297,33 +356,38 @@ void buildVcModel(const VcModel& model, const VcPose& pose, const VcTexRect& tex
             const float x1 = c.origin[0] + c.size[0] + g, y1 = c.origin[1] + c.size[1] + g, z1 = c.origin[2] + c.size[2] + g;
             // The box layout: w (x), h (y), d (z) from the uv corner.
             const float w = c.size[0], h = c.size[1], d = c.size[2], u = c.uv[0], v = c.uv[1];
-            struct Face { Vec3 p[4]; float ru, rv, rw, rh, shade; };
+            struct Face { Vec3 p[4]; float ru, rv, rw, rh, shade; int key; };
             const Face faces[6] = {
-                {{{x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}}, u + d, v, w, d, 1.0f},           // top
-                {{{x0, y0, z1}, {x1, y0, z1}, {x1, y0, z0}, {x0, y0, z0}}, u + d + w, v, w, d, 0.5f},       // bottom
-                {{{x0, y1, z0}, {x1, y1, z0}, {x1, y0, z0}, {x0, y0, z0}}, u + d, v + d, w, h, 0.8f},       // north (the front)
-                {{{x1, y1, z1}, {x0, y1, z1}, {x0, y0, z1}, {x1, y0, z1}}, u + 2 * d + w, v + d, w, h, 0.8f},  // south
-                {{{x0, y1, z1}, {x0, y1, z0}, {x0, y0, z0}, {x0, y0, z1}}, u, v + d, d, h, 0.6f},           // west
-                {{{x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1}, {x1, y0, z0}}, u + d + w, v + d, d, h, 0.6f},   // east
+                {{{x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}}, u + d, v, w, d, 1.0f, 4},           // top
+                {{{x0, y0, z1}, {x1, y0, z1}, {x1, y0, z0}, {x0, y0, z0}}, u + d + w, v, w, d, 0.5f, 5},       // bottom
+                {{{x0, y1, z0}, {x1, y1, z0}, {x1, y0, z0}, {x0, y0, z0}}, u + d, v + d, w, h, 0.8f, 0},       // north (the front)
+                {{{x1, y1, z1}, {x0, y1, z1}, {x0, y0, z1}, {x1, y0, z1}}, u + 2 * d + w, v + d, w, h, 0.8f, 2},  // south
+                {{{x0, y1, z1}, {x0, y1, z0}, {x0, y0, z0}, {x0, y0, z1}}, u, v + d, d, h, 0.6f, 3},           // west
+                {{{x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1}, {x1, y0, z0}}, u + d + w, v + d, d, h, 0.6f, 1},   // east
             };
+            Turn cube;
+            if (c.rotated) {
+                for (int k = 0; k < 3; ++k) cube.pivot[k] = c.pivot[k];
+                cube.rot = Vec3(c.rotation[0], c.rotation[1], c.rotation[2]);
+                turnInit(cube);
+            }
             for (const Face& f : faces) {
+                // 4.2.0: the face's own rectangle when the cube has one (negative size mirrors it).
+                const float ru = c.perFace ? c.faceUV[f.key][0] : f.ru;
+                const float rv = c.perFace ? c.faceUV[f.key][1] : f.rv;
+                const float rw = c.perFace ? c.faceSize[f.key][0] : f.rw;
+                const float rh = c.perFace ? c.faceSize[f.key][1] : f.rh;
                 Vec3 q[4];
                 for (int k = 0; k < 4; ++k) {
                     Vec3 p = f.p[k];
-                    if (c.rotated) p = turn(p, c.pivot, Vec3(c.rotation[0], c.rotation[1], c.rotation[2]));
+                    if (c.rotated) p = turnApply(p, cube);
                     // The bone and its parents, the innermost first.
-                    for (int b = (int)bi; b >= 0; b = model.bones[(size_t)b].parentIndex) {
-                        const VcBone& bb = model.bones[(size_t)b];
-                        Vec3 r(bb.rotation[0], bb.rotation[1], bb.rotation[2]);
-                        auto it = pose.rotation.find(bb.name);
-                        if (it != pose.rotation.end()) r = r + it->second;
-                        if (r.x != 0 || r.y != 0 || r.z != 0) p = turn(p, bb.pivot, r);
-                    }
+                    for (int b = (int)bi; b >= 0; b = model.bones[(size_t)b].parentIndex) p = turnApply(p, bones[(size_t)b]);
                     // Model pixels (x mirrored like Bedrock) to blocks, turned by yaw, at the feet.
                     const Vec3 m(-p.x / 16.0f, p.y / 16.0f, p.z / 16.0f);
                     q[k] = feet + Vec3(m.x * cy - m.z * sy, m.y, m.x * sy + m.z * cy);
                 }
-                const float uu[4] = {f.ru, f.ru + f.rw, f.ru + f.rw, f.ru}, vv[4] = {f.rv, f.rv, f.rv + f.rh, f.rv + f.rh};
+                const float uu[4] = {ru, ru + rw, ru + rw, ru}, vv[4] = {rv, rv, rv + rh, rv + rh};
                 Vertex vtx[4];
                 for (int k = 0; k < 4; ++k) {
                     const float tu = tex.u0 + (uu[k] / model.texW) * (tex.u1 - tex.u0), tv = tex.v0 + (vv[k] / model.texH) * (tex.v1 - tex.v0);

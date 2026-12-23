@@ -623,6 +623,7 @@ private:
     bool shieldBlocks(const Vec3& push);  // 1.5.7: true when a raised shield stopped the hit
     std::vector<Vertex> shadowCasters_;  // 1.5.7: models that cast sun shadows
     std::vector<Vertex> mobVerts_;
+    std::vector<Vertex> mobModelVerts_;  // 4.2.0: the mobs drawn with their own model textures
     double protectedToast_ = -10;  // when "the spawn is protected" was last shown
     bool tarWarned_ = false;  // "the tar spreads" was shown once
     float spawnTimer_ = 0, attackCooldown_ = 0;

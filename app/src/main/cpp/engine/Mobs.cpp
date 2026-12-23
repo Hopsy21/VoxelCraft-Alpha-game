@@ -1,4 +1,5 @@
 #include "Mobs.h"
+#include "VcAnim.h"
 #include "VcModel.h"
 #include "VcBuiltin.h"
 
@@ -16,6 +17,41 @@
 namespace vc {
 
 namespace {
+
+// 4.2.0: the clip that fits what a creature is doing now, and how far into it (seconds).
+// The walk's phase is the distance walked, so the legs of a clip keep step with the ground.
+int mobClip(const VcAnimSet& set, const Mob& m, float time, float& at) {
+    const MobInfo& info = mobInfo(m.type);
+    const auto clipLength = [&set](int c) { const VcClip* k = set.clip(c); return k && k->length > 0.01f ? k->length : 1.0f; };
+    if (!m.alive()) {
+        const int c = set.findEnding("death");
+        if (c >= 0) return at = m.deathTime, c;
+    }
+    if (m.hurtTime > 0) {
+        const int c = set.findEnding("hurt");
+        if (c >= 0) return at = std::max(0.0f, 0.35f - m.hurtTime), c;
+    }
+    if (m.attackAnim > 0) {
+        const int c = set.findEnding("attack");
+        if (c >= 0) return at = (1.0f - m.attackAnim) * 0.4f, c;
+    }
+    if (m.sit > 0.5f) {
+        const int c = set.findEnding("sit");
+        if (c >= 0) return at = m.sit * clipLength(c), c;
+    }
+    if (!m.onGround) {
+        const int c = set.findEnding("flap");  // the chicken's wings in the air
+        if (c >= 0) return at = time, c;
+    }
+    const float speed = std::sqrt(m.vel.x * m.vel.x + m.vel.z * m.vel.z);
+    if (speed > 0.05f) {
+        const int c = set.findEnding(speed > info.speed * 0.6f ? "run" : "walk");
+        if (c >= 0) return at = m.phase * clipLength(c) / (2 * kPi), c;
+    }
+    const int c = set.findEnding("idle");
+    if (c >= 0) return at = time + (float)(m.uid % 97) * 0.37f, c;  // out of step with each other
+    return -1;
+}
 
 constexpr float kTile = kTileUv;
 constexpr float kGravity = 28.0f;
@@ -607,8 +643,9 @@ void MobSystem::clearHostiles() {
     mobs_.erase(std::remove_if(mobs_.begin(), mobs_.end(), [](const Mob& m) { return mobInfo(m.type).hostile; }), mobs_.end());
 }
 
-void MobSystem::buildVertices(int dim, float time, std::vector<Vertex>& out) const {
+void MobSystem::buildVertices(int dim, float time, std::vector<Vertex>& out, std::vector<Vertex>* modelOut) const {
     out.clear();
+    if (modelOut) modelOut->clear();
     for (const Mob& m : mobs_) {
         if (m.dim != dim) continue;
         float light = m.hurtTime > 0 ? 1.7f : 1.0f;
@@ -637,13 +674,21 @@ void MobSystem::buildVertices(int dim, float time, std::vector<Vertex>& out) con
             // Only mod reskins keep the old body; the Celestial Reach's pig and sheep have their own models.
             const bool keepOld = ModRegistry::get().mob(m.variant) != nullptr;
             const bool celestial = m.dim == 3 && (m.type == MobType::Pig || m.type == MobType::Sheep);
-            const VcModel* model = keepOld ? nullptr : celestial ? builtinMobModel(m.type, false, "celestial") : builtinMobModel(m.type, m.sit > 0.5f);
+            const bool sitting = m.sit > 0.5f;
+            const VcModel* model = keepOld ? nullptr : celestial ? builtinMobModel(m.type, false, "celestial") : builtinMobModel(m.type, sitting);
             if (model) {
                 VcPose pose;
                 pose.walk = m.sit > 0.5f ? 0 : m.swing;
                 pose.fall = b.fall;
                 if (model->flapSpeed > 0)
                     pose.flap = std::sin(time * model->flapSpeed + m.age * 3) * (m.onGround ? model->flapRest : model->flapAmp);
+                // 4.2.0: a Bedrock model brings its own clips; the one that fits what the creature is
+                // doing now plays, and the pose is read from it (no per-frame work beyond the keys).
+                if (const VcAnimSet* anims = celestial ? nullptr : vcMobAnims(m.type, sitting)) {
+                    float clipTime = 0;
+                    const int clip = mobClip(*anims, m, time, clipTime);
+                    if (clip >= 0) poseVcClip(*anims, clip, clipTime, *model, pose);
+                }
                 if (m.type == MobType::Villager) {
                     // The robe of the villager's trade.
                     const int robe = m.profession == Profession::Smith ? T_VILLAGER_SMITH : m.profession == Profession::Farmer ? T_VILLAGER_FARMER : T_VILLAGER_ROBE;
@@ -661,7 +706,11 @@ void MobSystem::buildVertices(int dim, float time, std::vector<Vertex>& out) con
                     at.y += std::sin(time * 2.0f + m.age) * 1.2f / 16.0f;  // it bobs in the air
                     l = std::max(l, 3.2f);                                  // and glows pale in the dark
                 }
-                buildVcModel(*model, pose, VcTexRect{}, at, yaw, l, out);
+                // 4.2.0: a Bedrock model has its own texture, packed with the other mobs' art, so it
+                // is drawn with that picture instead of the block atlas (a second draw call, once).
+                const VcTexRect rect = celestial ? VcTexRect() : vcModelTexRect(m.type, sitting);
+                const bool ownTex = rect.u0 != 0 || rect.v0 != 0 || rect.u1 != 1 || rect.v1 != 1;
+                buildVcModel(*model, pose, rect, at, yaw, l, ownTex && modelOut ? *modelOut : out);
                 continue;
             }
         }

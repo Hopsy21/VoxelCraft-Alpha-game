@@ -15,6 +15,8 @@ std::vector<Vertex> handSkin, handAtlas;
 std::vector<uint8_t> map, logo;
 int logoW = 0, logoH = 0;
 int mapW = 64, mapH = 64;
+std::vector<uint8_t> modelTexture;
+int modelTexW = 0, modelTexH = 0;
 }  // namespace capture
 
 bool Renderer::init() { return true; }
@@ -22,6 +24,12 @@ bool Renderer::setShader(GraphicsMode, const ShaderProfile&) { return true; }
 void Renderer::shutdown() {}
 void Renderer::resize(int width, int height) { width_ = width; height_ = height; }
 void Renderer::setAtlas(const std::vector<uint8_t>& rgba, int size) { capture::atlas = rgba; capture::atlasSize = size; }
+void Renderer::setModelTexture(const std::vector<uint8_t>& rgba, int width, int height) {
+    capture::modelTexture = rgba;
+    capture::modelTexW = width;
+    capture::modelTexH = height;
+}
+void Renderer::drawModelMobs(const std::vector<Vertex>& verts) { capture::modelVertices = (int)verts.size(); }
 void Renderer::updateAtlasTile(int tile, const uint8_t* rgba16) {
     if (capture::atlasSize <= 0) return;
     const int t = capture::atlasSize / kAtlasCols;

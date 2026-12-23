@@ -7,6 +7,7 @@
 #include <sstream>
 
 #include "Lang.h"
+#include "Json.h"
 #include "third_party/stb/stb_image.h"  // implementation lives in TexturePack.cpp
 
 namespace vc {
@@ -25,6 +26,37 @@ VcModel gModels[(int)MobType::Count][3];
 bool gHave[(int)MobType::Count][3] = {};
 struct Blit { int x, y, w, h; std::vector<uint8_t> rgba; };  // in 16-pixel atlas pixels
 std::vector<Blit> gBlits;
+
+// 4.2.0: the mobs whose body is a Bedrock model carry their own textures, packed into one
+// picture (mobs' art does not fit the block atlas: six of them are 128x128 or 256x256).
+std::vector<uint8_t> gModelTex;
+int gModelTexW = 0, gModelTexH = 0;
+struct PixelShelf { int x = 0, y = 0, h = 0; } gModelShelf;
+VcTexRect gRect[(int)MobType::Count][3];
+VcAnimSet gAnims[(int)MobType::Count][3];
+bool gAnimated[(int)MobType::Count][3] = {};
+
+// Copies one model's texture into the mobs' picture; false when it does not fit.
+bool placeModelTexture(const uint8_t* rgba, int w, int h, VcTexRect& rect) {
+    const int pad = 2;
+    if (gModelTex.empty()) {
+        gModelTexW = 1024;
+        gModelTexH = 512;
+        gModelTex.assign((size_t)gModelTexW * gModelTexH * 4, 0);
+    }
+    if (w <= 0 || h <= 0 || w > gModelTexW) return false;
+    if (gModelShelf.x + w > gModelTexW) gModelShelf.x = 0, gModelShelf.y += gModelShelf.h + pad, gModelShelf.h = 0;
+    if (gModelShelf.y + h > gModelTexH) return false;
+    for (int y = 0; y < h; ++y)
+        std::memcpy(&gModelTex[((size_t)(gModelShelf.y + y) * gModelTexW + gModelShelf.x) * 4], rgba + (size_t)y * w * 4, (size_t)w * 4);
+    rect.u0 = (float)gModelShelf.x / gModelTexW;
+    rect.v0 = (float)gModelShelf.y / gModelTexH;
+    rect.u1 = (float)(gModelShelf.x + w) / gModelTexW;
+    rect.v1 = (float)(gModelShelf.y + h) / gModelTexH;
+    gModelShelf.x += w + pad;
+    gModelShelf.h = std::max(gModelShelf.h, h);
+    return true;
+}
 
 bool readFile(const std::string& path, std::vector<uint8_t>& out) {
     std::ifstream in(path, std::ios::binary);
@@ -54,6 +86,12 @@ void setVcModelDirs(const std::vector<std::string>& dirs) { gDirs = dirs; }
 int loadVcMobModels(const std::vector<uint8_t>& atlas, int size, std::vector<std::string>* warnings) {
     gBlits.clear();
     for (auto& h : gHave) h[0] = h[1] = h[2] = false;
+    gModelTex.clear();
+    gModelTexW = gModelTexH = 0;
+    gModelShelf = PixelShelf();
+    for (auto& row : gAnimated) row[0] = row[1] = row[2] = false;
+    for (auto& row : gAnims) row[0] = row[1] = row[2] = VcAnimSet();
+    for (auto& row : gRect) row[0] = row[1] = row[2] = VcTexRect();
     if (!kFeatures280) return 0;
     const int t = size / kAtlasCols;  // 16 for the built-in atlas
     // Every tile of the atlas by its pixels, to share the tiles a model already finds there.
@@ -69,6 +107,54 @@ int loadVcMobModels(const std::vector<uint8_t>& atlas, int size, std::vector<std
     for (int type = 0; type < (int)MobType::Count; ++type)
         for (int sit = 0; sit < 3; ++sit) {
             static const char* const kSuffix[3] = {"", "_sit", "_celestial"};
+            // 4.2.0: a Bedrock model first: <id>.geo.json with <id>.png and <id>.animation.json beside it.
+            {
+                const std::string geoFile = std::string("models/mobs/") + kIds[type] + kSuffix[sit] + ".geo.json";
+                std::vector<uint8_t> gdata;
+                std::string gfrom, gdir;
+                for (const std::string& d : gDirs)
+                    if (readFile(d + "/" + geoFile, gdata)) { gfrom = d + "/" + geoFile, gdir = d; break; }
+                bool done = false;
+                if (!gdata.empty()) {
+                    Json doc;
+                    std::string err;
+                    std::vector<VcModel> found;
+                    if (!Json::parse(std::string(gdata.begin(), gdata.end()), doc, err) || !parseVcModels(doc, found, err) || found.empty()) {
+                        if (warnings) warnings->push_back(trf("Model {0} nejde načíst: {1}", {gfrom, err}));
+                    } else {
+                        const std::string pngFile = gdir + "/models/mobs/" + kIds[type] + ".png";
+                        std::vector<uint8_t> png;
+                        readFile(pngFile, png);
+                        int w = 0, h = 0, n = 0;
+                        stbi_uc* px = png.empty() ? nullptr : stbi_load_from_memory(png.data(), (int)png.size(), &w, &h, &n, 4);
+                        if (!px) {
+                            if (warnings) warnings->push_back(trf("Textura modelu {0} chybí", {pngFile}));
+                        } else {
+                            const bool placed = placeModelTexture(px, w, h, gRect[type][sit]);
+                            stbi_image_free(px);
+                            if (!placed) {
+                                if (warnings) warnings->push_back(trf("Textura modelu {0} se nevejde", {pngFile}));
+                            } else {
+                                std::vector<uint8_t> adata;
+                                const std::string animFile = gdir + "/models/mobs/" + kIds[type] + ".animation.json";
+                                if (readFile(animFile, adata)) {
+                                    Json adoc;
+                                    std::string aerr;
+                                    if (Json::parse(std::string(adata.begin(), adata.end()), adoc, aerr) && parseVcAnims(adoc, gAnims[type][sit], aerr))
+                                        gAnimated[type][sit] = true;
+                                    else if (warnings)
+                                        warnings->push_back(trf("Animace modelu {0} nejdou načíst: {1}", {animFile, aerr}));
+                                }
+                                gModels[type][sit] = std::move(found[0]);
+                                gHave[type][sit] = true;
+                                ++count;
+                                done = true;
+                            }
+                        }
+                    }
+                }
+                if (done) continue;
+            }
             const std::string file = std::string("models/mobs/") + kIds[type] + kSuffix[sit] + ".glb";
             std::vector<uint8_t> data;
             std::string from;
@@ -171,5 +257,25 @@ const VcModel* builtinMobModel(MobType type, bool sitting, const char* variant) 
     if (sitting && gHave[(int)type][1]) return &gModels[(int)type][1];
     return gHave[(int)type][0] ? &gModels[(int)type][0] : nullptr;
 }
+
+const std::vector<uint8_t>& vcModelTexture(int& width, int& height) {
+    width = gModelTexW;
+    height = gModelTexH;
+    return gModelTex;
+}
+
+VcTexRect vcModelTexRect(MobType type, bool sitting) {
+    if ((int)type < 0 || (int)type >= (int)MobType::Count) return VcTexRect();
+    const int sit = sitting && gHave[(int)type][1] ? 1 : 0;
+    return gRect[(int)type][sit];
+}
+
+const VcAnimSet* vcMobAnims(MobType type, bool sitting) {
+    if ((int)type < 0 || (int)type >= (int)MobType::Count) return nullptr;
+    const int sit = sitting && gHave[(int)type][1] ? 1 : 0;
+    return gAnimated[(int)type][sit] ? &gAnims[(int)type][sit] : nullptr;
+}
+
+bool vcMobAnimated(MobType type, bool sitting) { return vcMobAnims(type, sitting) != nullptr; }
 
 }  // namespace vc

@@ -546,6 +546,15 @@ void Renderer::drawParticles(const std::vector<Vertex>& verts) {
     if (!verts.empty()) drawDynamic(verts, atlas_);
 }
 
+void Renderer::setModelTexture(const std::vector<uint8_t>& rgba, int width, int height) {
+    if (rgba.empty() || width <= 0 || height <= 0) return;
+    uploadNearest(modelTex_, rgba, width, height);
+}
+
+void Renderer::drawModelMobs(const std::vector<Vertex>& verts) {
+    if (modelTex_ && !verts.empty()) drawDynamic(verts, modelTex_);
+}
+
 void Renderer::drawFirstPerson(const std::vector<Vertex>& skinVerts, const std::vector<Vertex>& atlasVerts) {
     if (skinVerts.empty() && atlasVerts.empty()) return;
     glClear(GL_DEPTH_BUFFER_BIT);

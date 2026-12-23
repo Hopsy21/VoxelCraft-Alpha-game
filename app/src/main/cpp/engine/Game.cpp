@@ -463,6 +463,12 @@ void Game::loadTextures() {
         }
     }
     renderer_.setAtlas(atlas.rgba, atlas.size);
+    {
+        // 4.2.0: the mobs whose body is a Bedrock model have their own picture of textures.
+        int mw = 0, mh = 0;
+        const std::vector<uint8_t>& mtex = vcModelTexture(mw, mh);
+        if (!mtex.empty()) renderer_.setModelTexture(mtex, mw, mh);
+    }
     setItemModelAtlas(atlas.rgba, atlas.size);  // 3D items follow the texture pack
     Minimap::setPalette(atlas.rgba, atlas.size);  // and so do the map colours
     const int t = atlas.size / kAtlasCols;

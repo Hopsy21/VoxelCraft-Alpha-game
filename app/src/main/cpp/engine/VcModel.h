@@ -17,6 +17,11 @@ class Json;
 struct VcCube {
     float origin[3] = {0, 0, 0}, size[3] = {0, 0, 0};  // model pixels (1/16 block)
     float uv[2] = {0, 0};                               // the box layout's corner in the texture (pixels)
+    // 4.2.0: a cube with its own rectangle on every face (Blockbench's box_uv off, what most
+    // modern projects use): the corner and the size in texture pixels, negative for a mirrored face.
+    bool perFace = false;
+    float faceUV[6][2] = {{0, 0}};    // north, east, south, west, up, down
+    float faceSize[6][2] = {{0, 0}};  // ... and how much of the texture the face covers
     float inflate = 0;
     bool rotated = false;
     float pivot[3] = {0, 0, 0}, rotation[3] = {0, 0, 0};  // degrees
@@ -56,6 +61,9 @@ struct VcModel {
 // Extra rotations (degrees) per bone for one frame: walking legs, a turned head, sitting.
 struct VcPose {
     std::map<std::string, Vec3> rotation;
+    // 4.2.0: what a keyframe clip says, one entry per bone of the model (empty: the rest pose).
+    // Rotations add to the bone's own, positions move its pivot, scales grow it about its pivot.
+    std::vector<Vec3> boneRot, bonePos, boneScale;
     float walk = 0;  // radians: how far the legs of a GLB model swing now
     float fall = 0;  // radians: dying, the whole body tips over sideways round the feet
     float flap = 0;  // radians: the wing beat now

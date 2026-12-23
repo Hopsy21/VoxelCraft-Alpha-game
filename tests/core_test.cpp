@@ -63,6 +63,7 @@
 #include "engine/Trading.h"
 #include "engine/Mods.h"
 #include "engine/VcModel.h"
+#include "engine/VcAnim.h"
 #include "engine/VcBuiltin.h"
 #include "engine/VcData.h"
 #include "engine/JavaImport.h"
@@ -3684,11 +3685,20 @@ static int testUpdate14() {
                 int moving = 0;
                 for (const VcPart& part : m->parts) moving += part.swing != 0 || part.flap != 0;
                 const bool still = t == MobType::Ghost || t == MobType::PumpkinSlime || t == MobType::Snowman;
-                if (still ? moving != 0 : moving < 2) std::printf("FAIL model %s: %d moving parts\n", vcMobModelId(t), moving), std::exit(1);
+                // 4.2.0: a Bedrock model has bones instead of parts; its clips are what move it.
+                const bool boneBody = !m->bones.empty() && m->parts.empty();
+                if (!boneBody && (still ? moving != 0 : moving < 2))
+                    std::printf("FAIL model %s: %d moving parts\n", vcMobModelId(t), moving), std::exit(1);
+                if (boneBody && (!vcMobAnimated(t) || vcMobAnims(t)->findEnding("walk") < 0))
+                    std::printf("FAIL model %s: no walk clip\n", vcMobModelId(t)), std::exit(1);
                 std::vector<Vertex> a1, a2;
                 VcPose pose;
                 buildVcModel(*m, pose, VcTexRect{}, Vec3(0, 0, 0), 0, 1, a1);
                 pose.walk = 0.5f, pose.flap = 0.5f;
+                if (boneBody) {
+                    const VcAnimSet* set = vcMobAnims(t);
+                    poseVcClip(*set, set->findEnding("walk"), 0.3f, *m, pose);
+                }
                 buildVcModel(*m, pose, VcTexRect{}, Vec3(0, 0, 0), 0, 1, a2);
                 bool moved = false;
                 for (size_t i = 0; i < a1.size(); ++i) moved |= std::abs(a1[i].z - a2[i].z) + std::abs(a1[i].y - a2[i].y) > 1e-3f;
@@ -5192,10 +5202,171 @@ static int testSplitControls() {
     return 0;
 }
 
+static int testVcBedrockMobs() {
+    // 4.2.0: the creatures whose body is a Bedrock model - models/mobs/<id>.geo.json with the
+    // creature's own <id>.png and <id>.animation.json beside it. The geometry has to come through
+    // whole (bones, pivots, per-face UVs), every key of every clip has to give exactly the value the
+    // file has, and the vertices have to follow the clips.
+    const char* const ids[] = {"cow", "pig", "sheep", "chicken"};
+    size_t clips = 0, keys = 0, bones = 0, cubes = 0;
+    for (const char* id : ids) {
+        const std::string base = std::string("app/src/main/assets/vc/models/mobs/") + id;
+        std::ifstream gin(base + ".geo.json");
+        CHECK(gin.good());
+        std::string text{std::istreambuf_iterator<char>(gin), {}};
+        Json doc;
+        std::string err;
+        CHECK(Json::parse(text, doc, err));
+        std::vector<VcModel> models;
+        CHECK(parseVcModels(doc, models, err) && models.size() == 1);
+        const VcModel& model = models[0];
+        CHECK(model.texW >= 128 && model.texH >= 128 && !model.bones.empty());
+        int perFace = 0;
+        for (const VcBone& b : model.bones) {
+            CHECK(b.parent.empty() || b.parentIndex >= 0);  // every parent is there
+            for (const VcCube& c : b.cubes) perFace += c.perFace;
+        }
+        CHECK(perFace == model.cubeCount() && model.cubeCount() > 15);  // every cube keeps its own UVs
+        bones += model.bones.size(), cubes += (size_t)model.cubeCount();
+
+        std::ifstream ain(base + ".animation.json");
+        CHECK(ain.good());
+        std::string atext{std::istreambuf_iterator<char>(ain), {}};
+        Json adoc;
+        CHECK(Json::parse(atext, adoc, err));
+        VcAnimSet set;
+        CHECK(parseVcAnims(adoc, set, err) && set.clips.size() >= 8);
+        CHECK(set.findEnding("idle") >= 0 && set.findEnding("walk") >= 0 && set.findEnding("death") >= 0);
+        clips += set.clips.size();
+        // Every key of every channel: the pose at that time is exactly that value.
+        const Json& anims = adoc["animations"];
+        for (const std::string& clipName : anims.keys()) {
+            const int ci = set.find(clipName);
+            CHECK(ci >= 0);
+            const VcClip& clip = set.clips[(size_t)ci];
+            const Json& jbones = anims[clipName]["bones"];
+            for (const std::string& bone : jbones.keys()) {
+                const int bi = model.bone(bone);
+                CHECK(bi >= 0);
+                for (const char* chan : {"rotation", "position"}) {
+                    const Json& jch = jbones[bone][chan];
+                    for (const std::string& k : jch.keys()) {
+                        const float t = (float)std::atof(k.c_str());
+                        if (!clip.loop && clip.length > 0 && t > clip.length + 1e-3f) continue;
+                        const Json& v = jch[k]["post"].isArray() ? jch[k]["post"] : jch[k];
+                        VcPose pose;
+                        poseVcClip(set, ci, t, model, pose);
+                        const Vec3 got = chan[0] == 'r' ? pose.boneRot[(size_t)bi] : pose.bonePos[(size_t)bi];
+                        CHECK(std::fabs(got.x - (float)v[0].num(0)) < 1e-4f);
+                        CHECK(std::fabs(got.y - (float)v[1].num(0)) < 1e-4f);
+                        CHECK(std::fabs(got.z - (float)v[2].num(0)) < 1e-4f);
+                        ++keys;
+                    }
+                }
+            }
+        }
+        // The curve between two keys is smooth: the walk of the cow swings its legs and comes back.
+        const int walk = set.findEnding("walk");
+        VcPose p0, p1;
+        poseVcClip(set, walk, 0.0f, model, p0);
+        poseVcClip(set, walk, set.clips[(size_t)walk].length * 0.25f, model, p1);
+        float moved = 0;
+        for (size_t b = 0; b < p0.boneRot.size(); ++b) moved += std::fabs(p0.boneRot[b].x - p1.boneRot[b].x);
+        CHECK(moved > 1.0f);  // at least one bone turns a degree or more between the two
+    }
+    std::printf("bedrock mobs: %zu bones, %zu cubes, %zu clips, %zu keys verified\n", bones, cubes, clips, keys);
+
+    // The same models in the game: their textures packed into one picture, their clips chosen by
+    // what the creature does, and the vertices built from them.
+    int asz = 0;
+    const std::vector<uint8_t> base = buildFallbackAtlas(asz);
+    setVcModelDirs({"app/src/main/assets/vc"});
+    std::vector<std::string> warnings;
+    const int loaded = loadVcMobModels(base, asz, &warnings);
+    for (const std::string& w : warnings) std::printf("model warning: %s\n", w.c_str());
+    CHECK(loaded >= 26 && warnings.empty());
+    int tw = 0, th = 0;
+    const std::vector<uint8_t>& mtex = vcModelTexture(tw, th);
+    CHECK(tw == 1024 && th == 512 && mtex.size() == (size_t)tw * th * 4);
+    int packed = 0;
+    for (MobType t : {MobType::Cow, MobType::Pig, MobType::Sheep, MobType::Chicken}) {
+        const VcModel* m = builtinMobModel(t);
+        CHECK(m && !m->bones.empty());
+        CHECK(vcMobAnimated(t) && vcMobAnims(t)->findEnding("walk") >= 0);
+        const VcTexRect r = vcModelTexRect(t);
+        CHECK(r.u1 > r.u0 && r.v1 > r.v0 && r.u1 <= 1.0f && r.v1 <= 1.0f);
+        // the picture really holds this model's texture there (not an empty corner)
+        bool ink = false;
+        for (int y = (int)(r.v0 * th); y < (int)(r.v1 * th) && !ink; ++y)
+            for (int x = (int)(r.u0 * tw); x < (int)(r.u1 * tw); ++x)
+                if (mtex[((size_t)y * tw + x) * 4 + 3] != 0) { ink = true; break; }
+        CHECK(ink);
+        // and no two creatures share the same rectangle
+        for (MobType o : {MobType::Cow, MobType::Pig, MobType::Sheep, MobType::Chicken})
+            if (o != t) CHECK(vcModelTexRect(o).u0 != r.u0 || vcModelTexRect(o).v0 != r.v0);
+        ++packed;
+        // The body: 6 faces a cube, all inside the creature's own rectangle of the picture.
+        std::vector<Vertex> v;
+        buildVcModel(*m, VcPose{}, r, Vec3(0, 0, 0), 0, 1, v);
+        CHECK(v.size() == (size_t)m->cubeCount() * 36);
+        for (const Vertex& q : v) CHECK(q.u >= r.u0 - 1e-4f && q.u <= r.u1 + 1e-4f && q.v >= r.v0 - 1e-4f && q.v <= r.v1 + 1e-4f);
+        // The animation moves it: a cow walking at t=0 and t=0.4 is not the same shape.
+        const VcAnimSet* set = vcMobAnims(t);
+        const int walk = set->findEnding("walk");
+        VcPose a, b;
+        poseVcClip(*set, walk, 0.0f, *m, a);
+        poseVcClip(*set, walk, 0.4f, *m, b);
+        std::vector<Vertex> va, vb;
+        buildVcModel(*m, a, r, Vec3(0, 0, 0), 0, 1, va);
+        buildVcModel(*m, b, r, Vec3(0, 0, 0), 0, 1, vb);
+        float diff = 0;
+        for (size_t i = 0; i < va.size() && i < vb.size(); ++i) diff += std::fabs(va[i].y - vb[i].y) + std::fabs(va[i].z - vb[i].z);
+        CHECK(va.size() == vb.size() && diff > 1.0f);
+    }
+    CHECK(packed == 4);
+    std::printf("bedrock mobs in the game: %d models, texture %dx%d, 4 creatures animated\n", loaded, tw, th);
+
+    // The whole path the game takes: creatures in the world, their vertices at two moments.
+    {
+        MobSystem sys;
+        for (int i = 0; i < 8; ++i) sys.spawn(MobType::Cow, 0, Vec3((float)i, 4, 0));
+        std::vector<Vertex> atlasVerts, modelVerts;
+        sys.buildVertices(0, 1.0f, atlasVerts, &modelVerts);
+        CHECK(atlasVerts.empty() && !modelVerts.empty());
+        const size_t n = modelVerts.size();
+        std::vector<Vertex> later;
+        sys.buildVertices(0, 1.4f, atlasVerts, &later);
+        CHECK(later.size() == n);
+        float moved = 0;
+        for (size_t i = 0; i < n; ++i) moved += std::fabs(later[i].y - modelVerts[i].y);
+        CHECK(moved > 1.0f);
+        // Cost: 200 cows on one frame, as on the phone.
+        MobSystem many;
+        for (int i = 0; i < 200; ++i) many.spawn(MobType::Cow, 0, Vec3((float)(i % 20), 4, (float)(i / 20)));
+        std::vector<Vertex> big, bigModels;
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int f = 0; f < 30; ++f) many.buildVertices(0, 1.0f + f * 0.016f, big, &bigModels);
+        const auto t1 = std::chrono::steady_clock::now();
+        const double us = std::chrono::duration<double, std::micro>(t1 - t0).count() / 30;
+        std::printf("bedrock mobs: 200 cows build %.0f us a frame (%zu vertices), animation included\n", us, bigModels.size());
+        CHECK(us < 20000);  // 20 ms a frame would already be too slow on the phone
+        // The same 200 cows with the old box bodies, for the cost of the change.
+        gVcLegacyMobs = true;
+        std::vector<Vertex> oldVerts, oldModels;
+        const auto t2 = std::chrono::steady_clock::now();
+        for (int f = 0; f < 30; ++f) many.buildVertices(0, 1.0f + f * 0.016f, oldVerts, &oldModels);
+        const auto t3 = std::chrono::steady_clock::now();
+        const double oldUs = std::chrono::duration<double, std::micro>(t3 - t2).count() / 30;
+        gVcLegacyMobs = false;
+        std::printf("bedrock mobs: the old bodies: 200 cows build %.0f us a frame (%zu vertices)\n", oldUs, oldVerts.size());
+    }
+    return 0;
+}
+
 int main() {
     if (testOverworld() || testNether() || testPortal() || testTexturePacks() || testFontAndItems() || testSaves() ||
         testSurvivalSession() || testMenuFlow() || testCrafting() || testWorkbenchInSession() ||
-        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250() || testQuarterBlocks() || testQuarterGeometry() || testGrassNotTargetable() || testSplitControls())
+        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testVcBedrockMobs() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250() || testQuarterBlocks() || testQuarterGeometry() || testGrassNotTargetable() || testSplitControls())
         return 1;
     std::printf("all tests passed\n");
     return 0;

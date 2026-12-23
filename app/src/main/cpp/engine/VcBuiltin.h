@@ -12,6 +12,7 @@
 
 #include "Blocks.h"
 #include "Mobs.h"
+#include "VcAnim.h"
 #include "VcModel.h"
 
 namespace vc {
@@ -32,6 +33,15 @@ int loadVcMobModels(const std::vector<uint8_t>& atlas, int size, std::vector<std
 void blitVcMobTextures(std::vector<uint8_t>& rgba, int size);
 // The model of a creature (null: it keeps the old body, as in the normal edition). Its UVs are in the atlas.
 const VcModel* builtinMobModel(MobType type, bool sitting = false, const char* variant = nullptr);
+
+// 4.2.0: a creature whose body is a Bedrock model (models/mobs/<id>.geo.json with <id>.png and
+// <id>.animation.json beside it) carries its own texture, packed into one picture of the mobs' own
+// textures (vcModelTexture) - so its UVs are a rectangle of that picture, not of the block atlas.
+const std::vector<uint8_t>& vcModelTexture(int& width, int& height);
+VcTexRect vcModelTexRect(MobType type, bool sitting = false);
+const VcAnimSet* vcMobAnims(MobType type, bool sitting = false);
+// 4.2.0: true when this creature's body is an animated keyframe model (so its clip is played).
+bool vcMobAnimated(MobType type, bool sitting = false);
 // Variants with their own files: models/mobs/<id>_<variant>.glb (now "celestial" for the pig and the sheep).
 // Tools that export the old bodies (tools/export_models.cpp) switch the GLB bodies off.
 extern bool gVcLegacyMobs;

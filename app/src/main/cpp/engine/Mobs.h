@@ -102,7 +102,7 @@ public:
     int findUid(uint32_t uid) const;
     // A guest: mobs move smoothly towards the positions the host sent (kept in `target`).
     void followRemote(float dt);
-    void buildVertices(int dim, float time, std::vector<Vertex>& out) const;
+    void buildVertices(int dim, float time, std::vector<Vertex>& out, std::vector<Vertex>* modelOut = nullptr) const;
 
     int count(int dim, bool hostile, const Vec3& near, float radius) const;
     bool hostileNear(int dim, const Vec3& pos, float radius) const;

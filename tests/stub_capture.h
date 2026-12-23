@@ -16,6 +16,8 @@ extern int skinsW, skinsH, modelVertices, particleVertices, remoteModels;
 extern std::vector<Vertex> handSkin, handAtlas;
 extern std::vector<uint8_t> map;  // map image (minimap or a paper sheet)
 extern int mapW, mapH;
+extern std::vector<uint8_t> modelTexture;  // 4.2.0: the mobs' own model textures
+extern int modelTexW, modelTexH;
 extern std::vector<uint8_t> logo;
 extern int logoW, logoH;  // last first-person hand
 }  // namespace vc::capture

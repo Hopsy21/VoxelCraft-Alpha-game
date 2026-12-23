@@ -107,6 +107,7 @@ add_library(voxelcraft SHARED
     engine/GameAddons.cpp
     engine/GameCreator.cpp
     engine/VcModel.cpp
+    engine/VcAnim.cpp
     engine/VcBuiltin.cpp
     engine/VcData.cpp
     engine/WorldFiles.cpp)
