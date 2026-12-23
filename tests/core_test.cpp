@@ -2006,7 +2006,9 @@ static int testMusic() {
     game.onTextResult(12, "asset:music/overworld.mp3");  // (a song that ends anyway: straight on, no pause)
     frames(60 * 2);
     std::printf("music: after the Overworld song comes %s\n", game.musicSource().c_str());
-    CHECK(game.musicSource() == "asset:music/overworld.mp3" || (kFeatures310 && worldTrack()));  // only the creator's own songs (3.1.0: or the biome's, or the beds)
+    // The song that "ended" is replaced by the next pick; with the beds shipping, that is the biome's bed again.
+    CHECK(game.musicSource() == "asset:music/overworld.mp3" || game.musicSource().rfind("asset:sounds/music_bed_", 0) == 0 ||
+          (kFeatures310 && worldTrack()));  // only the creator's own songs (3.1.0: or the biome's, or the beds)
     // The player's own Overworld song.
     fs::create_directories(root / "music");
     std::ofstream(root / "music" / "overworld.mp3") << "x";
