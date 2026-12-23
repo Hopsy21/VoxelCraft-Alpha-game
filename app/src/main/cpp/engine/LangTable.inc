@@ -83,6 +83,8 @@
 {"Hide GUI", "Skrýt GUI", "Ocultar interfaz", "Скрыть интерфейс", "GUI ausblenden"},
 {"Only the world, e.g. for screenshots", "Jen svět, třeba na snímky", "Solo el mundo, p. ej. para capturas", "Только мир, например для скриншотов", "Nur die Welt, z. B. für Screenshots"},
 {"Music", "Hudba", "Música", "Музыка", "Musik"},
+{"Classic biome themes", "Klasické skladby biomů", "Temas clásicos de biomas", "Классические темы биомов", "Klassische Biom-Themen"},
+{"New music beds", "Nové hudební podklady", "Nuevas bases musicales", "Новые музыкальные подложки", "Neue Musikbetten"},
 {"Sounds", "Zvuky", "Sonidos", "Звуки", "Geräusche"},
 {"Interface sounds", "Zvuky rozhraní", "Sonidos de interfaz", "Звуки интерфейса", "Menügeräusche"},
 {"Button clicks", "Cvaknutí tlačítek", "Clics de botones", "Щелчки кнопок", "Tastenklicks"},
