@@ -673,6 +673,15 @@ void Game::updateMusic(float dt) {
         musicEnded_ = false;
         onPlayMusic(source, loop);
     };
+    // The soundtrack choice (Classic biome themes / New music beds) can change in the settings while a
+    // track is playing: stop it, and the code below starts the same place's track from the other set.
+    if (musicSoundtrack_ != settings_.soundtrack) {
+        musicSoundtrack_ = settings_.soundtrack;
+        if (context != "menu" && context != "old" && context != "off" && !musicSource_.empty()) {
+            play("", false);
+            musicGap_ = 0;
+        }
+    }
     // 2.6.0: between places of the world (Overworld and caves, the Void and its arena) the song fades
     // out over 1.5 s and the next one fades in, instead of stopping at once.
     auto setMul = [&](float m) {
@@ -732,9 +741,10 @@ void Game::updateMusic(float dt) {
     // green places and the caves, the dry one for sand, stone, ice, water and the other dimensions. They are
     // long (65 s and 82 s), seamless, and sit on the music channel so they balance against the ambience
     // separately. A track the player added for the context still wins.
-    if (context == "overworld" || context == "nether" || context == "celestial" || context == "void" || context == "stone" ||
+    if (settings_.soundtrack != 0 &&
+        (context == "overworld" || context == "nether" || context == "celestial" || context == "void" || context == "stone" ||
         context == "deepstone" || context == "dappled_forest" || context == "desert" || context == "taiga" ||
-        context == "mountains" || context == "ice" || context == "ocean" || context == "ash" || context == "caves") {
+        context == "mountains" || context == "ice" || context == "ocean" || context == "ash" || context == "caves")) {
         std::string own = findMusic(context);
         if (own.empty()) own = findMusic("overworld");
         if (!own.empty()) {
@@ -3888,6 +3898,12 @@ void Game::settingsScreen() {
             settings_.musicVolume = v;
             if (onMusicVolume) onMusicVolume(v);
         }
+        row("Soundtrack", settings_.soundtrack == 0 ? tr("Klasické skladby biomů") : tr("Nové hudební podklady"));
+        if (ui_.dropdown(cx - 120, ry + 2, 120, 18, settings_.soundtrack == 0 ? "Classic" : "New")) {
+            settings_.soundtrack = settings_.soundtrack == 0 ? 1 : 0;
+            saveSettings(settingsPath_, settings_);
+        }
+        endRow();
         v = settings_.soundVolume;
         if (slider("Zvuky", std::to_string((int)std::round(v * 100)) + " %", v)) settings_.soundVolume = v;
         check("Zvuky rozhraní", "Cvaknutí tlačítek", settings_.uiSounds);

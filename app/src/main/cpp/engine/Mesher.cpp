@@ -528,12 +528,26 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                                     ao[i] = kAo[a && b ? 0 : 3 - (a + b + d)];
                                 }
                             }
+                            // The texture stretches over the whole assembled shape of this material in
+                            // the cell, not over the whole cell: a slab built from the bottom layer of
+                            // quarters shows the full picture, and so does a single mini block. A cell
+                            // filled completely looks exactly like the full block, as before.
+                            float slo[3] = {1, 1, 1}, shi[3] = {0, 0, 0};
+                            for (int q2 = 0; q2 < 8; ++q2) {
+                                if (!((quarters->mask >> q2) & 1) || quarters->id[q2] != qid) continue;
+                                const Box b2 = quarterBox(q2);
+                                slo[0] = std::min(slo[0], b2.x0), slo[1] = std::min(slo[1], b2.y0), slo[2] = std::min(slo[2], b2.z0);
+                                shi[0] = std::max(shi[0], b2.x1), shi[1] = std::max(shi[1], b2.y1), shi[2] = std::max(shi[2], b2.z1);
+                            }
                             Vertex vq[4];
                             for (int i = 0; i < 4; ++i) {
                                 const float* c = fd.corners[i];
                                 float pp[3];
                                 for (int k = 0; k < 3; ++k) pp[k] = c[k] > 0.5f ? hi[k] : lo[k];
-                                float u = axis == 0 ? pp[2] : pp[0], v = axis == 1 ? pp[2] : 1 - std::min(pp[1], 1.0f);
+                                float np[3];
+                                for (int k = 0; k < 3; ++k)
+                                    np[k] = shi[k] > slo[k] ? (pp[k] - slo[k]) / (shi[k] - slo[k]) : pp[k];
+                                float u = axis == 0 ? np[2] : np[0], v = axis == 1 ? np[2] : 1 - std::min(np[1], 1.0f);
                                 if (f == 2 || f == 5) u = 1 - u;  // north and west faces are seen mirrored
                                 vq[i] = {wx + pp[0], y + pp[1], wz + pp[2], tu + u * kTile, tv + v * kTile,
                                          light * ao[i], block * (0.4f + 0.6f * ao[i])};
@@ -547,6 +561,15 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                     // Doors, trapdoors, fences, chests, cactus: a few textured boxes.
                     Box boxes[10];
                     const int count = blockBoxes(world, wx, y, wz, id, false, boxes);
+                    // Stairs and slabs show the full texture over the whole shape (a slab's side is not
+                    // just the bottom half of the picture), like a shape assembled from quarter blocks.
+                    const bool shapeTexture = isStairs(id) || isSlab(id);
+                    float blo[3] = {1, 1, 1}, bhi[3] = {0, 0, 0};
+                    if (shapeTexture)
+                        for (int b = 0; b < count; ++b) {
+                            blo[0] = std::min(blo[0], boxes[b].x0), blo[1] = std::min(blo[1], boxes[b].y0), blo[2] = std::min(blo[2], boxes[b].z0);
+                            bhi[0] = std::max(bhi[0], boxes[b].x1), bhi[1] = std::max(bhi[1], boxes[b].y1), bhi[2] = std::max(bhi[2], boxes[b].z1);
+                        }
                     for (int b = 0; b < count; ++b) {
                         const Box& bx = boxes[b];
                         const float lo[3] = {bx.x0, bx.y0, bx.z0}, hi[3] = {bx.x1, bx.y1, bx.z1};
@@ -555,7 +578,10 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                             const int axis = fd.dx ? 0 : fd.dy ? 1 : 2, dir = fd.dx + fd.dy + fd.dz;
                             const bool onEdge = dir > 0 ? hi[axis] >= 0.999f : lo[axis] <= 0.001f;
                             ItemId nb = n.get(x + fd.dx, y + fd.dy, z + fd.dz);
-                            if (onEdge && isOpaque(nb)) continue;
+                            // A cell of quarter blocks must not hide a shaped block's face (stairs and
+                            // slabs next to mini blocks lost their faces and looked invisible): the
+                            // cell's base block is opaque even where no quarter touches this face.
+                            if (onEdge && isOpaque(nb) && !n.hasQuarters(x + fd.dx, y + fd.dy, z + fd.dz)) continue;
                             float light = nether ? fd.shade * 0.7f
                                                  : fd.shade * (onEdge ? sky.at(x + fd.dx, y + fd.dy, z + fd.dz) : sky.at(x, y, z));
                             float block = isEmissive(id) ? 1.0f
@@ -602,6 +628,9 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                                 // standing torch's: map the box back to the middle of the tile (it showed the
                                 // empty edge of the tile, so the torch looked like a flat plate).
                                 float tp[3] = {p[0], p[1], p[2]};
+                                if (shapeTexture)
+                                    for (int k = 0; k < 3; ++k)
+                                        if (bhi[k] > blo[k]) tp[k] = (tp[k] - blo[k]) / (bhi[k] - blo[k]);
                                 if (isTorch(id) && id != TORCH) tp[0] += 7 / 16.0f - bx.x0, tp[2] += 7 / 16.0f - bx.z0, tp[1] -= 3 / 16.0f;
                                 if (pairDx && tile != T_CHEST_FRONT_L && tile != T_CHEST_FRONT_R) tp[0] = (tp[0] + (pairDx < 0)) / 2;
                                 if (pairDz && tile != T_CHEST_FRONT_L && tile != T_CHEST_FRONT_R) tp[2] = (tp[2] + (pairDz < 0)) / 2;

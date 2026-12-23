@@ -604,6 +604,7 @@ private:
     float musicGap_ = 0;       // silence before the next game track
     float musicMul_ = 1;       // 2.6.0: the fade between songs (0 silent .. 1 full)
     bool musicEnded_ = false;
+    int musicSoundtrack_ = -1;  // the soundtrack choice the playing track belongs to (-1: none yet)
     // Developer login
     std::string devLoginName_;
     std::string bugTitle_;

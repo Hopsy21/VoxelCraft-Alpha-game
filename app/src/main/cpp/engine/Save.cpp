@@ -396,6 +396,7 @@ Settings loadSettings(const std::string& path) {
     s.shadersAutoOff = num(kv, "shadersAutoOff", 0) != 0;
     s.shaderGuard = (int)num(kv, "shaderGuard", 0);
     s.musicVolume = std::clamp(num(kv, "musicVolume", s.musicVolume), 0.0f, 1.0f);
+    s.soundtrack = std::clamp((int)num(kv, "soundtrack", 1), 0, 1);
     s.soundVolume = std::clamp(num(kv, "soundVolume", s.soundVolume), 0.0f, 1.0f);
     s.uiSounds = flag("uiSounds", s.uiSounds);
     if (auto it = kv.find("language"); it != kv.end()) s.language = it->second;
@@ -452,7 +453,7 @@ void saveSettings(const std::string& path, const Settings& s) {
       << "\nvibrate=" << s.vibrate << "\nlefty=" << s.lefty << "\nbuttonScale=" << s.buttonScale
       << "\nguiScale=" << s.guiScale << "\nbrightness=" << s.brightness << "\nfov=" << s.fov
       << "\nrenderDistance=" << s.renderDistance << "\nhideGui=" << s.hideGui << "\nclouds=" << s.clouds << "\ncameraMode=" << s.cameraMode
-      << "\nviewBobbing=" << s.viewBobbing << "\nmusicVolume=" << s.musicVolume << "\nsoundVolume=" << s.soundVolume
+      << "\nviewBobbing=" << s.viewBobbing << "\nmusicVolume=" << s.musicVolume << "\nsoundtrack=" << s.soundtrack << "\nsoundVolume=" << s.soundVolume
       << "\nuiSounds=" << s.uiSounds << "\nlanguage=" << s.language << "\nshowMap=" << s.showMap << "\ncrosshair=" << s.crosshair << "\ngraphics=" << (int)s.graphics << "\nshadows=" << s.shadows << "\nwaves=" << s.waves << "\nbatterySaver=" << s.batterySaver << "\nweakDevice=" << s.weakDevice << "\nperfTier=" << s.perfTier << "\nshadersAutoOff=" << (s.shadersAutoOff ? 1 : 0) << "\nshaderGuard=" << s.shaderGuard
       << "\ndevGodMode=" << s.devGodMode << "\ndevFly=" << s.devFly << "\ndevInstantMine=" << s.devInstantMine
       << "\ndevDebug=" << s.devDebug << "\ndevNoclip=" << s.devNoclip << "\ndevSpeed=" << s.devSpeed

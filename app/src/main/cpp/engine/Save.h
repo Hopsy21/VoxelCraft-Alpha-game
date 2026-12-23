@@ -116,6 +116,7 @@ struct Settings {
     int shaderGuard = 0;          // 2.7.1: 1 once the too-eager switch-off of 2.7.0 was undone  // 2.7.0: the shaders were switched off by themselves because the device could not keep up
     // Audio
     float musicVolume = 0.6f;
+    int soundtrack = 1;       // 0 Classic (the biome themes), 1 New (the music beds)
     float soundVolume = 0.8f;
     bool uiSounds = true;
     // Language code: en (main), cs, es, ru, de
