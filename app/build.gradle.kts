@@ -16,8 +16,11 @@ android {
         // Test builds (test-build.yml sets VC_TEST_VERSION): own app id ".imgmine" so they sit beside the real game
         // with separate worlds, and a rising versionCode so each test APK updates over the one before.
         // 3.5.0: the tester edition has an id of its own, so no suffix here any more.
+        // 3.1.0: the base moves from 9000 to 9300. Test builds already installed on the phone (9316, 9317)
+        // sit above 9000 + run_number, so a CI build could not install over them
+        // (INSTALL_FAILED_VERSION_DOWNGRADE). The base keeps every future CI build above those numbers.
         System.getenv("VC_TEST_VERSION")?.let { v ->
-            versionCode = 9000 + v.toInt()
+            versionCode = 9300 + v.toInt()
         }
     }
 
