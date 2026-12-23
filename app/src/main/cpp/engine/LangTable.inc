@@ -2577,6 +2577,8 @@
 {"Simple live portal view (test)", "Portál: jednoduchý živý pohled (zkušební)", "Vista de portal simple (prueba)", "Простой живой вид портала (тест)", "Einfache Live-Portalansicht (Test)"},
 {"A smaller, slower-updating picture in the portal for weak devices", "Menší a pomalejší obraz v portálu pro slabá zařízení", "Una imagen más pequeña y de actualización lenta en el portal para dispositivos débiles", "Меньшая и реже обновляемая картинка в портале для слабых устройств", "Kleineres, seltener aktualisiertes Bild im Portal für schwache Geräte"},
 {"Fast leaves", "Rychlé listí", "Hojas rápidas", "Быстрая листва", "Schnelle Blätter"},
+{"Block debris", "Třísky z bloků", "Escombros de bloques", "Обломки блоков", "Blocktrümmer"},
+{"A broken block shatters into pieces that fall and vanish", "Rozbitý blok se rozpadne na kousky, které spadnou a zmizí", "Un bloque roto se rompe en trozos que caen y desaparecen", "Разбитый блок рассыпается на куски, которые падают и исчезают", "Ein zerbrochener Block zersplittert in Stücke, die fallen und verschwinden"},
 {"Testing new features", "Testování novinek", "Probar novedades", "Тест новинок", "Neues testen"},
 {"Testing new features", "Testování nových funkcí", "Probar funciones nuevas", "Тест новых функций", "Neue Funktionen testen"},
 {"Trial features - they may still change.", "Zkušební funkce - mohou se ještě měnit.", "Funciones de prueba: aún pueden cambiar.", "Пробные функции - они ещё могут измениться.", "Testfunktionen - sie können sich noch ändern."},
