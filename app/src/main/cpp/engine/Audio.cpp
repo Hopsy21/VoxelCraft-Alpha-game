@@ -196,7 +196,7 @@ Sound synthesizedKind(Sound s) {
         case Sound::Deny: return Sound::Click;
         case Sound::Punch: return Sound::Grunt;
         case Sound::WaterIn: return Sound::Splash;
-        case Sound::ChestClose: return Sound::Chest;
+        case Sound::ChestClose: return Sound::Place;  // straight to Place: synthesizedKind is one pass
         case Sound::StepGrass: case Sound::StepDirt: case Sound::StepLeaves: case Sound::StepGlass: return Sound::Step;
         case Sound::DigGrass: case Sound::DigSand: case Sound::DigSnow: case Sound::DigStone: return Sound::Dig;
         case Sound::PlaceGrass: case Sound::PlaceDirt: case Sound::PlaceSand: case Sound::PlaceGravel:
