@@ -151,25 +151,12 @@ public:
 
 private:
     float meshFocusX_ = 0, meshFocusZ_ = 0;
-    // 3.1.0 performance: what the GPU gets for a chunk. 16 bytes instead of 28: the position is a
-    // 1/64-block offset from the chunk's own corner (1/64 keeps every 1/16 and 1/8 block shape exact),
-    // uv and light are 16-bit, and the glow/wave/burn value stays a float so its encoding is untouched.
-    struct ChunkVertex {
-        int16_t x, y, z;  // 1/64 block, relative to the chunk origin
-        uint16_t u, v;    // 0..65535 -> 0..1
-        uint16_t light;   // 0..65535 -> 0..1
-        float block;      // glow + wave kind + burn state, exactly as in the float vertex
-    };
-
-    static_assert(sizeof(ChunkVertex) == 16, "the chunk vertex must stay 16 bytes");
-
     struct GpuMesh {
-        Vec3 origin;  // the chunk's corner: the shader adds it back to the packed positions
         GLuint vao[3] = {}, vbo[3] = {}, ibo[3] = {};
         GLsizei count[3] = {};   // index count, 0 solid, 1 see-through, 2 portal blocks
         GLsizei vcount[3] = {};  // vertices after the repeated corners were merged (statistics)
     };
-    void uploadPart(GpuMesh& m, int part, const std::vector<Vertex>& verts, int cx, int cz);
+    void uploadPart(GpuMesh& m, int part, const std::vector<Vertex>& verts);
     void freeMesh(GpuMesh& m);
     // Streams triangles with the world shader into the last drawWorld scene.
     void drawDynamic(const std::vector<Vertex>& verts, GLuint texture, const Mat4* mvp = nullptr);
@@ -187,9 +174,6 @@ private:
     Stats stats_;
     GLint uShadowLightMvp_ = -1, uShadowWave_ = -1, uShadowWaveTime_ = -1;
     GLint uLightMvp_ = -1, uWave_ = -1, uWaveTime_ = -1, uShadowStrength_ = -1;
-    // 3.1.0: chunk vertices arrive packed, so the vertex shader scales and offsets them. Dynamic
-    // geometry (particles, models, hand, sky) sets 1 and 0 and is unaffected.
-    GLint uPosScale_ = -1, uPosOffset_ = -1, uShadowPosScale_ = -1, uShadowPosOffset_ = -1;
     Vec3 sunDir_{0, 1, 0};
     float sunStrength_ = 0;
     bool shadows_ = true, waves_ = true;

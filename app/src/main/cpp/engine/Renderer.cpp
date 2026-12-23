@@ -18,9 +18,6 @@ namespace vc {
 
 namespace {
 
-// 3.1.0: packed chunk positions are 1/64 of a block away from the chunk's corner.
-constexpr float kChunkVertexScale = 1.0f / 64.0f;
-
 const char* kWorldVs = R"(#version 300 es
 layout(location = 0) in vec3 a_pos;
 layout(location = 1) in vec2 a_uv;
@@ -31,9 +28,6 @@ uniform mat4 u_lightMvp;
 uniform vec3 u_cam;
 uniform float u_wave;
 uniform float u_waveTime;
-// 3.1.0: chunk vertices are packed (1/64 block, relative to the chunk corner); dynamic geometry sets 1 and 0.
-uniform vec3 u_posScale;
-uniform vec3 u_posOffset;
 out vec2 v_uv;
 out float v_light;
 out float v_dist;
@@ -47,7 +41,7 @@ void main() {
     float kindAll = floor(a_block * 0.5);
     float burn = floor(kindAll * 0.25);  // 4.0.0: + 4 burnt, + 8 burning inside, + 12 ash
     float kind = kindAll - 4.0 * burn;
-    vec3 p = a_pos * u_posScale + u_posOffset;
+    vec3 p = a_pos;
     if (u_wave > 0.0 && kind > 0.5) {
         float ph = u_waveTime * 1.7 + p.x * 0.55 + p.z * 0.45 + p.y * 0.3;
         if (kind < 1.5) {
@@ -76,12 +70,10 @@ layout(location = 3) in float a_block;
 uniform mat4 u_lightMvp;
 uniform float u_wave;
 uniform float u_waveTime;
-uniform vec3 u_posScale;
-uniform vec3 u_posOffset;
 out vec2 v_uv;
 void main() {
     float kind = floor(a_block * 0.5);
-    vec3 p = a_pos * u_posScale + u_posOffset;
+    vec3 p = a_pos;
     if (u_wave > 0.0 && kind > 0.5 && kind < 1.5) {
         float ph = u_waveTime * 1.7 + p.x * 0.55 + p.z * 0.45 + p.y * 0.3;
         p.x += sin(ph) * 0.045 * u_wave;
@@ -220,8 +212,6 @@ bool Renderer::setShader(GraphicsMode mode, const ShaderProfile& profile) {
     uLightMvp_ = glGetUniformLocation(worldProg_, "u_lightMvp");
     uWave_ = glGetUniformLocation(worldProg_, "u_wave");
     uWaveTime_ = glGetUniformLocation(worldProg_, "u_waveTime");
-    uPosScale_ = glGetUniformLocation(worldProg_, "u_posScale");
-    uPosOffset_ = glGetUniformLocation(worldProg_, "u_posOffset");
     uShadowStrength_ = glGetUniformLocation(worldProg_, "u_shadowStrength");
     uHandLight_ = glGetUniformLocation(worldProg_, "u_handLight");
     glUniform4f(uHandLight_, 0, 0, 0, 0);
@@ -240,8 +230,6 @@ bool Renderer::init() {
         uShadowLightMvp_ = glGetUniformLocation(shadowProg_, "u_lightMvp");
         uShadowWave_ = glGetUniformLocation(shadowProg_, "u_wave");
         uShadowWaveTime_ = glGetUniformLocation(shadowProg_, "u_waveTime");
-        uShadowPosScale_ = glGetUniformLocation(shadowProg_, "u_posScale");
-        uShadowPosOffset_ = glGetUniformLocation(shadowProg_, "u_posOffset");
         uShadowAlphaTest_ = glGetUniformLocation(shadowProg_, "u_alphaTest");
         glUseProgram(shadowProg_);
         glUniform1i(glGetUniformLocation(shadowProg_, "u_atlas"), 0);
@@ -332,10 +320,7 @@ void Renderer::updateAtlasTile(int tile, const uint8_t* rgba16) {
     glTexSubImage2D(GL_TEXTURE_2D, 0, (tile % kAtlasCols) * t, (tile / kAtlasCols) * t, t, t, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
 }
 
-void Renderer::uploadPart(GpuMesh& m, int part, const std::vector<Vertex>& verts, int cx, int cz) {
-    // 3.1.0 performance: the chunk's own corner is the origin, so a position fits in 16 bits at 1/64 block.
-    const float ox = (float)(cx * kChunkSize), oz = (float)(cz * kChunkSize);
-    m.origin = Vec3(ox, 0.0f, oz);
+void Renderer::uploadPart(GpuMesh& m, int part, const std::vector<Vertex>& verts) {
     if (!m.vao[part]) {
         glGenVertexArrays(1, &m.vao[part]);
         glGenBuffers(1, &m.vbo[part]);
@@ -343,50 +328,43 @@ void Renderer::uploadPart(GpuMesh& m, int part, const std::vector<Vertex>& verts
         glBindVertexArray(m.vao[part]);
         glBindBuffer(GL_ARRAY_BUFFER, m.vbo[part]);
         glEnableVertexAttribArray(0);
-        glVertexAttribPointer(0, 3, GL_SHORT, GL_FALSE, sizeof(ChunkVertex), (void*)offsetof(ChunkVertex, x));
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, x));
         glEnableVertexAttribArray(1);
-        glVertexAttribPointer(1, 2, GL_UNSIGNED_SHORT, GL_TRUE, sizeof(ChunkVertex), (void*)offsetof(ChunkVertex, u));
+        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, u));
         glEnableVertexAttribArray(2);
-        glVertexAttribPointer(2, 1, GL_UNSIGNED_SHORT, GL_TRUE, sizeof(ChunkVertex), (void*)offsetof(ChunkVertex, light));
+        glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, light));
         glEnableVertexAttribArray(3);
-        glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(ChunkVertex), (void*)offsetof(ChunkVertex, block));
+        glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, block));
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.ibo[part]);
     }
-    // 3.1.0 performance: the mesher writes every quad as six 28-byte vertices. Here they become packed
-    // 16-byte vertices, and identical corners are merged with an index buffer pointing at them: four
-    // vertices per face instead of six, 16 bytes instead of 28. The same triangles and the same look.
-    std::vector<ChunkVertex> packed;
+    // 3.1.0 performance: the mesher writes every quad as six vertices (two triangles, nothing shared), so
+    // each corner of a face reaches the GPU twice and the vertex shader runs six times per face. Here the
+    // identical corners are merged and an index buffer points at them: four vertices per face instead of
+    // six, a third less vertex data and a third fewer vertex shader runs, with the same triangles and the
+    // same look. The bytes of a vertex are compared, so two corners only merge when they really are equal.
+    std::vector<Vertex> packed;
     std::vector<uint32_t> indices;
     packed.reserve(verts.size());
     indices.reserve(verts.size());
     std::unordered_map<uint64_t, uint32_t> seen;
     seen.reserve(verts.size() / 2 + 16);
-    auto clamp01 = [](float v) { return v < 0 ? 0.0f : v > 1.0f ? 1.0f : v; };
     for (const Vertex& v : verts) {
-        ChunkVertex pv;
-        pv.x = (int16_t)std::lround((v.x - ox) * 64.0f);
-        pv.y = (int16_t)std::lround(v.y * 64.0f);
-        pv.z = (int16_t)std::lround((v.z - oz) * 64.0f);
-        pv.u = (uint16_t)std::lround(clamp01(v.u) * 65535.0f);
-        pv.v = (uint16_t)std::lround(clamp01(v.v) * 65535.0f);
-        pv.light = (uint16_t)std::lround(clamp01(v.light) * 65535.0f);
-        pv.block = v.block;
-        const uint8_t* b = reinterpret_cast<const uint8_t*>(&pv);
+        const uint8_t* b = reinterpret_cast<const uint8_t*>(&v);
         uint64_t h = 1469598103934665603ull;
-        for (size_t i = 0; i < sizeof(ChunkVertex); ++i) h = (h ^ b[i]) * 1099511628211ull;
+        for (size_t i = 0; i < sizeof(Vertex); ++i) h = (h ^ b[i]) * 1099511628211ull;
         uint32_t index = 0;
         auto it = seen.find(h);
-        if (it != seen.end() && std::memcmp(&packed[it->second], &pv, sizeof(ChunkVertex)) == 0) {
+        if (it != seen.end() && std::memcmp(&packed[it->second], &v, sizeof(Vertex)) == 0) {
             index = it->second;
         } else {
             index = (uint32_t)packed.size();
-            packed.push_back(pv);
+            packed.push_back(v);
             if (it == seen.end()) seen.emplace(h, index);
         }
         indices.push_back(index);
     }
     glBindBuffer(GL_ARRAY_BUFFER, m.vbo[part]);
-    glBufferData(GL_ARRAY_BUFFER, packed.size() * sizeof(ChunkVertex), packed.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, packed.size() * sizeof(Vertex), packed.data(), GL_STATIC_DRAW);
     glBindVertexArray(m.vao[part]);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.ibo[part]);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(uint32_t), indices.data(), GL_STATIC_DRAW);
@@ -427,9 +405,9 @@ int Renderer::updateMeshes(World& world, int budget) {
         auto& chunk = kv->second;
         buildChunkMesh(world, *chunk, scratch_);
         GpuMesh& m = meshes_[key];
-        uploadPart(m, 0, scratch_.opaque, chunk->cx, chunk->cz);
-        uploadPart(m, 1, scratch_.translucent, chunk->cx, chunk->cz);
-        uploadPart(m, 2, scratch_.portal, chunk->cx, chunk->cz);
+        uploadPart(m, 0, scratch_.opaque);
+        uploadPart(m, 1, scratch_.translucent);
+        uploadPart(m, 2, scratch_.portal);
         chunk->dirty = false;
         ++built;
     }
@@ -459,9 +437,9 @@ int Renderer::updateMeshesAsync(World& world, int maxUploads, int maxInflight) {
         Chunk* c = world.getChunk(cx, cz);
         if (!c || c->uid != r.chunkUid) continue;  // unloaded (or replaced) while it was being built
         GpuMesh& m = meshes_[r.key];
-        uploadPart(m, 0, r.mesh.opaque, cx, cz);
-        uploadPart(m, 1, r.mesh.translucent, cx, cz);
-        uploadPart(m, 2, r.mesh.portal, cx, cz);
+        uploadPart(m, 0, r.mesh.opaque);
+        uploadPart(m, 1, r.mesh.translucent);
+        uploadPart(m, 2, r.mesh.portal);
         if (c->dirty.rev == r.rev) c->dirty.value = false;  // touched again while it was built: stays dirty, builds again
         ++uploaded;
     }
@@ -489,9 +467,9 @@ int Renderer::updateMeshesAsync(World& world, int maxUploads, int maxInflight) {
                 // Could not be handed over (a lot of liquid in motion): build this one right here, as before.
                 buildChunkMesh(world, *cd.chunk, scratch_);
                 GpuMesh& m = meshes_[key];
-                uploadPart(m, 0, scratch_.opaque, cd.chunk->cx, cd.chunk->cz);
-                uploadPart(m, 1, scratch_.translucent, cd.chunk->cx, cd.chunk->cz);
-                uploadPart(m, 2, scratch_.portal, cd.chunk->cx, cd.chunk->cz);
+                uploadPart(m, 0, scratch_.opaque);
+                uploadPart(m, 1, scratch_.translucent);
+                uploadPart(m, 2, scratch_.portal);
                 cd.chunk->dirty = false;
                 break;
             }
@@ -599,8 +577,6 @@ void Renderer::drawDynamic(const std::vector<Vertex>& verts, GLuint texture, con
         glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, block));
     }
     glUseProgram(worldProg_);
-    glUniform3f(uPosScale_, 1, 1, 1);
-    glUniform3f(uPosOffset_, 0, 0, 0);
     glUniformMatrix4fv(uMvp_, 1, GL_FALSE, mvp ? mvp->m : lastMvp_.m);
     glUniform1f(uAlpha_, 1.0f);  // alpha-tested: transparent pixels are skipped
     glActiveTexture(GL_TEXTURE0);
@@ -661,8 +637,6 @@ void Renderer::drawShadowMap(const Mat4& lightMvp, const Vec3& centre, float wav
     glViewport(0, 0, kShadowSize, kShadowSize);
     glClear(GL_DEPTH_BUFFER_BIT);
     glUseProgram(shadowProg_);
-    glUniform3f(uShadowPosScale_, 1, 1, 1);
-    glUniform3f(uShadowPosOffset_, 0, 0, 0);
     glUniformMatrix4fv(uShadowLightMvp_, 1, GL_FALSE, lightMvp.m);
     glUniform1f(uShadowWave_, wave);
     glUniform1f(uShadowWaveTime_, shaderTime_);
@@ -703,20 +677,16 @@ void Renderer::drawShadowMap(const Mat4& lightMvp, const Vec3& centre, float wav
         }
         if (outside) continue;
         glBindVertexArray(m.vao[0]);
-        glUniform3f(uShadowPosScale_, kChunkVertexScale, kChunkVertexScale, kChunkVertexScale);
-        glUniform3f(uShadowPosOffset_, m.origin.x, m.origin.y, m.origin.z);
         glDrawElements(GL_TRIANGLES, m.count[0], GL_UNSIGNED_INT, 0);
         ++stats_.shadowDraws;
         stats_.tris += m.count[0] / 3;
         stats_.verts += m.vcount[0];
-        stats_.bytes += (long long)m.vcount[0] * (long long)sizeof(ChunkVertex);
+        stats_.bytes += (long long)m.vcount[0] * (long long)sizeof(Vertex);
     }
     if (!casters_.empty()) {
         // Players and mobs: their skins have see-through parts, so no alpha test.
         glUniform1f(uShadowAlphaTest_, 0);
         glUniform1f(uShadowWave_, 0);
-        glUniform3f(uShadowPosScale_, 1, 1, 1);
-        glUniform3f(uShadowPosOffset_, 0, 0, 0);
         streamDraw(casters_);
         glDisable(GL_CULL_FACE);  // streamDraw turns it back on
     }
@@ -882,8 +852,6 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
     }
 
     glUseProgram(worldProg_);
-    glUniform3f(uPosScale_, 1, 1, 1);
-    glUniform3f(uPosOffset_, 0, 0, 0);
     glUniform1f(uWave_, wave);
     glUniform1f(uWaveTime_, shaderTime_);
     glUniform1f(uShadowStrength_, shadows ? sunStrength_ : 0.0f);
@@ -970,17 +938,13 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
     for (const GpuMesh* m : visible)
         if (m->count[0]) {
             glBindVertexArray(m->vao[0]);
-            glUniform3f(uPosScale_, kChunkVertexScale, kChunkVertexScale, kChunkVertexScale);
-            glUniform3f(uPosOffset_, m->origin.x, m->origin.y, m->origin.z);
             glDrawElements(GL_TRIANGLES, m->count[0], GL_UNSIGNED_INT, 0);
             ++stats_.drawCalls;
             stats_.tris += m->count[0] / 3;
             stats_.verts += m->vcount[0];
-            stats_.bytes += (long long)m->vcount[0] * (long long)sizeof(ChunkVertex);
+            stats_.bytes += (long long)m->vcount[0] * (long long)sizeof(Vertex);
         }
 
-    glUniform3f(uPosScale_, 1, 1, 1);
-    glUniform3f(uPosOffset_, 0, 0, 0);
     if (openSky && !skyClouds_.empty()) {
         // Clouds fade with distance like the terrain, never with the sky behind them.
         glUniform2f(uFogRange_, fogStart * 1.6f, fogEnd * 1.9f);
@@ -999,13 +963,11 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
     for (const GpuMesh* m : visible)
         if (m->count[1]) {
             glBindVertexArray(m->vao[1]);
-            glUniform3f(uPosScale_, kChunkVertexScale, kChunkVertexScale, kChunkVertexScale);
-            glUniform3f(uPosOffset_, m->origin.x, m->origin.y, m->origin.z);
             glDrawElements(GL_TRIANGLES, m->count[1], GL_UNSIGNED_INT, 0);
             ++stats_.drawCalls;
             stats_.tris += m->count[1] / 3;
             stats_.verts += m->vcount[1];
-            stats_.bytes += (long long)m->vcount[1] * (long long)sizeof(ChunkVertex);
+            stats_.bytes += (long long)m->vcount[1] * (long long)sizeof(Vertex);
         }
     if (!farPass_) {
         // The portal blocks (the far side's own are never drawn in the picture: the camera stands in one).
@@ -1014,17 +976,13 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
             const GpuMesh* m = visible[i];
             if (!m->count[2] || (hide > 0 && visibleHoriz[i] <= hide)) continue;
             glBindVertexArray(m->vao[2]);
-            glUniform3f(uPosScale_, kChunkVertexScale, kChunkVertexScale, kChunkVertexScale);
-            glUniform3f(uPosOffset_, m->origin.x, m->origin.y, m->origin.z);
             glDrawElements(GL_TRIANGLES, m->count[2], GL_UNSIGNED_INT, 0);
             ++stats_.drawCalls;
             stats_.tris += m->count[2] / 3;
             stats_.verts += m->vcount[2];
-            stats_.bytes += (long long)m->vcount[2] * (long long)sizeof(ChunkVertex);
+            stats_.bytes += (long long)m->vcount[2] * (long long)sizeof(Vertex);
         }
     }
-    glUniform3f(uPosScale_, 1, 1, 1);
-    glUniform3f(uPosOffset_, 0, 0, 0);
     glEnable(GL_CULL_FACE);
     glDepthMask(GL_TRUE);
 
@@ -1157,9 +1115,9 @@ void main() { oColor = vec4(texture(uTex, gl_FragCoord.xy / uScreen).rgb, 1.0); 
 void Renderer::uploadFarMesh(int cx, int cz, const ChunkMesh& mesh) {
     farDirty_ = true;
     GpuMesh& m = meshes2_[((int64_t)cx << 32) | (uint32_t)cz];
-    uploadPart(m, 0, mesh.opaque, cx, cz);
-    uploadPart(m, 1, mesh.translucent, cx, cz);
-    uploadPart(m, 2, mesh.portal, cx, cz);
+    uploadPart(m, 0, mesh.opaque);
+    uploadPart(m, 1, mesh.translucent);
+    uploadPart(m, 2, mesh.portal);
     glBindVertexArray(0);
 }
 
