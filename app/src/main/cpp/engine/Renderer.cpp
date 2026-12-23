@@ -324,6 +324,7 @@ void Renderer::uploadPart(GpuMesh& m, int part, const std::vector<Vertex>& verts
     if (!m.vao[part]) {
         glGenVertexArrays(1, &m.vao[part]);
         glGenBuffers(1, &m.vbo[part]);
+        glGenBuffers(1, &m.ibo[part]);
         glBindVertexArray(m.vao[part]);
         glBindBuffer(GL_ARRAY_BUFFER, m.vbo[part]);
         glEnableVertexAttribArray(0);
@@ -334,16 +335,50 @@ void Renderer::uploadPart(GpuMesh& m, int part, const std::vector<Vertex>& verts
         glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, light));
         glEnableVertexAttribArray(3);
         glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, block));
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.ibo[part]);
+    }
+    // 3.1.0 performance: the mesher writes every quad as six vertices (two triangles, nothing shared), so
+    // each corner of a face reaches the GPU twice and the vertex shader runs six times per face. Here the
+    // identical corners are merged and an index buffer points at them: four vertices per face instead of
+    // six, a third less vertex data and a third fewer vertex shader runs, with the same triangles and the
+    // same look. The bytes of a vertex are compared, so two corners only merge when they really are equal.
+    std::vector<Vertex> packed;
+    std::vector<uint32_t> indices;
+    packed.reserve(verts.size());
+    indices.reserve(verts.size());
+    std::unordered_map<uint64_t, uint32_t> seen;
+    seen.reserve(verts.size() / 2 + 16);
+    for (const Vertex& v : verts) {
+        const uint8_t* b = reinterpret_cast<const uint8_t*>(&v);
+        uint64_t h = 1469598103934665603ull;
+        for (size_t i = 0; i < sizeof(Vertex); ++i) h = (h ^ b[i]) * 1099511628211ull;
+        uint32_t index = 0;
+        auto it = seen.find(h);
+        if (it != seen.end() && std::memcmp(&packed[it->second], &v, sizeof(Vertex)) == 0) {
+            index = it->second;
+        } else {
+            index = (uint32_t)packed.size();
+            packed.push_back(v);
+            if (it == seen.end()) seen.emplace(h, index);
+        }
+        indices.push_back(index);
     }
     glBindBuffer(GL_ARRAY_BUFFER, m.vbo[part]);
-    glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(Vertex), verts.data(), GL_STATIC_DRAW);
-    m.count[part] = (GLsizei)verts.size();
+    glBufferData(GL_ARRAY_BUFFER, packed.size() * sizeof(Vertex), packed.data(), GL_STATIC_DRAW);
+    glBindVertexArray(m.vao[part]);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.ibo[part]);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(uint32_t), indices.data(), GL_STATIC_DRAW);
+    glBindVertexArray(0);
+    m.count[part] = (GLsizei)indices.size();
+    m.vcount[part] = (GLsizei)packed.size();
+    shadowValid_ = false;  // the shadow map was built from the old mesh
 }
 
 void Renderer::freeMesh(GpuMesh& m) {
     for (int i = 0; i < 3; ++i) {
         if (m.vao[i]) glDeleteVertexArrays(1, &m.vao[i]);
         if (m.vbo[i]) glDeleteBuffers(1, &m.vbo[i]);
+        if (m.ibo[i]) glDeleteBuffers(1, &m.ibo[i]);
     }
     m = {};
 }
@@ -446,6 +481,7 @@ int Renderer::updateMeshesAsync(World& world, int maxUploads, int maxInflight) {
 
 void Renderer::clearMeshes() {
     cancelAsync();
+    shadowValid_ = false;
     for (auto& [k, m] : meshes_) freeMesh(m);
     meshes_.clear();
 }
@@ -611,13 +647,41 @@ void Renderer::drawShadowMap(const Mat4& lightMvp, const Vec3& centre, float wav
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(2.0f, 4.0f);
     const float reach = kShadowRadius * 1.5f + 16;
+    // 3.1.0 performance: the light's own box as six planes. The old pass drew every chunk within 76 blocks
+    // in all directions, which was more geometry than the visible world: chunks behind the player, below
+    // the ground and outside the box all went through the depth pass for nothing.
+    float lp[6][4];
+    {
+        const float* q = lightMvp.m;
+        for (int r = 0; r < 4; ++r) {
+            lp[0][r] = q[3 + 4 * r] + q[0 + 4 * r];
+            lp[1][r] = q[3 + 4 * r] - q[0 + 4 * r];
+            lp[2][r] = q[3 + 4 * r] + q[1 + 4 * r];
+            lp[3][r] = q[3 + 4 * r] - q[1 + 4 * r];
+            lp[4][r] = q[3 + 4 * r] + q[2 + 4 * r];
+            lp[5][r] = q[3 + 4 * r] - q[2 + 4 * r];
+        }
+    }
     for (auto& [key, m] : meshes_) {
         const int cx = (int)(key >> 32), cz = (int32_t)(uint32_t)key;
         const float dx = cx * kChunkSize + 8.0f - centre.x, dz = cz * kChunkSize + 8.0f - centre.z;
-        if (m.count[0] && dx * dx + dz * dz < reach * reach) {
-            glBindVertexArray(m.vao[0]);
-            glDrawArrays(GL_TRIANGLES, 0, m.count[0]);
+        if (!m.count[0] || dx * dx + dz * dz >= reach * reach) continue;
+        const float x0 = cx * kChunkSize - 1.0f, x1 = x0 + kChunkSize + 2.0f;
+        const float z0 = cz * kChunkSize - 1.0f, z1 = z0 + kChunkSize + 2.0f;
+        const float y0 = -1.0f, y1 = (float)kChunkHeight + 1.0f;
+        bool outside = false;
+        for (int i = 0; i < 6 && !outside; ++i) {
+            const float* a = lp[i];
+            const float px = a[0] >= 0 ? x1 : x0, py = a[1] >= 0 ? y1 : y0, pz = a[2] >= 0 ? z1 : z0;
+            outside = a[0] * px + a[1] * py + a[2] * pz + a[3] < 0;
         }
+        if (outside) continue;
+        glBindVertexArray(m.vao[0]);
+        glDrawElements(GL_TRIANGLES, m.count[0], GL_UNSIGNED_INT, 0);
+        ++stats_.shadowDraws;
+        stats_.tris += m.count[0] / 3;
+        stats_.verts += m.vcount[0];
+        stats_.bytes += (long long)m.vcount[0] * (long long)sizeof(Vertex);
     }
     if (!casters_.empty()) {
         // Players and mobs: their skins have see-through parts, so no alpha test.
@@ -768,11 +832,23 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
     const float wave = std::max(enhanced_ && waves_ ? 1.0f : 0.0f, wind_ > 0.45f ? wind_ : 0.0f) * (1 + wind_ * 2.2f);
     const bool shadows = !farPass_ && enhanced_ && shadows_ && shadowProg_ && dim == Dimension::Overworld && sunStrength_ > 0.02f &&
                          !player.headInWater && !player.headInLava && !player.headInTar;
+    stats_ = Stats{};
+    stats_.shadowsOn = shadows;
+    stats_.shadowSize = shadows ? kShadowSize : 0;
     Mat4 lightMvp = Mat4::identity();
     if (shadows) {
         const Vec3 centre(std::floor(eye.x), std::floor(eye.y), std::floor(eye.z));
-        lightMvp = sunMatrix(centre, sunDir_, kShadowRadius, 96);
-        drawShadowMap(lightMvp, centre, wave);
+        // 3.1.0 performance: the sun moves slowly and the box only follows the player, so a map rebuilt
+        // every other frame is not visible. The matrix of the rebuild is reused, never a fresh one, or the
+        // lookup would be out of step with the picture and the shadows would slide.
+        if (!shadowValid_ || (shadowTick_++ & 1u) == 0u) {
+            lastLightMvp_ = sunMatrix(centre, sunDir_, kShadowRadius, 96);
+            drawShadowMap(lastLightMvp_, centre, wave);
+            shadowValid_ = true;
+        }
+        lightMvp = lastLightMvp_;
+    } else {
+        shadowValid_ = false;
     }
 
     glUseProgram(worldProg_);
@@ -858,10 +934,15 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
     }
 
     glUniform1f(uAlpha_, 1.0f);
+    stats_.chunksVisible = (int)visible.size();
     for (const GpuMesh* m : visible)
         if (m->count[0]) {
             glBindVertexArray(m->vao[0]);
-            glDrawArrays(GL_TRIANGLES, 0, m->count[0]);
+            glDrawElements(GL_TRIANGLES, m->count[0], GL_UNSIGNED_INT, 0);
+            ++stats_.drawCalls;
+            stats_.tris += m->count[0] / 3;
+            stats_.verts += m->vcount[0];
+            stats_.bytes += (long long)m->vcount[0] * (long long)sizeof(Vertex);
         }
 
     if (openSky && !skyClouds_.empty()) {
@@ -882,7 +963,11 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
     for (const GpuMesh* m : visible)
         if (m->count[1]) {
             glBindVertexArray(m->vao[1]);
-            glDrawArrays(GL_TRIANGLES, 0, m->count[1]);
+            glDrawElements(GL_TRIANGLES, m->count[1], GL_UNSIGNED_INT, 0);
+            ++stats_.drawCalls;
+            stats_.tris += m->count[1] / 3;
+            stats_.verts += m->vcount[1];
+            stats_.bytes += (long long)m->vcount[1] * (long long)sizeof(Vertex);
         }
     if (!farPass_) {
         // The portal blocks (the far side's own are never drawn in the picture: the camera stands in one).
@@ -891,7 +976,11 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
             const GpuMesh* m = visible[i];
             if (!m->count[2] || (hide > 0 && visibleHoriz[i] <= hide)) continue;
             glBindVertexArray(m->vao[2]);
-            glDrawArrays(GL_TRIANGLES, 0, m->count[2]);
+            glDrawElements(GL_TRIANGLES, m->count[2], GL_UNSIGNED_INT, 0);
+            ++stats_.drawCalls;
+            stats_.tris += m->count[2] / 3;
+            stats_.verts += m->vcount[2];
+            stats_.bytes += (long long)m->vcount[2] * (long long)sizeof(Vertex);
         }
     }
     glEnable(GL_CULL_FACE);

@@ -5811,6 +5811,14 @@ void Session::render(Renderer& renderer, Ui& ui, const Settings& settings, bool 
     portalView(renderer, settings);
     renderer.drawWorld(camera_, world_->dimension(), target_, breakProgress_, settings.renderDistance * (float)kChunkSize,
                        settings.fov);
+    {
+        const Renderer::Stats& st = renderer.stats();
+        hudDrawCalls_ = st.drawCalls;
+        hudTris_ = st.tris;
+        hudVertexBytes_ = st.bytes;
+        hudShadowDraws_ = st.shadowDraws;
+        hudChunks_ = st.chunksVisible;
+    }
     // 3.0.2 test: the live window picture is no longer drawn on the portal faces (the normal portal blocks show). The
     // tracking and the far-land warm-up stay as they were, so the trip itself is unchanged.
     if (particles_.count()) {
@@ -6832,7 +6840,7 @@ void Session::drawHud(Ui& ui) const {
     if (settings_.devDebug) {
         // Developer overlay, top left below the coordinates.
         const int bx = (int)std::floor(player_.pos.x), by = (int)std::floor(player_.pos.y), bz = (int)std::floor(player_.pos.z);
-        char lines[6][96];
+        char lines[7][96];
         std::snprintf(lines[0], 96, "FPS %.0f  dt %.1f ms", fps_, fps_ > 0 ? 1000 / fps_ : 0);
         std::snprintf(lines[1], 96, "XYZ %.2f %.2f %.2f", player_.pos.x, player_.pos.y, player_.pos.z);
         std::snprintf(lines[2], 96, "Chunk %d %d  in chunk %d %d", floorDiv(bx, kChunkSize), floorDiv(bz, kChunkSize),
@@ -6842,6 +6850,10 @@ void Session::drawHud(Ui& ui) const {
         std::snprintf(lines[4], 96, "Block below %s  sky %d", itemKey(world_->getBlock(bx, by - 1, bz)), world_->skyHeight(bx, bz));
         std::snprintf(lines[5], 96, "Yaw %.0f  pitch %.0f  %s%s", player_.yaw * 57.3f, player_.pitch * 57.3f,
                       player_.flying ? "fly " : "", player_.noclip ? "noclip" : "");
+        // 3.1.0 performance: what the last frame actually sent to the GPU (draw calls, triangles, vertex
+        // bytes, the shadow pass and the chunk count), so the numbers can be read off his phone.
+        std::snprintf(lines[6], 96, "GPU %d dc %lld tris %.1f MB vtx  shadow %d  chunks %d", hudDrawCalls_,
+                      hudTris_, hudVertexBytes_ / 1048576.0, hudShadowDraws_, hudChunks_);
         float y = info_.showCoordinates ? 30 : 4;
         for (const char* line : lines) {
             ui.fill(2, y - 2, ui.textWidth(line) + 6, 11, {0, 0, 0, 0.55f});

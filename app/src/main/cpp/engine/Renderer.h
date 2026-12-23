@@ -113,6 +113,7 @@ public:
     // new surroundings are on screen on the first frame and the old ones are ready for the view back.
     void swapMeshSets() {
         cancelAsync();  // what is being built there belongs to the world the player just left
+        shadowValid_ = false;
         std::swap(meshes_, meshes2_);
     }
     void cancelAsync() {
@@ -140,11 +141,20 @@ public:
     int width() const { return width_; }
     int height() const { return height_; }
 
+    // 3.1.0 performance: what the last drawWorld sent to the GPU. Shown behind the developer overlay only.
+    struct Stats {
+        int drawCalls = 0, shadowDraws = 0, chunksVisible = 0, shadowSize = 0;
+        long long tris = 0, verts = 0, bytes = 0;
+        bool shadowsOn = false;
+    };
+    const Stats& stats() const { return stats_; }
+
 private:
     float meshFocusX_ = 0, meshFocusZ_ = 0;
     struct GpuMesh {
-        GLuint vao[3] = {}, vbo[3] = {};
-        GLsizei count[3] = {};  // 0 solid, 1 see-through, 2 portal blocks
+        GLuint vao[3] = {}, vbo[3] = {}, ibo[3] = {};
+        GLsizei count[3] = {};   // index count, 0 solid, 1 see-through, 2 portal blocks
+        GLsizei vcount[3] = {};  // vertices after the repeated corners were merged (statistics)
     };
     void uploadPart(GpuMesh& m, int part, const std::vector<Vertex>& verts);
     void freeMesh(GpuMesh& m);
@@ -152,9 +162,16 @@ private:
     void drawDynamic(const std::vector<Vertex>& verts, GLuint texture, const Mat4* mvp = nullptr);
     void streamDraw(const std::vector<Vertex>& verts);  // with the current program and uniforms
     void drawShadowMap(const Mat4& lightMvp, const Vec3& centre, float wave);
-    static constexpr int kShadowSize = 1024;
+    static constexpr int kShadowSize = 512;  // 3.1.0 performance: 1024 was four times the fill for no visible gain
     static constexpr float kShadowRadius = 40;  // blocks around the player that get shadows
     GLuint shadowProg_ = 0, shadowFbo_ = 0, shadowTex_ = 0;
+    // 3.1.0 performance: the shadow map is rebuilt every other frame and the matrix of the rebuild is
+    // reused, so the picture and the lookup stay in step. Moving the box with the player every frame
+    // without rebuilding would slide the shadows across the ground.
+    bool shadowValid_ = false;
+    uint64_t shadowTick_ = 0;
+    Mat4 lastLightMvp_;
+    Stats stats_;
     GLint uShadowLightMvp_ = -1, uShadowWave_ = -1, uShadowWaveTime_ = -1;
     GLint uLightMvp_ = -1, uWave_ = -1, uWaveTime_ = -1, uShadowStrength_ = -1;
     Vec3 sunDir_{0, 1, 0};

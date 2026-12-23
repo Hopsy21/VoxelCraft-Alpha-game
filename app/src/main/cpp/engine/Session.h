@@ -432,6 +432,10 @@ private:
     float chipTimer_ = 0;
     float mobVoiceTimer_ = 3.0f;  // 2.2.0: seconds until a nearby creature makes its own sound
     float fps_ = 60;
+    // 3.1.0 performance: what the last frame sent to the GPU, filled in render() and shown in the developer
+    // overlay only (Settings > Developer > Debug). Nothing is shown to a normal player.
+    int hudDrawCalls_ = 0, hudShadowDraws_ = 0, hudChunks_ = 0;
+    long long hudTris_ = 0, hudVertexBytes_ = 0;
     float achievementTimer_ = 0;
     void achieve(const char* id) const { if (survival() && onAchievement) onAchievement(id); }
 public:
