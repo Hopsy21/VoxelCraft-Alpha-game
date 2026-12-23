@@ -1989,19 +1989,21 @@ static int testMusic() {
         static const char* const kSongs[] = {"overworld", "dappled_forest", "desert", "taiga", "mountains", "ice", "ocean", "stone", "deepstone"};
         bool known = false;
         for (const char* k : kSongs) known |= game.musicSource() == std::string("asset:music/") + k + ".mp3";
+        // The New soundtrack (the default) plays a music bed instead of a biome song.
+        known |= game.musicSource() == "asset:sounds/music_bed_a.ogg" || game.musicSource() == "asset:sounds/music_bed_b.ogg";
         if (!known) std::printf("music: unexpected song %s\n", game.musicSource().c_str());
-        CHECK(known && (kFeatures310 || game.musicSource() == "asset:music/overworld.mp3") && played.back().second);
+        CHECK(known && played.back().second);
     }
     game.onTextResult(12, "asset:music/overworld.mp3");  // (a song that ends anyway: straight on, no pause)
     frames(60 * 2);
     std::printf("music: after the Overworld song comes %s\n", game.musicSource().c_str());
-    CHECK(game.musicSource() == "asset:music/overworld.mp3" || (kFeatures310 && game.musicSource().rfind("asset:music/", 0) == 0));  // only the creator's own songs (3.1.0: or the biome's)
+    CHECK(game.musicSource().rfind("asset:music/", 0) == 0 || game.musicSource().rfind("asset:sounds/music_bed_", 0) == 0);  // a built-in song (Classic biome theme or New music bed)
     // The player's own Overworld song.
     fs::create_directories(root / "music");
     std::ofstream(root / "music" / "overworld.mp3") << "x";
     game.onTextResult(12, game.musicSource());
     frames(60 * 50);
-    CHECK(game.musicSource() == (root / "music" / "overworld.mp3").string() || (kFeatures310 && game.musicSource().rfind("asset:music/", 0) == 0));  // 3.1.0: a biome keeps its song
+    CHECK(game.musicSource() == (root / "music" / "overworld.mp3").string() || game.musicSource().rfind("asset:music/", 0) == 0 || game.musicSource().rfind("asset:sounds/music_bed_", 0) == 0);  // the player's song, or a biome/bed keeps playing
     // Back in the menu: the theme again.
     game.onBack();
     frames(2);
