@@ -76,12 +76,13 @@ bool ModRegistry::tileBlockFor(const std::string& path, int w, int h, VcTexRect&
         blockCol_ = 0, blockRowH_ = 0;
     }
     if (blockRowH_ < th) blockRow_ -= th - blockRowH_, blockRowH_ = th;
-    if (blockRow_ * kAtlasCols <= nextTile_) return false;  // no room left between the mods' tiles and these blocks
+    if (blockRow_ * kAtlasCols < nextTile_) return false;  // no room left between the mods' tiles and these blocks
     // Every tile of the block gets the matching part of the picture ("path#x,y,side").
     for (int y = 0; y < th; ++y)
         for (int x = 0; x < tw; ++x)
             textures_.emplace_back((blockRow_ + y) * kAtlasCols + blockCol_ + x,
                                    path + "#" + std::to_string(x * w / tw) + "," + std::to_string(y * h / th) + "," + std::to_string(w / tw));
+    nextTile_ = std::max(nextTile_, (blockRow_ + th) * kAtlasCols);  // single tiles must not land inside the block
     rect.u0 = (float)blockCol_ / kAtlasCols, rect.v0 = (float)blockRow_ / kAtlasCols;
     rect.u1 = (float)(blockCol_ + tw) / kAtlasCols, rect.v1 = (float)(blockRow_ + th) / kAtlasCols;
     blockCol_ += tw;
@@ -245,11 +246,11 @@ void ModRegistry::load(const std::vector<std::string>& packDirs, const std::stri
             m.name = mb["name"].str(id);
             m.nameCs = mb["name_cs"].str("");
             m.base = baseMob(mb["base"].str("pig"));
-            m.skin = texture(mb["texture"], -1);
-            m.face = texture(mb["face"], -1);
             m.health = std::clamp((float)mb["health"].num(mobInfo(m.base).health), 1.0f, 500.0f);
             // 2.8.0: its own model (a GLB, obj, geo.json or .vcmodel.json in models/) with its texture as a block of tiles.
+            // The model goes first: its texture block needs the atlas rows a single skin tile would take.
             loadModel(mb["model"].str(""), mb["texture"].str(""), 6000, m.model, m.modelTex);
+            if (m.model < 0) m.skin = texture(mb["texture"], -1), m.face = texture(mb["face"], -1);
             m.spawn = std::clamp((float)mb["spawn"].num(0.1), 0.0f, 1.0f);
             const Json& drops = mb["drops"];
             for (size_t k = 0; k < drops.size(); ++k)
