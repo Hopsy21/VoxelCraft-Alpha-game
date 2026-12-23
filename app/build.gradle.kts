@@ -5,9 +5,7 @@ plugins {
 android {
     namespace = "cz.voxelcraft"
     compileSdk = 36
-    buildToolsVersion = "36.0.0"
     ndkVersion = "27.2.12479018"
-    ndkPath = "/workspace/android/sdk/ndk/android-ndk-r27c"
 
     defaultConfig {
         applicationId = "cz.voxelsoftworks.voxelcraft"  // 2.4.0: new id and a lasting signing key (the old key was lost)
@@ -61,7 +59,7 @@ android {
             versionName = "3.5.0"
             versionNameSuffix = "-tester"
             resValue("string", "app_name", "VoxelCraft Tester")
-            ndk { abiFilters += listOf("arm64-v8a") }
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
             externalNativeBuild { cmake { arguments += listOf("-DVC_PREVIEW=ON", "-DVC_TESTER=ON") } }
         }
         // 4.0: VoxelCraft Server - the app that runs a world as a server (LAN and the VoxelSoftworks Relay),
