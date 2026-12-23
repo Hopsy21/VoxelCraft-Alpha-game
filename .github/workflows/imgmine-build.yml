@@ -1,0 +1,51 @@
+# IMGMINE's own build job for the branch imgmine/updates-1-5.
+# It only builds the tester APK and keeps it as an artifact: no tests, no commits back to the branch,
+# no change to imgmine-builds/ and nothing else touched. test-build.yml is left exactly as it is.
+name: IMGMINE APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["imgmine/updates-1-5"]
+    paths-ignore: ["imgmine-builds/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK, NDK and CMake
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1"
+
+      - name: Stamp the build tag
+        run: printf '#pragma once\n// Stamped by the IMGMINE build job with the short commit hash; "dev" for local builds.\n#define VC_BUILD_TAG "%s"\n' "${GITHUB_SHA::7}" > app/src/main/cpp/engine/Build.h
+
+      - name: Build VoxelCraft Tester (debug key)
+        run: |
+          chmod +x gradlew
+          export ANDROID_HOME="$ANDROID_SDK_ROOT"
+          # 3.1.0: versionCode 9300 + (100 + run number), so the first build of this job is 9401 and every
+          # later one is higher. That keeps it installable over the 9316/9317 test builds already on the phone.
+          export VC_TEST_VERSION=$((100 + GITHUB_RUN_NUMBER))
+          ./gradlew --no-daemon assembleDevtestRelease
+          mkdir -p imgmine-out
+          cp app/build/outputs/apk/devtest/release/app-devtest-release.apk "imgmine-out/VoxelCraft-3.5.0-tester-${GITHUB_SHA::7}.apk"
+          ls -l imgmine-out
+
+      - name: Keep the APK as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoxelCraft-imgmine-${{ github.sha }}
+          path: imgmine-out/*.apk
