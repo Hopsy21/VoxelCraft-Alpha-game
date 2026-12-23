@@ -155,6 +155,7 @@ struct Settings {
     bool portalAutoCheap = false;  // test: switch the live portal view off by itself when the frame time stays bad
     bool portalDebug = false;      // test builds: a line on screen showing the portal state
     bool fastLeaves = true;        // 3.0.3: solid tree crowns - much less to draw on weaker devices
+    int blockDebris = 2;           // 3.1.0: a broken block shatters into pieces: 0 off, 1 few, 2 normal
     bool immersivePortal = false;  // update 5 (test, default OFF): travel through portals without the loading screen
     int uiTint = 0;             // update 2 (test): menu colour 0 default, 1 blue, 2 purple, 3 red, 4 orange, 5 grey
     int fontVariant = 0;        // update 1 (test): 0 normal, 1 bold, 2 italic, 3 thin

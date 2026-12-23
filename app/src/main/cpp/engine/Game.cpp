@@ -3799,6 +3799,14 @@ void Game::settingsScreen() {
             const bool was = settings_.fastLeaves;
             check("Rychlé listí", "Plné koruny stromů, plynulejší na slabších zařízeních", settings_.fastLeaves);
             if (settings_.fastLeaves != was && session_) session_->forceRemesh(renderer_);
+            // 3.1.0: a broken block shatters into pieces that fall and settle. Off = exactly the old look.
+            {
+                static const char* kDebris[3] = {"Vypnuto", "Málo", "Normálně"};
+                row("Třísky z bloků", tr("Rozbitý blok se rozpadne na kousky, které spadnou a zmizí"));
+                if (ui_.dropdown(cx - 100, ry + 4, 100, 18, kDebris[std::clamp(settings_.blockDebris, 0, 2)]))
+                    settings_.blockDebris = (std::clamp(settings_.blockDebris, 0, 2) + 1) % 3;
+                endRow();
+            }
         }
         row("Barva menu", "Zelená, modrá, fialová, červená, oranžová, šedá, černá");
         {

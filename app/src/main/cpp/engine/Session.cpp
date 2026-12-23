@@ -4056,7 +4056,13 @@ void Session::breakBlock(const RayHit& hit) {
         crumbleToAsh(hit.x, hit.y, hit.z);
         return;
     }
-    particles_.spawnBurst(w, hit.x, hit.y, hit.z, id);
+    // 3.1.0: the block comes apart into pieces that fall and settle (Settings > Video > Block debris).
+    // Off keeps exactly the old burst; a weak device gets half the pieces.
+    if (settings_.blockDebris > 0)
+        particles_.spawnFragments(w, hit.x, hit.y, hit.z, id,
+                                  settings_.blockDebris == 1 || settings_.perfTier == 1 ? 12 : 24);
+    else
+        particles_.spawnBurst(w, hit.x, hit.y, hit.z, id);
     hand_.swing();
     // Fill with water again if this block touches water from the side or above.
     bool nearWater = w.dimension() == Dimension::Overworld && hit.y <= w.seaLevel() &&
