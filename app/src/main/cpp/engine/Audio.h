@@ -15,6 +15,17 @@ enum class Sound {
     StepSand, StepGravel, StepStone, StepSnow, StepIce, DigDirt, DigGravel, DigLeaves, DigIce,
     PlaceStone, ToolBreak, FlintSteel, Extinguish, DoorIron, Fire, LavaCool,
     TrainHorn, CrossingChime,  // 2.1.0 preview: synthesized (our own), for the horn and chime makers
+    // 2.2.0: every block material its own step, dig and place, from recorded takes in assets/sounds.
+    StepGrass, StepDirt, StepLeaves, StepGlass,
+    DigGrass, DigSand, DigSnow, DigStone,
+    PlaceGrass, PlaceDirt, PlaceSand, PlaceGravel, PlaceWood, PlaceSnow, PlaceIce, PlaceGlass, PlaceLeaves,
+    // 2.2.0: tools and weapons.
+    PickaxeSwing, AxeSwing, ShovelDig, SwordSwing, BowDraw, ArrowHit, Drink, ArmorEquip,
+    MobHurt, MobDeath, BookOpen, Backpack, ShieldBlock,
+    // 2.2.0: each creature its own voice, by what it is. Types with no honest match in the pack stay silent.
+    MobSpider, MobZombie, MobGhost, MobGolem, MobStalker, MobSlime, MobMoth, MobFox, MobSnowman,
+    // 2.2.0: the small moments of play that used to be silent.
+    Jump, Land, LandHeavy, Pickup, DropItem, Equip, Deny, Punch, WaterIn, ChestClose,
     Count
 };
 // The synthesized sound a kind falls back to (the Old World keeps the sounds of 0.1-0.3).

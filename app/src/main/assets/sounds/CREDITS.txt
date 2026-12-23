@@ -19,3 +19,94 @@ Changes made for VoxelCraft: trimmed, levelled, converted to mono Ogg Vorbis; th
 blocks and dimensions of VoxelCraft. The modified CC BY-SA sounds are shared under CC BY-SA 3.0 too.
 License texts: https://creativecommons.org/licenses/by-sa/3.0/ and https://creativecommons.org/licenses/by/3.0/
 The Old World plays VoxelCraft's own synthesized sounds.
+
+
+2.2.0: recorded takes from "Game Sound Effects" by untamedpixels (untamedpixels.itch.io/gamesoundeffects),
+released CC0 1.0 (public domain): no attribution required, commercial use, modification and redistribution
+permitted. The pack's own LICENSES.txt names its 74 source collections, all CC0 (Kenney, rubberduck's CC0
+sets, qubodup, Independent.nu, artisticdude, Ogrebane, HaelDB, TinyWorlds, legoluft and others). We credit it
+anyway. These kinds now play the new takes, so the Minetest sounds listed above no longer ship for them:
+
+  step_grass, step_dirt, step_leaves, step_glass, step_sand, step_gravel, step_stone, step_wood, step_snow, step_ice, dig_grass, dig_dirt, dig_sand, dig_gravel, dig_stone, dig_wood, dig_snow, dig_ice, dig_leaves, glass, place_grass, place_dirt, place_sand, place_gravel, place_stone, place_wood, place_snow, place_ice, place_glass, place_leaves, chest, door, door_iron, thunder, splash, fire, fuse, explode, flint_steel, tool_break, page, lava_cool, click, confirm, hurt, step_wet, coin
+
+The remaining sounds keep their licenses exactly as listed above. The new takes were trimmed, faded and
+peak-normalised to -3 dBFS, converted to mono Ogg Vorbis at 44.1 kHz.
+
+
+2.2.0: eating, the TNT fuse and the train whistle come from "free-sfx-library" by Robj1925
+(github.com/Robj1925/free-sfx-library), released CC0 1.0 per its LICENSE, README and LICENSE-NOTES.
+Kinds added or replaced:
+  eat_1..4.ogg        sounds/plinkfx/pickup/eat-1..4.ogg
+  fuse_1..4.ogg       sounds/plinkfx/explosion/bomb-fuse-1..4.ogg (replaces the synthesized fuse hiss)
+  train_horn_1.ogg    sounds/lavender-cc0-sounds/MMRetroArcadeSoundsPack1_0_5/Vehicles/ogg/TrainWhistle1.ogg
+Trimmed, faded, peak-normalised to -3 dBFS and converted to mono Ogg Vorbis at 44.1 kHz like the rest.
+
+2.2.0: the gravel break takes come from the same "free-sfx-library" by Robj1925 (CC0 1.0):
+  dig_gravel_1..4.ogg  sounds/plinkfx/world/rock-crumble-1..4.ogg
+Trimmed to 0.6 s with a short fade, peak-normalised to -3 dBFS, mono Ogg Vorbis 44.1 kHz.
+
+2.2.0: the footstep takes were re-cut short (about 0.22 s) and given several takes each, from the same
+"free-sfx-library" by Robj1925 (CC0 1.0):
+  step_grass_1..4.ogg   sounds/plinkfx/footstep/step-grass-1..4.ogg
+  step_stone_1..4.ogg   sounds/plinkfx/footstep/step-stone-1..4.ogg
+  step_wood_1..4.ogg    sounds/plinkfx/footstep/step-wood-1..4.ogg
+  step_snow_1..4.ogg    sounds/plinkfx/footstep/step-snow-1..4.ogg
+  step_sand_1..4.ogg    sounds/plinkfx/footstep/step-sand-1..4.ogg
+  step_gravel_1..4.ogg  sounds/plinkfx/footstep/step-gravel-1..4.ogg
+  step_wet_1..4.ogg     sounds/plinkfx/footstep/step-water-1..4.ogg
+The older step takes for dirt, ice, leaves and the generic step were shortened to the same length and level.
+Mono Ogg Vorbis 44.1 kHz, peak-normalised to -3 dBFS.
+
+2.2.0: the action sounds come from the same "free-sfx-library" by Robj1925 (CC0 1.0), four takes each:
+  jump_1..4.ogg        sounds/plinkfx/jump/jump-soft-1..4.ogg       (a jump from the ground)
+  land_1..4.ogg        sounds/plinkfx/jump/land-1..4.ogg            (a short fall)
+  land_heavy_1..4.ogg  sounds/plinkfx/jump/land-heavy-1..4.ogg      (a long fall)
+  pickup_1..4.ogg      sounds/plinkfx/pickup/pickup-item-1..4.ogg
+  drop_1..4.ogg        sounds/plinkfx/world/toss-1..4.ogg
+  equip_1..4.ogg       sounds/plinkfx/pickup/equip-1..4.ogg         (a tool or armour going on)
+  deny_1..4.ogg        sounds/plinkfx/ui/deny-1..4.ogg              (a placement that cannot happen)
+  punch_1..4.ogg       sounds/plinkfx/hit/punch-1..4.ogg            (a creature's blow)
+  water_in_1..4.ogg    sounds/plinkfx/nature/dive-splash-1..4.ogg   (going into water)
+  chest_close_1..4.ogg sounds/plinkfx/world/thud-1..4.ogg           (a chest lid going down)
+Trimmed with a short fade, peak-normalised to -3 dBFS, mono Ogg Vorbis 44.1 kHz.
+
+2.2.0: the biome ambience loops. Sources, all CC0 1.0 (public domain, no attribution required):
+  The wind bed, the ocean waves, the rain and the thunder, the birds, the leaf rustle, the frogs and the
+  cave drips come from "free-sfx-library" by Robj1925 (github.com/Robj1925/free-sfx-library), CC0 1.0:
+    sounds/plinkfx/nature/wind-loop-1..4.ogg, ocean-wave-1..4.ogg, rain-loop-1..4.ogg, thunder-far-1..4.ogg,
+    bird-chirp-1..4.ogg, leaf-rustle-1..4.ogg, frog-croak-1..4.ogg, stone-drop-1..4.ogg
+  The night crickets come from OpenGameArt, "Crickets Ambient Noise - loopable" by Wolfgang_ (CC0 1.0,
+  optional credit to Ted Kerr), https://opengameart.org/content/crickets-ambient-noise-loopable - CC0 badge
+  and "Copyright/Attribution Notice: (optional) Ted Kerr" on the file page, checked before use.
+  Every loop is 12 or 14 seconds, mono Ogg Vorbis 44.1 kHz, mixed so each sits at the same loudness, and
+  wrapped so the end runs into the beginning without a seam.
+
+2.2.0: rain_loop.ogg is the rain bed, from "free-sfx-library" by Robj1925 (CC0 1.0):
+  sounds/plinkfx/nature/rain-loop-1.ogg, wrapped into a seamless 12 second loop, mono Ogg Vorbis 44.1 kHz.
+
+2.2.0 (second pass): the ambience beds were rebuilt without a wind bed anywhere, because the wind-led mixes
+did not sit well. Each biome is now built from the same CC0 sources listed above:
+  plains     day insects (the crickets recording, high-passed and played a little faster), a few distant birds
+  forest     birds and leaf rustle over a light insect bed
+  dappled    denser birds and leaf rustle
+  desert     dry: sparse insect ticks and a stone ticking over
+  taiga      sparse birds and leaves
+  mountains  a distant bird and a stone falling, no bed
+  ice        hush: a rare ice crack
+  ocean      waves and gulls
+  cave       drips only, with their echo
+  night      the crickets recording itself, frogs in the wet biomes
+
+2.2.0 (third pass): every ambience bed is now 60 seconds (the cave 60 as well), mono Ogg Vorbis 32 kHz q0, and
+the loop point is built rather than left to chance: the last 1.5 seconds are crossfaded into the first 1.5
+seconds and the result is placed at the end, so the file's end runs into its start. The events inside are
+scattered over the whole minute, so the repeat is not a sting. Same CC0 sources as listed above.
+
+2.2.0: the two music beds, both CC0 1.0 (public domain, no attribution required), licence checked on each file page:
+  music_bed_a.ogg  "Chill (Loopable)" by Pro Sensory, OpenGameArt, https://opengameart.org/content/chill-loopable
+                   (65 s; the last 2 s are crossfaded into the first 2 s so the end joins the start)
+  music_bed_b.ogg  built from two CC0 OpenGameArt pieces, arranged and joined with 2 s crossfades:
+                   "Calm Loop" by wipics, https://opengameart.org/content/calm-loop and
+                   "Ambient Relaxing Loop" by isaiah658, https://opengameart.org/content/ambient-relaxing-loop
+                   (82 s, wrapped the same way)
+Both stereo Ogg Vorbis 32 kHz, levelled to about -22 dB mean so they sit under the gameplay sounds.

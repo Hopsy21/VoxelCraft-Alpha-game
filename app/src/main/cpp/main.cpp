@@ -300,11 +300,25 @@ void android_main(android_app* android) {
             env->DeleteLocalRef(p);
         });
     };
-    app.game->onPlaySound = [android](const std::string& name, float volume) {
-        callActivity(android, "playSound", "(Ljava/lang/String;F)V", [&](JNIEnv* env, jobject obj, jmethodID m) {
+    app.game->onPlaySound = [android](const std::string& name, float volume, float rate) {
+        callActivity(android, "playSound", "(Ljava/lang/String;FF)V", [&](JNIEnv* env, jobject obj, jmethodID m) {
             jstring n = toJavaString(env, name);
-            env->CallVoidMethod(obj, m, n, (jfloat)volume);
+            env->CallVoidMethod(obj, m, n, (jfloat)volume, (jfloat)rate);
             env->DeleteLocalRef(n);
+        });
+    };
+    app.game->onPlayAmbience = [android](const std::string& source, float volume) {
+        callActivity(android, "playAmbience", "(Ljava/lang/String;F)V", [&](JNIEnv* env, jobject obj, jmethodID m) {
+            jstring s = toJavaString(env, source);
+            env->CallVoidMethod(obj, m, s, (jfloat)volume);
+            env->DeleteLocalRef(s);
+        });
+    };
+    app.game->onPlayWeather = [android](const std::string& source, float volume) {
+        callActivity(android, "playWeather", "(Ljava/lang/String;F)V", [&](JNIEnv* env, jobject obj, jmethodID m) {
+            jstring s = toJavaString(env, source);
+            env->CallVoidMethod(obj, m, s, (jfloat)volume);
+            env->DeleteLocalRef(s);
         });
     };
     app.game->onMusicVolume = [android](float volume) {

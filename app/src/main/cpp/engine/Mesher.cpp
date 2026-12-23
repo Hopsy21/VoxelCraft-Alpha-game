@@ -126,6 +126,15 @@ public:
         const Chunk* c = chunks_[ix][iz];
         return c ? c->get(x - (ix - 1) * kChunkSize, y, z - (iz - 1) * kChunkSize) : (ItemId)AIR;
     }
+    // 4.1.0: does this cell hold quarters? A cell of quarters is not a full block, so it must not hide the
+    // faces of the blocks around it (that left a hole in the ground next to a quarter, showing the sky).
+    bool hasQuarters(int x, int y, int z) const {
+        if (y < 0 || y >= kChunkHeight) return false;
+        const int ix = x < 0 ? 0 : x >= kChunkSize ? 2 : 1, iz = z < 0 ? 0 : z >= kChunkSize ? 2 : 1;
+        const Chunk* c = chunks_[ix][iz];
+        if (!c || c->sub.empty()) return false;
+        return c->sub.count(Chunk::index(x - (ix - 1) * kChunkSize, y, z - (iz - 1) * kChunkSize)) > 0;
+    }
     int height(int x, int z) const {
         int ix = x < 0 ? 0 : x >= kChunkSize ? 2 : 1, iz = z < 0 ? 0 : z >= kChunkSize ? 2 : 1;
         const Chunk* c = chunks_[ix][iz];
@@ -153,13 +162,22 @@ public:
                 int leaves = 0;
                 for (int y = kChunkHeight - 1; y >= 0; --y) {
                     if (isLeaves(n.get(x, y, z))) ++leaves;
-                    // 3.5.0: under the ground the daylight fades with depth (a few blocks in it is gone), so caves
-                    // are dark and only lamps, torches, lava and glowing ores light them.
-                    col[y] = y < top ? std::max(0.0f, 0.45f - 0.06f * (float)(top - 1 - y)) : 1.0f - 0.13f * std::min(leaves, 4);
+                    // 3.5.0: under the ground the daylight fades with depth, so caves are dark and only lamps,
+                    // torches, lava and glowing ores light them. 2.2.0: it fades to a dim floor instead of black -
+                    // a tunnel reads without a torch, while the surface at night is untouched (its light comes
+                    // from the sky, not from this column).
+                    col[y] = y < top ? 1.35f : 1.0f - 0.13f * std::min(leaves, 4);
                 }
             }
     }
-    float at(int x, int y, int z) const { return y >= kChunkHeight ? 1.0f : y < 0 ? 0.0f : column(x, z)[y]; }
+    // 2.2.0: the eye is not linear - a dim cave has to look dim, not black, so the stored daylight is lifted
+    // with a gamma on the way out. The open sky stays 1, the surface at night is dimmed elsewhere (u_brightness),
+    // so this only lifts the shadows and the underground.
+    float at(int x, int y, int z) const {
+        if (y >= kChunkHeight) return 1.0f;
+        if (y < 0) return 0.0f;
+        return column(x, z)[y];
+    }
 
 private:
     float* column(int x, int z) { return &light_[((x + 1) * (kChunkSize + 2) + (z + 1)) * kChunkHeight]; }
@@ -410,6 +428,121 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                         continue;
                     }
                 }
+                if (const SubCell* quarters = world.subAt(wx, y, wz)) {
+                    // 4.1.0: up to four small blocks in one cell (2 x 2 inside it, full height). Each shows the
+                    // block's own texture, placed by where it sits in the cell, so the picture goes on across
+                    // the four pieces as if they were one block.
+                    // Is the small block on the other side of a face there and opaque? `nq` is its index in the
+                    // neighbouring cell: the half of that cell which touches this face (the near half, not the
+                    // half of a world coordinate - that was wrong for odd coordinates and punched holes in walls).
+                    // 4.1.0: is the small space at this point (which may be at a half block) opaque? Used for the
+                    // ambient occlusion of a small block's face, the same way a full block gets its corners shaded.
+                    auto solidAt = [&](float px, float py, float pz) {
+                        const int bx = (int)std::floor(px), by = (int)std::floor(py), bz = (int)std::floor(pz);
+                        const int q2 = ((px - bx) >= 0.5f ? 1 : 0) | (((pz - bz) >= 0.5f ? 1 : 0) << 1) | (((py - by) >= 0.5f ? 1 : 0) << 2);
+                        if (const SubCell* s2 = world.subAt(bx, by, bz))
+                            return ((s2->mask >> q2) & 1) && isOpaque(s2->id[q2]);
+                        return isOpaque(world.getBlock(bx, by, bz));
+                    };
+                    auto quarterOpaque = [&](int qx, int qy, int qz, int nq) {
+                        if (const SubCell* s2 = world.subAt(qx, qy, qz))
+                            return ((s2->mask >> nq) & 1) && isOpaque(s2->id[nq]);
+                        return isOpaque(world.getBlock(qx, qy, qz));
+                    };
+                    for (int q = 0; q < 8; ++q) {
+                        if (!((quarters->mask >> q) & 1)) continue;
+                        const ItemId qid = quarters->id[q];
+                        if (qid == AIR) continue;
+                        const Box bx = quarterBox(q);
+                        const float lo[3] = {bx.x0, bx.y0, bx.z0}, hi[3] = {bx.x1, bx.y1, bx.z1};
+                        for (int f = 0; f < 6; ++f) {
+                            const FaceDef& fd = kFaces[f];
+                            const int axis = fd.dx ? 0 : fd.dy ? 1 : 2, dir = fd.dx + fd.dy + fd.dz;
+                            const bool onEdge = dir > 0 ? hi[axis] >= 0.999f : lo[axis] <= 0.001f;
+                            if (onEdge) {
+                                int nq = q;
+                                if (fd.dx) nq = (q & 6) | (fd.dx > 0 ? 0 : 1);
+                                else if (fd.dz) nq = (q & 5) | (fd.dz > 0 ? 0 : 2);
+                                else if (fd.dy) nq = (q & 3) | (fd.dy > 0 ? 0 : 4);
+                                if (quarterOpaque(wx + fd.dx, y + fd.dy, wz + fd.dz, nq)) continue;
+                            } else {
+                                // the small block beside this one inside the same cell
+                                const int nb = q ^ (fd.dx ? 1 : fd.dy ? 4 : 2);
+                                if (((quarters->mask >> nb) & 1) && isOpaque(quarters->id[nb])) continue;
+                            }
+                            const float light = nether ? fd.shade * 0.7f
+                                                       : fd.shade * (onEdge ? sky.at(x + fd.dx, y + fd.dy, z + fd.dz) : sky.at(x, y, z));
+                            const float block = isEmissive(qid) ? 1.0f
+                                                               : fd.shade * (onEdge ? glow.at(x + fd.dx, y + fd.dy, z + fd.dz) : glow.at(x, y, z));
+                            const int tile = tileFor(qid, (Face)f);
+                            const float tu = (tile % kAtlasCols) * kTile, tv = (tile / kAtlasCols) * kTile;
+                            // Ambient occlusion at the small block's scale: each corner looks at the two spaces
+                            // beside it and the one diagonal to it, just outside the face.
+                            float ao[4] = {1, 1, 1, 1};
+                            if (!isEmissive(qid)) {
+                                static const float kAo[4] = {0.5f, 0.68f, 0.84f, 1.0f};
+                                if (onEdge) {
+                                    // 2.2.0: a face on the cell boundary shades like the full block it stands in
+                                    // for. The four corners of the whole cell face are sampled exactly as a full
+                                    // block samples them, then interpolated to this small corner - sampling per
+                                    // small cube instead left the upper half of a filled cell flat and bright.
+                                    const int t1 = axis == 0 ? 1 : 0, t2 = axis == 2 ? 1 : 2;
+                                    const float bx0 = wx + fd.dx, by0 = (float)y + fd.dy, bz0 = wz + fd.dz;
+                                    float ca[2][2];
+                                    for (int u = 0; u < 2; ++u)
+                                        for (int v = 0; v < 2; ++v) {
+                                            float o1[3] = {0, 0, 0}, o2[3] = {0, 0, 0};
+                                            o1[t1] = u ? 1.0f : -1.0f;
+                                            o2[t2] = v ? 1.0f : -1.0f;
+                                            const bool a = solidAt(bx0 + o1[0], by0 + o1[1], bz0 + o1[2]);
+                                            const bool b = solidAt(bx0 + o2[0], by0 + o2[1], bz0 + o2[2]);
+                                            const bool d = solidAt(bx0 + o1[0] + o2[0], by0 + o1[1] + o2[1], bz0 + o1[2] + o2[2]);
+                                            ca[u][v] = kAo[a && b ? 0 : 3 - (a + b + d)];
+                                        }
+                                    for (int i = 0; i < 4; ++i) {
+                                        const float* c = fd.corners[i];
+                                        const float fu = c[t1], fv = c[t2];
+                                        ao[i] = ca[0][0] * (1 - fu) * (1 - fv) + ca[1][0] * fu * (1 - fv) +
+                                                ca[0][1] * (1 - fu) * fv + ca[1][1] * fu * fv;
+                                    }
+                                }
+                                for (int i = 0; !onEdge && i < 4; ++i) {
+                                    const float* c = fd.corners[i];
+                                    // 2.2.0: a face on the cell boundary takes its occlusion from the same three
+                                    // neighbouring cells a full block looks at, so a cell filled with small blocks
+                                    // shades exactly like the block it replaces. Faces inside the cell keep the
+                                    // finer quarter grid.
+                                    const float gstep = onEdge ? 1.0f : 0.25f;
+                                    const float px = onEdge ? wx + fd.dx : wx + (c[0] > 0.5f ? hi[0] : lo[0]) + fd.dx * gstep;
+                                    const float py = onEdge ? (float)y + fd.dy : y + (c[1] > 0.5f ? hi[1] : lo[1]) + fd.dy * gstep;
+                                    const float pz = onEdge ? wz + fd.dz : wz + (c[2] > 0.5f ? hi[2] : lo[2]) + fd.dz * gstep;
+                                    float s1[3] = {0, 0, 0}, s2[3] = {0, 0, 0};
+                                    int n = 0;
+                                    for (int k = 0; k < 3; ++k) {
+                                        if ((k == 0 && fd.dx) || (k == 1 && fd.dy) || (k == 2 && fd.dz)) continue;
+                                        (n++ == 0 ? s1 : s2)[k] = c[k] > 0.5f ? gstep : -gstep;
+                                    }
+                                    const bool a = solidAt(px + s1[0], py + s1[1], pz + s1[2]);
+                                    const bool b = solidAt(px + s2[0], py + s2[1], pz + s2[2]);
+                                    const bool d = solidAt(px + s1[0] + s2[0], py + s1[1] + s2[1], pz + s1[2] + s2[2]);
+                                    ao[i] = kAo[a && b ? 0 : 3 - (a + b + d)];
+                                }
+                            }
+                            Vertex vq[4];
+                            for (int i = 0; i < 4; ++i) {
+                                const float* c = fd.corners[i];
+                                float pp[3];
+                                for (int k = 0; k < 3; ++k) pp[k] = c[k] > 0.5f ? hi[k] : lo[k];
+                                float u = axis == 0 ? pp[2] : pp[0], v = axis == 1 ? pp[2] : 1 - std::min(pp[1], 1.0f);
+                                if (f == 2 || f == 5) u = 1 - u;  // north and west faces are seen mirrored
+                                vq[i] = {wx + pp[0], y + pp[1], wz + pp[2], tu + u * kTile, tv + v * kTile,
+                                         light * ao[i], block * (0.4f + 0.6f * ao[i])};
+                            }
+                            out.opaque.insert(out.opaque.end(), {vq[0], vq[1], vq[2], vq[0], vq[2], vq[3]});
+                        }
+                    }
+                    continue;
+                }
                 if (isShaped(id)) {
                     // Doors, trapdoors, fences, chests, cactus: a few textured boxes.
                     Box boxes[10];
@@ -534,6 +667,7 @@ void buildChunkMesh(const World& world, const Chunk& chunk, ChunkMesh& out) {
                     const int lx = x + fd.dx, ly = y + fd.dy, lz = z + fd.dz;
                     if (ly < 0) continue;
                     ItemId nb = n.get(lx, ly, lz);
+                    if (n.hasQuarters(lx, ly, lz)) nb = AIR;  // 4.1.0: quarters do not hide a whole block's face
                     if (!faceVisible(id, nb, solidLeaf)) continue;
                     // Liquid surfaces sit slightly lower, like in the original.
                     float topCut = (isLiquid(id) && f != 1 && n.get(x, y + 1, z) != id) ? 0.1f : 0.0f;

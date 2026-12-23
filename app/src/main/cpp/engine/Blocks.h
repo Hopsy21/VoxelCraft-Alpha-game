@@ -386,6 +386,7 @@ enum BlockId : uint16_t {
     XMAS_TREE = 60282,           // a decorated spruce; a present under it every day
     STRING_LIGHTS = 60283,       // coloured lights that glow at night
     STOCKING = 60284,            // hung by the fire: a present in it every morning
+    CUSTOM_BLOCK = 64000,        // 2.2.0: a cell of small blocks picked up whole (its damage indexes the arrangement); 60276 is JACK_LANTERN + 3, 60285 LOLLIPOP
     LOLLIPOP = 60285,            // (items from here on)
     CARAMEL = 60286,
     GINGERBREAD = 60287,
@@ -699,7 +700,7 @@ inline bool isRailSlope(ItemId id) { return id >= RAIL_SLOPE && id < RAIL_SLOPE 
 inline bool isCrossingSignal(ItemId id) { return id >= CROSSING_SIGNAL && id < CROSSING_SIGNAL + 12; }
 inline bool isCrossingGate(ItemId id) { return id >= CROSSING_GATE && id < CROSSING_GATE + 8; }
 inline bool isTurntable(ItemId id) { return id == TURNTABLE || id == TURNTABLE + 1; }
-constexpr int kExtLastBlock = STOCKING;
+constexpr int kExtLastBlock = STOCKING;  // CUSTOM_BLOCK sits above it: it is an item, not a new block
 constexpr int kJournalPages = 12;
 inline bool isJournal(ItemId id) { return id >= JOURNAL && id < JOURNAL + kJournalPages; }
 inline bool isRailGentle(ItemId id) { return id >= RAIL_GENTLE && id < RAIL_GENTLE + 16; }
@@ -873,6 +874,7 @@ enum Tile : uint16_t {
     // 3.0.3: the leaf tiles with the see-through pixels filled in, for fast leaves on weaker devices.
     // The order matches opaqueLeafTile below: oak, spruce, void, netherperk, celestial, red, orange, yellow, crimsonium, glowcap.
     T_LEAVES_SOLID, T_LEAVES_SOLID_LAST = T_LEAVES_SOLID + 9,
+    T_CUSTOM_BLOCK,  // 2.2.0: the item of a whole cell of small blocks: four small cubes seen from the front
     T_COUNT
 };
 // 3.5.0: the colours of the low-poly lighters (2x2 pixel swatches, written by fillLighterPalette) in the atlas's very
@@ -1002,6 +1004,17 @@ inline bool isPlant(ItemId id) {
            id == COPPER_MOSS || id == GLASS_REEDS || id == STARBERRY_BUSH || id == VOID_TRUFFLE || id == COBWEB || id == XMAS_TREE || id == STRING_LIGHTS;
 }
 inline bool isSolid(ItemId id) { return id != AIR && !isLiquid(id) && !isPortal(id) && !isPlant(id); }
+// 2.2.0: a block that is a plain full cube, so it can honestly be split into eight small ones.
+// Everything that is not a full cube stays out: doors, trapdoors, fences, chests, torches, carpets, slabs,
+// stairs, beds, rails, cables, switches, plants, liquids, portals, the train vehicles and the invisible
+// technical blocks (barrier, structure block).
+inline bool isQuarterable(ItemId id) {
+    if (!isSolid(id) || isShaped(id) || isPlant(id) || isLiquid(id) || isPortal(id)) return false;
+    if (id == BARRIER || id == STRUCTURE_BLOCK || id == BEDROCK) return false;
+    if (id >= LOCOMOTIVE && id <= FREIGHT_WAGON) return false;
+    if (id == DRILL_CAR || id == SUBWAY_LOCOMOTIVE || id == SUBWAY_CAR) return false;
+    return true;
+}
 // What a tap or a mining finger can hit.
 inline bool isTargetable(ItemId id) { return isSolid(id) || isPlant(id) || id == DRIED_SNOW; }  // 2.2.0: dried snow can be dug
 // Opaque blocks fully hide the faces of their neighbours.
@@ -1293,6 +1306,7 @@ inline int tileFor(ItemId id, Face face) {
                 case XMAS_TREE: return T_XMAS_TREE;
                 case STRING_LIGHTS: return T_STRING_LIGHTS;
                 case STOCKING: return T_STOCKING;
+                case CUSTOM_BLOCK: return T_CUSTOM_BLOCK;
                 case LOLLIPOP: return T_LOLLIPOP;
                 case CARAMEL: return T_CARAMEL;
                 case GINGERBREAD: return T_GINGERBREAD;

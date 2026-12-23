@@ -1,0 +1,61 @@
+# Test build of the branch imgmine/updates-1-5. Builds the preview edition (3.5.0: fireworks, Spooky Days, add-ons,
+# the Testing new features tab) signed with the temporary debug key
+# (no project secrets are used) and puts the APK into imgmine-builds/ on this branch. Never touches master or release/.
+name: Test APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["imgmine/updates-1-5"]
+    paths-ignore: ["imgmine-builds/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK, NDK and CMake
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1"
+
+      - name: Tests (engine and UI on the host)
+        run: |
+          export ANDROID_HOME="$ANDROID_SDK_ROOT"
+          bash tests/run_tests.sh
+      - name: Stamp the build tag
+        run: printf '#pragma once\n// Stamped by the test-build workflow with the short commit hash; "dev" for local builds.\n#define VC_BUILD_TAG "%s"\n' "${GITHUB_SHA::7}" > app/src/main/cpp/engine/Build.h
+
+      - name: Build VoxelCraft Tester (debug key)
+        run: |
+          chmod +x gradlew
+          export VC_TEST_VERSION=${{ github.run_number }}
+          ./gradlew --no-daemon assembleDevtestRelease
+          VERSION=3.5.0-tester
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p imgmine-builds
+          cp app/build/outputs/apk/devtest/release/app-devtest-release.apk "imgmine-builds/VoxelCraft-$VERSION-test-${GITHUB_SHA::7}.apk"
+
+      - name: Keep the APK as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoxelCraft-test-${{ github.sha }}
+          path: imgmine-builds/*.apk
+
+      - name: Commit it to imgmine-builds/ on this branch
+        run: |
+          git config user.name "VoxelCraft test build bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -f imgmine-builds/*.apk
+          git commit -m "Test APK $VERSION ${GITHUB_SHA::7} [skip ci]" || echo "Nothing new to commit"
+          git push origin HEAD:${GITHUB_REF_NAME}

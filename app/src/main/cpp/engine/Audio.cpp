@@ -111,6 +111,55 @@ const char* soundName(Sound s) {
         case Sound::DoorIron: return "door_iron";
         case Sound::Fire: return "fire";
         case Sound::LavaCool: return "lava_cool";
+        case Sound::StepGrass: return "step_grass";
+        case Sound::StepDirt: return "step_dirt";
+        case Sound::StepLeaves: return "step_leaves";
+        case Sound::StepGlass: return "step_glass";
+        case Sound::DigGrass: return "dig_grass";
+        case Sound::DigSand: return "dig_sand";
+        case Sound::DigSnow: return "dig_snow";
+        case Sound::DigStone: return "dig_stone";
+        case Sound::PlaceGrass: return "place_grass";
+        case Sound::PlaceDirt: return "place_dirt";
+        case Sound::PlaceSand: return "place_sand";
+        case Sound::PlaceGravel: return "place_gravel";
+        case Sound::PlaceWood: return "place_wood";
+        case Sound::PlaceSnow: return "place_snow";
+        case Sound::PlaceIce: return "place_ice";
+        case Sound::PlaceGlass: return "place_glass";
+        case Sound::PickaxeSwing: return "pickaxe_swing";
+        case Sound::AxeSwing: return "axe_swing";
+        case Sound::ShovelDig: return "shovel_dig";
+        case Sound::SwordSwing: return "sword_swing";
+        case Sound::BowDraw: return "bow_draw";
+        case Sound::ArrowHit: return "arrow_hit";
+        case Sound::Drink: return "drink";
+        case Sound::ArmorEquip: return "armor_metal";
+        case Sound::MobHurt: return "mob_hurt";
+        case Sound::MobDeath: return "mob_death";
+        case Sound::BookOpen: return "book_flip";
+        case Sound::Backpack: return "backpack";
+        case Sound::ShieldBlock: return "shield_block";
+        case Sound::MobSpider: return "mob_spider_idle";
+        case Sound::MobZombie: return "mob_zombie_idle";
+        case Sound::MobGhost: return "mob_ghost_idle";
+        case Sound::MobGolem: return "mob_golem_idle";
+        case Sound::MobStalker: return "mob_stalker_idle";
+        case Sound::MobSlime: return "mob_slime_idle";
+        case Sound::MobMoth: return "mob_moth_idle";
+        case Sound::MobFox: return "mob_fox_idle";
+        case Sound::MobSnowman: return "mob_snowman_idle";
+        case Sound::PlaceLeaves: return "place_leaves";
+        case Sound::Jump: return "jump";
+        case Sound::Land: return "land";
+        case Sound::LandHeavy: return "land_heavy";
+        case Sound::Pickup: return "pickup";
+        case Sound::DropItem: return "drop";
+        case Sound::Equip: return "equip";
+        case Sound::Deny: return "deny";
+        case Sound::Punch: return "punch";
+        case Sound::WaterIn: return "water_in";
+        case Sound::ChestClose: return "chest_close";
         default: return "";
     }
 }
@@ -125,6 +174,34 @@ Sound synthesizedKind(Sound s) {
         case Sound::FlintSteel: case Sound::Extinguish: case Sound::Fire: case Sound::LavaCool: return Sound::Fuse;
         case Sound::Thunder: return Sound::Explode;
         case Sound::Page: case Sound::Confirm: return Sound::Click;
+        case Sound::PickaxeSwing: case Sound::AxeSwing: case Sound::SwordSwing: return Sound::Dig;
+        case Sound::ShovelDig: return Sound::Dig;
+        case Sound::BowDraw: case Sound::ArrowHit: return Sound::Click;
+        case Sound::Drink: return Sound::Eat;
+        case Sound::MobHurt: return Sound::Hurt;
+        case Sound::BookOpen: case Sound::Backpack: return Sound::Click;  // straight to Click: synthesizedKind is one pass
+        case Sound::MobSpider: case Sound::MobZombie: case Sound::MobGhost: case Sound::MobGolem:
+        case Sound::MobStalker: case Sound::MobSlime: case Sound::MobMoth: case Sound::MobFox:
+        case Sound::MobSnowman: return Sound::Grunt;
+        case Sound::ShieldBlock: return Sound::Place;
+        case Sound::MobDeath: return Sound::Hurt;
+        case Sound::ArmorEquip: return Sound::Place;
+        // 2.2.0: the Old World plays the nearest sound it has for these.
+        case Sound::Jump: return Sound::Step;
+        case Sound::Land: return Sound::Step;
+        case Sound::LandHeavy: return Sound::Step;
+        case Sound::Pickup: return Sound::Coin;
+        case Sound::DropItem: return Sound::Click;
+        case Sound::Equip: return Sound::Place;
+        case Sound::Deny: return Sound::Click;
+        case Sound::Punch: return Sound::Grunt;
+        case Sound::WaterIn: return Sound::Splash;
+        case Sound::ChestClose: return Sound::Chest;
+        case Sound::StepGrass: case Sound::StepDirt: case Sound::StepLeaves: case Sound::StepGlass: return Sound::Step;
+        case Sound::DigGrass: case Sound::DigSand: case Sound::DigSnow: case Sound::DigStone: return Sound::Dig;
+        case Sound::PlaceGrass: case Sound::PlaceDirt: case Sound::PlaceSand: case Sound::PlaceGravel:
+        case Sound::PlaceWood: case Sound::PlaceSnow: case Sound::PlaceIce: case Sound::PlaceGlass:
+        case Sound::PlaceLeaves: return Sound::Place;
         default: return s;
     }
 }

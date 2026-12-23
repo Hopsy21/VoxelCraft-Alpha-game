@@ -25,6 +25,11 @@
 #include "World.h"
 
 namespace vc {
+
+class World;
+struct Vec3;
+// 2.2.0: the ambience bed for a place and a time ("amb_plains_day.ogg" and so on); free so it can be tested.
+std::string ambienceTrackFor(const World& w, const Vec3& pos, double timeOfDay, const std::string& musicContext);
 int detectPerfTier(const std::string& gpu, int memMb);  // 2.7.0: 0 full, 1 weak, 2 Smoother+
 int deviceMemoryMb();
 
@@ -128,11 +133,15 @@ public:
     std::function<void(const std::string& title, const std::string& body)> onOpenBugReport;
     void openBugReport(const std::string& title, const std::string& text);
     void openDevMap(int map);  // 2.5.0: the developer tab of the world list
-    std::function<void(const std::string& sound, float volume)> onPlaySound;
+    std::function<void(const std::string& sound, float volume, float rate)> onPlaySound;
     std::function<void(const std::string& path, float volume)> onPlayFile;  // 2.2.0: the Rozhlas voice (a WAV file)
     std::function<void(float volume)> onMusicVolume;
     // Plays a music track ("asset:music/x.mp3" or a file path, "" = silence), crossfading.
     std::function<void(const std::string& source, bool loop)> onPlayMusic;
+    // 2.2.0: the biome ambience loop ("" stops it) and its own level, below the gameplay sounds.
+    std::function<void(const std::string& source, float volume)> onPlayAmbience;
+    // 2.2.0: the rain loop, on its own channel.
+    std::function<void(const std::string& source, float volume)> onPlayWeather;
     // 1.5.7: plays a video from the app's assets full screen (the trailer gallery).
     std::function<void(const std::string& asset)> onPlayVideo;
     // 1.5.7 battery saver: the phone's battery (percent, -1 unknown) and whether it charges.
@@ -189,6 +198,7 @@ private:
     Settings playSettings() const;  // settings_ without developer options for normal players
     void speakRadio(const std::string& text);  // 2.2.0: Rozhlas, in our own synthesized voice
     void playSound(Sound s);
+    void playSound(Sound s, float volumeScale, float rate);  // 2.2.0: an event's own balance and playback rate
     void loadSkins();
     void applySkin();
     int skinIndex(const std::string& id) const;
@@ -376,6 +386,8 @@ private:
     const Skin* currentSkin() const;
     void unlockAchievement(const std::string& id);
     void updateMusic(float dt);
+    void updateAmbience(const std::string& musicContext);  // 2.2.0
+    std::string ambienceNow_, weatherNow_;  // what the channels are playing now
     std::string findMusic(const std::string& name) const;  // the player's own track, if any
     void refreshStructures();
 

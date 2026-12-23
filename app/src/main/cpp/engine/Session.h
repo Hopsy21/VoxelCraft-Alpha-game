@@ -123,6 +123,9 @@ public:
     // Short vibration in milliseconds (when a block breaks and vibration is on).
     std::function<void(int)> onVibrate;
     std::function<void(Sound)> onSound;
+    // 2.2.0: a sound with its own balance: a volume scale on top of the kind's trim, and a playback
+    // rate (1.0 is the recording as it is; a step at a run plays a touch faster, a sneak a touch lower).
+    std::function<void(Sound, float, float)> onSoundStyled;
     // A short message for the player (already translated), e.g. "You can only sleep at night".
     std::function<void(const std::string&)> onMessage;
     // A block was broken in survival (the profile turns these into coins).
@@ -341,13 +344,17 @@ private:
     static Layout baseLayout(float guiW, float guiH, const Settings& settings, bool mapBig);
     Touch* findTouch(int id);
     Vec3 rayThroughScreen(float sx, float sy) const;
-    RayHit pick(float sx, float sy) const;
     void selectSlot(int slot);
-    void useItem(const RayHit& hit);
-    void breakBlock(const RayHit& hit);
     void dropAt(int x, int y, int z, const ItemStack& stack);
+    // 2.2.0: custom blocks - a whole cell of small blocks picked up and put back as one item.
+    uint16_t registerCustom(const SubCell& cell);          // index into state_.customs (deduplicated)
+    const std::pair<uint8_t, std::array<ItemId, 8>>* customAt(uint16_t index) const;
     void placeShape(const RayHit& hit, ItemStack& held, int x, int y, int z);  // stairs and slabs
-    bool placeSpecial(const RayHit& hit, ItemStack& held, int x, int y, int z);  // doors, trapdoors, cactus
+    bool placeSpecial(const RayHit& hit, ItemStack& held, int x, int y, int z);
+    // 4.1.0: sneaking fills one quarter of the cell under the crosshair (true: the tap was handled).
+    bool placeQuarter(const RayHit& hit, ItemStack& held);
+    // 4.1.0: quarters are off while the world is shared (a LAN or relay game): the protocol carries no quarters.
+    bool quartersAllowed() const { return !(world_ && world_->editLog); }  // doors, trapdoors, cactus
     void updateMining(float dt, double time);
     // 1.5.0 archaeology: brushing debris gravel takes this long (half in creative).
     static constexpr float kBrushTime = 2.0f;
@@ -374,7 +381,12 @@ private:
     void drawOldHud(Ui& ui) const;  // 1.8.0 Old World
     void updateCamera(float dt, bool walking);
     void sound(Sound s) const { if (onSound) onSound(s); }
+    void sound(Sound s, float volume, float rate) const {
+        if (onSoundStyled) onSoundStyled(s, volume, rate);
+        else if (onSound) onSound(s);
+    }
     void styledSound(Sound s, ItemId block) const;  // 1.9.5: with the style of the block or dimension
+    void styledSound(Sound s, ItemId block, float volume, float rate) const;
     mutable const char* soundStyle_ = "";
 public:
     const char* soundStyle() const { return soundStyle_; }  // read while a sound is being played
@@ -397,6 +409,8 @@ private:
     Player camera_;          // what the renderer looks through (third person, view bobbing)
     float cameraDistance_ = 0;
     float walkPhase_ = 0, swing_ = 0, stepDistance_ = 0;
+    bool wasInWater_ = false;  // 2.2.0: to hear the moment the player goes in
+    float thunderFar_ = 25.0f;  // 2.2.0: the next distant roll in plain rain
     ParticleSystem particles_;
     DropSystem drops_;
     std::vector<Vertex> dropVerts_;
@@ -406,12 +420,17 @@ private:
     int devSignPage_ = 0;  // 2.5.0: the page of the HQ journal read next  // 2.5.0: the player waves hello until then
 public:
     void waveHello() { waveUntil_ = clock_ + 2.4f; }  // 2.5.0: "Ahoj!" (the button of developer maps, /wave)
+    // 2.2.0: the aiming and breaking entry points, public so a host test can drive them directly.
+    RayHit pick(float sx, float sy) const;
+    void breakBlock(const RayHit& hit);
+    void useItem(const RayHit& hit);
 private:
     HandAnimator hand_;
     std::vector<Vertex> handSkin_, handAtlas_;
     bool miningNow_ = false;  // really digging this frame (drives the hand's strokes)
     std::vector<Vertex> particleVerts_;
     float chipTimer_ = 0;
+    float mobVoiceTimer_ = 3.0f;  // 2.2.0: seconds until a nearby creature makes its own sound
     float fps_ = 60;
     float achievementTimer_ = 0;
     void achieve(const char* id) const { if (survival() && onAchievement) onAchievement(id); }

@@ -4909,10 +4909,280 @@ static int testStructureSeeds250() {
     return 0;
 }
 
+// 4.1.0: quarter blocks - four small blocks inside one cell, placed and broken while sneaking.
+static int testQuarterBlocks() {
+    namespace fs = std::filesystem;
+    GenConfig flat = GenConfig::defaults();
+    flat.flat = true;
+    World w(4242, Dimension::Overworld, flat);
+    w.ensureChunksAround(0, 0, 1, 100);
+    const int x = 3, y = 40, z = 5;
+    CHECK(w.getBlock(x, y, z) == AIR);
+    CHECK(!w.hasQuarters(x, y, z));
+    // One quarter: the cell answers with that block, and only that quarter is filled.
+    CHECK(w.setQuarter(x, y, z, 0, STONE));
+    CHECK(w.hasQuarters(x, y, z));
+    CHECK(w.getBlock(x, y, z) == STONE);  // the base block, for anything that only asks for the block
+    CHECK(w.quarterAt(x, y, z, 0) == STONE);
+    CHECK(w.quarterAt(x, y, z, 1) == AIR && w.quarterAt(x, y, z, 2) == AIR && w.quarterAt(x, y, z, 3) == AIR);
+    // Four quarters of two kinds: the base follows the lowest filled quarter.
+    CHECK(w.setQuarter(x, y, z, 1, DIRT) && w.setQuarter(x, y, z, 2, PLANKS) && w.setQuarter(x, y, z, 3, COBBLESTONE));
+    const SubCell* sc = w.subAt(x, y, z);
+    CHECK(sc && sc->mask == 15 && sc->count() == 4);
+    // The top four make it eight: a full cell.
+    CHECK(w.setQuarter(x, y, z, 4, STONE) && w.setQuarter(x, y, z, 5, STONE) && w.setQuarter(x, y, z, 6, STONE) && w.setQuarter(x, y, z, 7, STONE));
+    CHECK(w.subAt(x, y, z)->mask == 255 && w.subAt(x, y, z)->count() == 8);
+    for (int q = 4; q < 8; ++q) CHECK(w.setQuarter(x, y, z, q, AIR));
+    CHECK(w.getBlock(x, y, z) == STONE);
+    // Taking one quarter away leaves the other three; the base moves on when the lowest one goes.
+    CHECK(w.setQuarter(x, y, z, 0, AIR));
+    CHECK(w.subAt(x, y, z) && w.subAt(x, y, z)->mask == 14);
+    CHECK(w.getBlock(x, y, z) == DIRT);
+    CHECK(w.quarterAt(x, y, z, 0) == AIR);
+    // A whole block cannot be quartered on top of an existing block, and a whole block replaces quarters.
+    CHECK(w.setBlock(x + 1, y, z, STONE));
+    CHECK(!w.setQuarter(x + 1, y, z, 0, DIRT));
+    CHECK(w.setQuarter(x, y, z, 0, STONE) && w.subAt(x, y, z)->mask == 15);
+    CHECK(w.setBlock(x, y, z, GRAVEL));
+    CHECK(!w.hasQuarters(x, y, z));  // a whole block clears the quarters
+    // Clearing the last quarter makes the cell air again.
+    for (int q = 0; q < 4; ++q) CHECK(w.setQuarter(x + 2, y, z, q, RUBY_BLOCK));
+    for (int q = 0; q < 4; ++q) CHECK(w.setQuarter(x + 2, y, z, q, AIR));
+    CHECK(!w.hasQuarters(x + 2, y, z) && w.getBlock(x + 2, y, z) == AIR);
+
+    // The chunk codec: quarters next to the other optional sections (a turning block and a burnt one).
+    {
+        Chunk c(0, 0);
+        c.set(1, 40, 1, FURNACE);
+        c.facing[Chunk::index(1, 40, 1)] = F_SOUTH;
+        c.burn[Chunk::index(2, 40, 2)] = 1;
+        SubCell a;
+        a.mask = 5, a.id[0] = STONE, a.id[2] = LOG;
+        c.sub[Chunk::index(4, 40, 4)] = a;
+        c.blocks[Chunk::index(4, 40, 4)] = STONE;
+        const std::vector<uint8_t> bytes = encodeChunkData(c);
+        CHECK(!bytes.empty());
+        Chunk back(0, 0);
+        CHECK(decodeChunkData(bytes, back));
+        CHECK(back.facing.size() == 1 && back.facing.at(Chunk::index(1, 40, 1)) == F_SOUTH);
+        CHECK(back.burn.size() == 1 && back.burn.at(Chunk::index(2, 40, 2)) == 1);
+        CHECK(back.sub.size() == 1);
+        const SubCell& got = back.sub.at(Chunk::index(4, 40, 4));
+        CHECK(got.mask == 5 && got.id[0] == STONE && got.id[2] == LOG && got.id[1] == AIR);
+        CHECK(back.blocks[Chunk::index(4, 40, 4)] == STONE);
+        // A chunk without quarters writes no SUBB and reads back unchanged (the 4.0.0 files).
+        Chunk plain(0, 0);
+        plain.set(1, 40, 1, STONE);
+        const std::vector<uint8_t> plainBytes = encodeChunkData(plain);
+        Chunk plainBack(0, 0);
+        CHECK(decodeChunkData(plainBytes, plainBack));
+        CHECK(plainBack.sub.empty() && plainBack.get(1, 40, 1) == STONE);
+    }
+
+    // A real save file on disk: quarters survive a save, a quit and a reload.
+    fs::path dir = fs::temp_directory_path() / "vc_quarters";
+    fs::remove_all(dir);
+    {
+        World save(4242, Dimension::Overworld, flat);
+        save.setStorageDir(dir.string());
+        save.ensureChunksAround(0, 0, 1, 100);
+        CHECK(save.setQuarter(x, y, z, 0, STONE) && save.setQuarter(x, y, z, 3, LOG));
+        CHECK(save.setQuarter(x, y + 1, z, 1, GLASS));
+        save.saveModifiedChunks();
+    }
+    {
+        World load(4242, Dimension::Overworld, flat);
+        load.setStorageDir(dir.string());
+        load.ensureChunksAround(0, 0, 1, 100);
+        const SubCell* a = load.subAt(x, y, z);
+        CHECK(a && a->mask == 9 && a->id[0] == STONE && a->id[3] == LOG);
+        CHECK(load.getBlock(x, y, z) == STONE);
+        const SubCell* b = load.subAt(x, y + 1, z);
+        CHECK(b && b->mask == 2 && b->id[1] == GLASS);
+        CHECK(load.quarterAt(x, y + 1, z, 3) == AIR);
+        CHECK(load.quarterAt(x + 1, y, z, 0) == AIR && !load.hasQuarters(x + 1, y, z));
+    }
+    fs::remove_all(dir);
+    std::printf("quarters: data, codec and a save file round trip\n");
+    return 0;
+}
+
+// 4.1.0: the geometry of quarter blocks - which quarter is under the crosshair, what the player bumps into,
+// and that the mesher draws the outside of a full cell and hides the faces between the quarters.
+static int testQuarterGeometry() {
+    GenConfig flat = GenConfig::defaults();
+    flat.flat = true;
+    World w(4242, Dimension::Overworld, flat);
+    w.ensureChunksAround(0, 0, 2, 1000);
+    const int x = 5, y = 40, z = 5;
+    for (int q = 0; q < 4; ++q) CHECK(w.setQuarter(x, y, z, q, STONE));
+    // From above, four different aim points pick the four quarters.
+    {
+        const Vec3 eye((float)x + 0.25f, (float)y + 6.0f, (float)z + 0.25f);
+        CHECK(quarterUnderCrosshair(w, eye, Vec3(0, -1, 0), 10, x, y, z) == 0);
+        CHECK(quarterUnderCrosshair(w, Vec3(x + 0.75f, y + 6.0f, z + 0.25f), Vec3(0, -1, 0), 10, x, y, z) == 1);
+        CHECK(quarterUnderCrosshair(w, Vec3(x + 0.25f, y + 6.0f, z + 0.75f), Vec3(0, -1, 0), 10, x, y, z) == 2);
+        CHECK(quarterUnderCrosshair(w, Vec3(x + 0.75f, y + 6.0f, z + 0.75f), Vec3(0, -1, 0), 10, x, y, z) == 3);
+        // From the side, the quarter the ray goes into.
+        CHECK(quarterUnderCrosshair(w, Vec3(x - 4.0f, y + 0.5f, z + 0.25f), Vec3(1, 0, 0), 10, x, y, z) == 0);
+        CHECK(quarterUnderCrosshair(w, Vec3(x - 4.0f, y + 0.5f, z + 0.75f), Vec3(1, 0, 0), 10, x, y, z) == 2);
+        CHECK(quarterUnderCrosshair(w, Vec3(x - 4.0f, y + 9.0f, z + 0.5f), Vec3(0, -1, 0), 10, x, y, z) == -1);
+    }
+    // Collision: a single quarter blocks the body, the three empty quarters do not (a fresh cell with one).
+    {
+        const int cy = y + 3;
+        for (int q = 0; q < 4; ++q) CHECK(w.setQuarter(x, cy, z, q, AIR) || true);
+        CHECK(w.setQuarter(x, cy, z, 0, STONE));
+        Player p;
+        p.pos = Vec3((float)x + 0.25f, (float)cy, (float)z + 0.25f);
+        CHECK(p.collides(w, p.pos));  // inside the filled quarter
+        // The body is 0.6 wide, so it does not fit inside a 0.5 quarter: only the far corner is free of the
+        // filled one, and that is where a player can stand next to a single quarter block.
+        p.pos = Vec3((float)x + 0.95f, (float)cy, (float)z + 0.95f);
+        CHECK(!p.collides(w, p.pos));
+        p.pos = Vec3((float)x + 0.95f, (float)cy + 0.1f, (float)z + 0.95f);
+        CHECK(!p.collides(w, p.pos));
+    }
+    // Where a quarter goes: a whole block's side puts it in the neighbouring cell; a quarter's own side face
+    // puts it in the quarter next to that face (the neighbouring cell's mirrored quarter on the cell edge).
+    {
+        World t(4242, Dimension::Overworld, flat);
+        t.ensureChunksAround(0, 0, 1, 100);
+        const int tx = 4, ty = 12, tz = 4;
+        CHECK(t.setBlock(tx, ty, tz, DIRT));
+        RayHit h = raycast(t, Vec3(tx - 3.0f, ty + 0.5f, tz + 0.25f), Vec3(1, 0, 0), 10);
+        CHECK(h.hit && h.x == tx && h.nx == -1 && h.sub == -1);
+        CHECK(h.qx == tx - 1 && h.qy == ty && h.qz == tz && h.qsub == 0);  // beside the face, its west-north quarter
+        // A quarter on the cell's west edge: its west face fills the neighbour cell's east-north quarter.
+        const int qz = tz + 4;  // a row of its own, so the dirt above is not in the way
+        CHECK(t.setQuarter(tx + 2, ty, qz, 0, STONE));
+        RayHit q = raycast(t, Vec3(tx + 2 - 3.0f, ty + 0.5f, qz + 0.25f), Vec3(1, 0, 0), 10);
+        CHECK(q.hit && q.x == tx + 2 && q.sub == 0 && q.nx == -1);
+        CHECK(q.qx == tx + 1 && q.qsub == 1);
+        // Its east face is inside the cell: that fills the empty quarter beside it, in the same cell.
+        RayHit in = raycast(t, Vec3(tx + 2 + 2.0f, ty + 0.5f, qz + 0.25f), Vec3(-1, 0, 0), 10);
+        CHECK(in.hit && in.x == tx + 2 && in.sub == 0);
+        CHECK(in.qx == tx + 2 && in.qsub == 1);
+    }
+    // The mesher: a cell of four quarters draws its outside only (16 quads = 96 vertices), not 24, and it
+    // must not hide the face of the block it stands on (that was the hole in the ground under a quarter).
+    {
+        World m(4242, Dimension::Overworld, flat);
+        m.ensureChunksAround(0, 0, 2, 1000);
+        Chunk* c = m.getChunk(0, 0);
+        CHECK(c != nullptr);
+        const int mx = 3, my = 60, mz = 3;  // open air, so every side of the cell is seen
+        ChunkMesh before;
+        buildChunkMesh(m, *c, before);
+        for (int q = 0; q < 8; ++q) CHECK(m.setQuarter(mx, my, mz, q, STONE));
+        ChunkMesh after;
+        buildChunkMesh(m, *c, after);
+        const long added = (long)after.opaque.size() - (long)before.opaque.size();
+        std::printf("quarters: mesh added %ld vertices for a full cell of eight cubes\n", added);
+        // Eight cubes in the open: 48 faces, minus the 24 shared between neighbours inside the cell.
+        CHECK(added == 24 * 6);
+        // The same cell standing on the ground: the ground keeps its top face (no hole), the quarter's bottom
+        // face is hidden by it, so the count is the same 16 quads.
+        World g(4242, Dimension::Overworld, flat);
+        g.ensureChunksAround(0, 0, 2, 1000);
+        Chunk* gc = g.getChunk(0, 0);
+        CHECK(gc != nullptr);
+        const int groundTop = g.surfaceHeight(2, 2);
+        ChunkMesh gb;
+        buildChunkMesh(g, *gc, gb);
+        for (int q = 0; q < 8; ++q) CHECK(g.setQuarter(2, groundTop + 1, 2, q, STONE));
+        ChunkMesh ga;
+        buildChunkMesh(g, *gc, ga);
+        const long onGround = (long)ga.opaque.size() - (long)gb.opaque.size();
+        std::printf("quarters: mesh added %ld vertices for a cell on the ground (no hole)\n", onGround);
+        // The same eight cubes on the ground: the four bottom faces are hidden by it, so 20 quads. If the
+        // small blocks hid the ground's top face - the hole he saw - the count would be lower.
+        CHECK(onGround == 20 * 6);
+    }
+    std::printf("quarters: picking, collision and meshing\n");
+    return 0;
+}
+
+// 4.1.0: grass is not a target - the crosshair looks through it to the block underneath.
+static int testGrassNotTargetable() {
+    GenConfig flat = GenConfig::defaults();
+    flat.flat = true;
+    World w(4242, Dimension::Overworld, flat);
+    w.ensureChunksAround(0, 0, 1, 100);
+    const int x = 6, gy = 4, z = 6;
+    CHECK(w.setBlock(x, gy, z, DIRT));
+    CHECK(w.setBlock(x, gy + 1, z, TALL_GRASS));
+    const RayHit hit = raycast(w, Vec3(x + 0.5f, gy + 6.0f, z + 0.5f), Vec3(0, -1, 0), 10);
+    CHECK(hit.hit);
+    CHECK(hit.y == gy);  // the dirt, not the grass
+    std::printf("grass: a ray looks through it to the block at y %d\n", hit.y);
+    return 0;
+}
+
+// 4.1.0 Split Screen: with it on, the moving half of the screen is a joystick and only the other half looks;
+// with it off the screen behaves exactly as it always did.
+static int testSplitControls() {
+    namespace fs = std::filesystem;
+    fs::path root = fs::temp_directory_path() / "vc_split_test";
+    fs::remove_all(root);
+    Settings settings;
+    settings.renderDistance = 2;
+    settings.autoJump = false;
+    WorldInfo info;
+    info.folder = createWorldFolder(root.string());
+    info.seed = 13;
+    info.mode = GameMode::Creative;
+    Session s(info, PlayerState{});
+    double t = 0;
+    auto run = [&](float seconds) {
+        for (float e = 0; e < seconds; e += 1 / 60.0f) s.update(1 / 60.0f, t += 1 / 60.0, 600, 270, settings);
+    };
+    run(1);
+    const float leftPt[2] = {110, 110}, rightPt[2] = {470, 110};
+
+    // Off (as always): a drag on the left of the screen turns the camera and does not walk.
+    settings.crosshair = false;
+    run(0.1f);
+    float yaw0 = s.player().yaw;
+    Vec3 pos0 = s.player().pos;
+    s.touchDown(1, leftPt[0], leftPt[1], t);
+    s.touchMove(1, leftPt[0] + 40, leftPt[1]);
+    run(0.3f);
+    CHECK(std::fabs(s.player().yaw - yaw0) > 0.05f);          // the camera turned
+    CHECK((s.player().pos - pos0).length() < 0.6f);            // and it did not walk
+    s.touchUp(1, leftPt[0] + 40, leftPt[1], t);
+    run(0.2f);
+
+    // On: the same drag on the left walks, and the camera stays where it was.
+    settings.crosshair = true;
+    run(0.1f);
+    yaw0 = s.player().yaw;
+    pos0 = s.player().pos;
+    s.touchDown(2, leftPt[0], leftPt[1], t);
+    s.touchMove(2, leftPt[0], leftPt[1] - 40);   // push forward: up on the stick
+    run(0.5f);
+    CHECK(std::fabs(s.player().yaw - yaw0) < 0.02f);           // the camera did not turn
+    CHECK((s.player().pos - pos0).length() > 0.5f);            // it walked
+    s.touchUp(2, leftPt[0], leftPt[1] - 40, t);
+    run(0.2f);
+
+    // On: the right half turns the camera and does not walk.
+    yaw0 = s.player().yaw;
+    pos0 = s.player().pos;
+    s.touchDown(3, rightPt[0], rightPt[1], t);
+    s.touchMove(3, rightPt[0] + 40, rightPt[1]);
+    run(0.3f);
+    CHECK(std::fabs(s.player().yaw - yaw0) > 0.05f);
+    CHECK((s.player().pos - pos0).length() < 0.6f);
+    s.touchUp(3, rightPt[0] + 40, rightPt[1], t);
+    std::printf("split controls: left walks, right looks, off behaves as before\n");
+    return 0;
+}
+
 int main() {
     if (testOverworld() || testNether() || testPortal() || testTexturePacks() || testFontAndItems() || testSaves() ||
         testSurvivalSession() || testMenuFlow() || testCrafting() || testWorkbenchInSession() ||
-        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250())
+        testJsonAndPacks() || testSkinsStoreAudio() || testThirdPersonCamera() || testWaterEscape() || testLeavesMesh() || testPlants() || testDigParticles() || testDPad() || testStructures() || testInventoryAndHand() || testMetalsAndArmor() || testDeveloperAccess() || testEnglishEverywhere() || testMusic() || testDoorsChests() || testNewBiomes() || testWorldStructures() || testBoat() || testAchievements() || testLanGame() || testRelayGame() || testSkyblock() || testGlowcapLeaves() || testCommands() || testUpdate11() || testUpdate12() || testUpdate13() || testUpdate14() || testUpdate15() || testExperiments151() || testShaders155() || testPhysics157() || testWorld157() || testWorld159() || testCaves160() || testStorage157() || testSeasons190() || testStations240() || testStructureSeeds250() || testDevMaps250() || testBugReport250() || testCactus250() || testQuarterBlocks() || testQuarterGeometry() || testGrassNotTargetable() || testSplitControls())
         return 1;
     std::printf("all tests passed\n");
     return 0;

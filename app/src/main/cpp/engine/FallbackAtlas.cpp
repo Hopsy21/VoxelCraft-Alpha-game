@@ -2733,6 +2733,19 @@ std::vector<uint8_t> buildFallbackAtlas(int& sizeOut) {
                 }
             draw(T_GHOST_FACE, kGhostface, &ghost);
             draw(T_SNOWMAN_FACE, kSnowmanface, &snow);
+            // 2.2.0: the custom block item: a cell of small blocks, its face split into four little cubes.
+            for (int y = 0; y < 16; ++y)
+                for (int x = 0; x < 16; ++x) {
+                    uint8_t* d = px4(T_CUSTOM_BLOCK, x, y);
+                    const bool seam = x == 0 || y == 0 || x == 15 || y == 15 || x == 7 || x == 8 || y == 7 || y == 8;
+                    const int qx = x < 8 ? 0 : 1, qy = y < 8 ? 0 : 1;
+                    Rgb c = stonePixel(x, y, 900 + qx * 2 + qy);
+                    const int lx = x % 8, ly = y % 8;
+                    if (lx == 1 || ly == 1) c = c.plus(20);        // the lit edge of each little cube
+                    else if (lx == 6 || ly == 6) c = c.plus(-22);  // its shaded edge
+                    if (seam) c = Rgb{48, 46, 44};
+                    d[0] = (uint8_t)c.r, d[1] = (uint8_t)c.g, d[2] = (uint8_t)c.b, d[3] = 255;
+                }
         }
         // The moss: the side's mossy pixels (its top rows), here and there a red stone of the rock.
         for (int y = 0; y < 16; ++y)

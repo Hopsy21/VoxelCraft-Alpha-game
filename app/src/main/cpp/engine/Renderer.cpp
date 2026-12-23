@@ -902,6 +902,14 @@ void Renderer::drawWorld(const Player& player, Dimension dim, const RayHit& sele
         const float e = 0.002f;
         float x0 = selection.x - e, y0 = selection.y - e, z0 = selection.z - e;
         float x1 = selection.x + 1 + e, y1 = selection.y + 1 + e, z1 = selection.z + 1 + e;
+        if (selection.sub >= 0) {
+            // 4.1.0: a cell of quarter blocks frames the quarter under the crosshair, not the whole cell.
+            const float qx = (selection.sub & 1) ? 0.5f : 0.0f, qz = (selection.sub & 2) ? 0.5f : 0.0f;
+            const float qy = (selection.sub & 4) ? 0.5f : 0.0f;
+            x0 = selection.x + qx - e, x1 = selection.x + qx + 0.5f + e;
+            y0 = selection.y + qy - e, y1 = selection.y + qy + 0.5f + e;
+            z0 = selection.z + qz - e, z1 = selection.z + qz + 0.5f + e;
+        }
         const float c[8][3] = {{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1},
                                {x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}};
         const int edges[24] = {0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7};

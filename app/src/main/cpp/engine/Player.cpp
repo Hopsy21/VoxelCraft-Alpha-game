@@ -9,6 +9,40 @@
 
 namespace vc {
 
+namespace {
+
+// 4.1.0: where a quarter block goes for a hit when sneaking. Looking at the side of a quarter that sits on the
+// cell's edge fills the neighbouring cell; looking at a face between two quarters of the same cell fills the
+// empty quarter beside it. The quarter itself is the one the ray goes through.
+void fillQuarterTarget(const World& world, const Vec3& origin, const Vec3& dir, float maxDist, int sbx, int sby, int sbz, RayHit& r) {
+    int cx = r.x, cy = r.y, cz = r.z, q = r.sub;
+    if (q >= 0) {
+        // Which way the face looked, and the bit of the sub-cell index that goes with it.
+        int bit = 0, step = 0;
+        if (sbx) bit = 1, step = sbx;
+        else if (sby) bit = 4, step = sby;
+        else if (sbz) bit = 2, step = sbz;
+        if (bit) {
+            // On the cell's own edge the neighbour cell gets the small block, mirrored; a face between two
+            // small blocks of the same cell fills the empty one beside it.
+            const bool onEdge = ((q & bit) != 0) == (step > 0);
+            if (onEdge) {
+                if (bit == 1) cx += step;
+                else if (bit == 4) cy += step;
+                else cz += step;
+            }
+            q ^= bit;
+        }
+        r.qx = cx, r.qy = cy, r.qz = cz, r.qsub = q;
+        return;
+    }
+    // a whole block: the cell on the far side of the face it was hit on
+    r.qx = r.x + r.nx, r.qy = r.y + r.ny, r.qz = r.z + r.nz;
+    r.qsub = quarterUnderCrosshair(world, origin, dir, maxDist, r.qx, r.qy, r.qz);
+}
+
+}  // namespace
+
 RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float maxDist) {
     RayHit r;
     int x = (int)std::floor(origin.x), y = (int)std::floor(origin.y), z = (int)std::floor(origin.z);
@@ -29,16 +63,21 @@ RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float ma
 
     while (t <= maxDist) {
         ItemId id = world.getBlock(x, y, z);
-        if (isTargetable(id)) {
-            if (!isShaped(id)) {
+        const SubCell* quarters = world.subAt(x, y, z);
+        // 4.1.0: grass is not a target: the crosshair looks through it to the block underneath, so a block
+        // placed there lands in the grass's cell and takes its place.
+        if (id == TALL_GRASS) id = AIR;
+        if (isTargetable(id) || quarters) {
+            if (!isShaped(id) && !quarters) {
                 r = {true, x, y, z, nx, ny, nz, std::clamp(origin.y + dir.y * t - y, 0.0f, 1.0f)};
+                fillQuarterTarget(world, origin, dir, maxDist, 0, 0, 0, r);
                 return r;
             }
             // Shaped blocks are hit only on their boxes (an open door lets the ray through).
             Box boxes[10];
             int n = blockBoxes(world, x, y, z, id, false, boxes);
             float bestT = INFINITY;
-            int bnx = 0, bny = 0, bnz = 0;
+            int bnx = 0, bny = 0, bnz = 0, bestBox = -1;
             for (int i = 0; i < n; ++i) {
                 const float lo[3] = {x + boxes[i].x0, y + boxes[i].y0, z + boxes[i].z0};
                 const float hi[3] = {x + boxes[i].x1, y + boxes[i].y1, z + boxes[i].z1};
@@ -62,6 +101,7 @@ RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float ma
                 }
                 if (hit && t0 < bestT) {
                     bestT = t0;
+                    bestBox = i;
                     bnx = axis == 0 ? (d[0] > 0 ? -1 : 1) : 0;
                     bny = axis == 1 ? (d[1] > 0 ? -1 : 1) : 0;
                     bnz = axis == 2 ? (d[2] > 0 ? -1 : 1) : 0;
@@ -73,6 +113,10 @@ RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float ma
                 if (nx == 0 && ny == 0 && nz == 0) r = {true, x, y, z, bnx, bny, bnz};
                 r.fy = std::clamp(origin.y + dir.y * bestT - y, 0.0f, 1.0f);
                 r.faceY = bny;
+                if (quarters && bestBox >= 0) r.sub = quarterOf(boxes[bestBox]);
+                r.hx = origin.x + dir.x * bestT;
+                r.hz = origin.z + dir.z * bestT;
+                fillQuarterTarget(world, origin, dir, maxDist, bnx, bny, bnz, r);
                 return r;
             }
         }
@@ -85,6 +129,33 @@ RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float ma
         }
     }
     return r;
+}
+
+int quarterUnderCrosshair(const World& world, const Vec3& origin, const Vec3& dir, float maxDist, int x, int y, int z) {
+    (void)world;
+    float best = INFINITY;
+    int bestQ = -1;
+    for (int q = 0; q < 4; ++q) {
+        const Box b = quarterBox(q);
+        const float lo[3] = {x + b.x0, y + b.y0, z + b.z0};
+        const float hi[3] = {x + b.x1, y + b.y1, z + b.z1};
+        const float o[3] = {origin.x, origin.y, origin.z}, d[3] = {dir.x, dir.y, dir.z};
+        float t0 = 0, t1 = maxDist;
+        bool hit = true;
+        for (int k = 0; k < 3 && hit; ++k) {
+            if (std::fabs(d[k]) < 1e-9f) {
+                hit = o[k] >= lo[k] && o[k] <= hi[k];
+                continue;
+            }
+            float a = (lo[k] - o[k]) / d[k], c = (hi[k] - o[k]) / d[k];
+            if (a > c) std::swap(a, c);
+            if (a > t0) t0 = a;
+            t1 = std::min(t1, c);
+            hit = t0 <= t1;
+        }
+        if (hit && t0 < best) best = t0, bestQ = q;
+    }
+    return bestQ;
 }
 
 Vec3 Player::forward() const {
@@ -102,8 +173,9 @@ bool Player::collides(const World& world, const Vec3& p) const {
         for (int y = y0 - 1; y <= y1; ++y)
             for (int z = z0; z <= z1; ++z) {
                 ItemId id = world.getBlock(x, y, z);
-                if (!isSolid(id)) continue;
-                if (!isShaped(id)) {
+                const bool quarters = world.hasQuarters(x, y, z);
+                if (!isSolid(id) && !quarters) continue;
+                if (!isShaped(id) && !quarters) {
                     if (y >= y0) return true;
                     continue;
                 }

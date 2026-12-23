@@ -52,6 +52,20 @@ struct DirtyFlag {
     operator bool() const { return value; }
 };
 
+// 4.1.0: small blocks. A cell can hold up to eight small cubes laid out 2 x 2 x 2 inside it (each half the
+// width, half the depth and half the height) instead of one full block, placed and broken while sneaking.
+// q = (x half) | (z half << 1) | (y half << 2): the bottom four are 0..3, the top four 4..7.
+struct SubCell {
+    uint8_t mask = 0;   // bit q set: sub-cell q holds a block
+    ItemId id[8] = {};  // the block in each sub-cell
+    bool empty() const { return mask == 0; }
+    int count() const {
+        int n = 0;
+        for (int b = 0; b < 8; ++b) n += (mask >> b) & 1;
+        return n;
+    }
+};
+
 struct Chunk {
     int cx, cz;
     uint64_t uid = nextUid();                         // 3.0.3: tells chunks apart even when one is freed and another takes its address
@@ -71,6 +85,9 @@ struct Chunk {
     // 4.0.0 (experiment Burnts and Glows): a block that fire went through keeps its kind but is burnt (1) or
     // still burning inside (2); by the cell index, saved after the facings ("BURN"). Any new block clears it.
     std::unordered_map<int, uint8_t> burn;
+    // 4.1.0: the cells that hold quarters instead of one full block, by the cell index. Only cells somebody
+    // built with quarters have an entry, so ordinary chunks carry nothing.
+    std::unordered_map<int, SubCell> sub;
 
     Chunk(int cx, int cz) : cx(cx), cz(cz) {}
 
@@ -82,6 +99,7 @@ struct Chunk {
         if (!facing.empty() && !sameFacingFamily(blocks[i], id)) facing.erase(i);  // a furnace lighting up keeps its way
         blocks[i] = id;
         if (!burn.empty()) burn.erase(i);
+        if (!sub.empty()) sub.erase(i);  // 4.1.0: a whole block (or air) replaces any quarters
         lights = -1;
     }
     void recalcHeight(int x, int z);
@@ -142,6 +160,14 @@ public:
     // Returns false if the target chunk is not loaded.
     bool setBlock(int x, int y, int z, ItemId id);
     // 3.1.0: the way a turning block's front looks (a Face), -1 when it has none (the old default).
+    // 4.1.0: the quarters of a cell (nullptr when it holds a whole block), the block of one quarter (AIR when
+    // that quarter is empty) and filling or clearing one quarter. setQuarter keeps the cell's base block
+    // (Chunk::blocks) at the block of the lowest filled quarter, so code that only asks for the block id sees
+    // a sensible full block, and an older build loading the world shows a full block instead of an unknown id.
+    const SubCell* subAt(int x, int y, int z) const;
+    bool hasQuarters(int x, int y, int z) const { return subAt(x, y, z) != nullptr; }
+    ItemId quarterAt(int x, int y, int z, int q) const;
+    bool setQuarter(int x, int y, int z, int q, ItemId id);  // AIR clears that quarter
     int facingAt(int x, int y, int z) const;
     int burnAt(int x, int y, int z) const;  // 4.0.0: 0 none, 1 burnt, 2 burning inside
     void setBurn(int x, int y, int z, int state);

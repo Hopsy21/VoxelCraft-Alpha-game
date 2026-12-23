@@ -515,6 +515,7 @@ const char* itemName(ItemId id) {
     if (id == XMAS_TREE) return "Vánoční stromek";
     if (id == STRING_LIGHTS) return "Světelný řetěz";
     if (id == STOCKING) return "Vánoční punčocha";
+    if (id == CUSTOM_BLOCK) return "Vlastní blok";
     if (id == LOLLIPOP) return "Lízátko";
     if (id == CARAMEL) return "Karamel";
     if (id == GINGERBREAD) return "Perníček";

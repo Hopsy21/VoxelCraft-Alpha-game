@@ -11,10 +11,19 @@ struct RayHit {
     int nx, ny, nz;  // face normal, i.e. where a new block would go
     float fy = 0.5f;  // height of the hit point inside the hit block (0 bottom .. 1 top)
     int faceY = 0;    // shaped blocks: +1/-1 when the ray hit the top/bottom of a box (a slab's top)
+    // 4.1.0: which quarter of a cell of quarter blocks was hit (0..3), -1 for a whole block.
+    int sub = -1;
+    float hx = 0, hz = 0;  // the hit point, for the particles and the cracks of a quarter
+    // 4.1.0: where a quarter block would go for this hit when sneaking - the cell on the far side of the face
+    // that was hit, and which quarter of it the ray goes through (-1: nowhere).
+    int qx = 0, qy = 0, qz = 0, qsub = -1;
 };
 
 // Voxel traversal (Amanatides & Woo). Water is ignored like in the original.
 RayHit raycast(const World& world, const Vec3& origin, const Vec3& dir, float maxDist);
+
+// 4.1.0: which quarter (0..3) of the cell x, y, z the ray goes through first, -1 when it misses the cell.
+int quarterUnderCrosshair(const World& world, const Vec3& origin, const Vec3& dir, float maxDist, int x, int y, int z);
 
 class Player {
 public:

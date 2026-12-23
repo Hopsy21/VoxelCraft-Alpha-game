@@ -103,13 +103,18 @@ const char* blockSoundStyle(ItemId b) {
 }
 
 Sound stepSound(SoundMat m) {
-    static const Sound k[] = {Sound::Step, Sound::Step, Sound::StepSand, Sound::StepGravel, Sound::StepStone, Sound::StepWood, Sound::StepSnow,
-                              Sound::StepIce, Sound::StepIce, Sound::Step};
+    static const Sound k[] = {Sound::StepGrass, Sound::StepDirt, Sound::StepSand, Sound::StepGravel, Sound::StepStone, Sound::StepWood,
+                              Sound::StepSnow, Sound::StepIce, Sound::StepGlass, Sound::StepLeaves};
+    return k[(int)m];
+}
+Sound placeSound(SoundMat m) {
+    static const Sound k[] = {Sound::PlaceGrass, Sound::PlaceDirt, Sound::PlaceSand, Sound::PlaceGravel, Sound::PlaceStone,
+                              Sound::PlaceWood, Sound::PlaceSnow, Sound::PlaceIce, Sound::PlaceGlass, Sound::PlaceLeaves};
     return k[(int)m];
 }
 Sound digSound(SoundMat m) {
-    static const Sound k[] = {Sound::DigDirt, Sound::DigDirt, Sound::DigDirt, Sound::DigGravel, Sound::Dig, Sound::DigWood, Sound::DigDirt,
-                              Sound::DigIce, Sound::Glass, Sound::DigLeaves};
+    static const Sound k[] = {Sound::DigGrass, Sound::DigDirt, Sound::DigSand, Sound::DigGravel, Sound::DigStone, Sound::DigWood,
+                              Sound::DigSnow, Sound::DigIce, Sound::Glass, Sound::DigLeaves};
     return k[(int)m];
 }
 
@@ -590,7 +595,27 @@ bool Session::placeSpecial(const RayHit& hit, ItemStack& held, int x, int y, int
     }
     if (survival()) state_.inventory.removeOne(state_.selectedSlot);
     hand_.place();
-    styledSound(soundMaterial(w.getBlock(x, y, z)) == SoundMat::Stone ? Sound::PlaceStone : Sound::Place, w.getBlock(x, y, z));  // 2.0.0: by the block
+    styledSound(placeSound(soundMaterial(w.getBlock(x, y, z))), w.getBlock(x, y, z));  // 2.2.0: by the block's material
+    return true;
+}
+
+bool Session::placeQuarter(const RayHit& hit, ItemStack& held) {
+    // 4.1.0: while sneaking a tap puts one small block into the quarter under the crosshair, so a cell can be
+    // built up piece by piece. The cell must be free (or already made of quarters).
+    World& w = *world_;
+    // The ray already worked out where the quarter goes: the cell on the far side of the face that was hit, and
+    // the quarter of it the ray goes through (see fillQuarterTarget).
+    const int x = hit.qx, y = hit.qy, z = hit.qz, q = hit.qsub;
+    if (q < 0 || y < 0 || y >= kChunkHeight) return true;
+    const ItemId there = w.getBlock(x, y, z);
+    if (there != AIR && there != TALL_GRASS && !w.hasQuarters(x, y, z)) return false;  // a whole block: not ours
+    if (w.quarterAt(x, y, z, q) != AIR) return true;  // that quarter is taken already
+    if (player_.intersectsBlock(x, y, z)) return true;
+    if (!w.setQuarter(x, y, z, q, held.id)) return true;
+    if (survival()) state_.inventory.removeOne(state_.selectedSlot);
+    hand_.place();
+    ++blocksPlaced;
+    styledSound(placeSound(soundMaterial(held.id)), held.id);
     return true;
 }
 
@@ -630,7 +655,7 @@ void Session::placeShape(const RayHit& hit, ItemStack& held, int x, int y, int z
     }
     if (survival()) state_.inventory.removeOne(state_.selectedSlot);
     hand_.place();
-    styledSound(soundMaterial(place) == SoundMat::Stone ? Sound::PlaceStone : Sound::Place, place);  // 2.0.0: by the block
+    styledSound(placeSound(soundMaterial(place)), place);  // 2.2.0: by the block's material
 }
 
 void Session::giveItem(const ItemStack& given) {
@@ -638,6 +663,7 @@ void Session::giveItem(const ItemStack& given) {
     ItemStack stack = given;
     stack.id = withoutIron(stack.id);  // 2.9.0: no iron any more
     int left = state_.inventory.add(stack);
+    if (left == 0) sound(Sound::Pickup);  // 2.2.0: it went straight into the inventory
     if (left > 0) {
         ItemStack rest = stack;
         rest.count = (uint8_t)left;
@@ -1503,6 +1529,15 @@ void Session::updateExperiments20(float dt) {
     if (world_ != &overworld_ || oldMode()) return;  // 1.9.5: nothing of this in the Old World
     World& w = *world_;
     if (thunderIn_ >= 0 && (thunderIn_ -= dt) < 0) sound(Sound::Thunder);  // thunder, late by the distance
+    // 2.2.0: rain that is not a storm still rolls now and then, far off and soft.
+    if (state_.raining && precipitation() == Precipitation::Rain && !storm_) {
+        if ((thunderFar_ -= dt) <= 0) {
+            thunderFar_ = 28.0f + fireRandom() * 45.0f;
+            sound(Sound::Thunder, 0.45f, 0.78f);
+        }
+    } else {
+        thunderFar_ = 18.0f + fireRandom() * 30.0f;
+    }
     if ((storm_ || info_.expStorms) && state_.raining && precipitation() == Precipitation::Rain && (stormTimer_ -= dt) <= 0) {
         // 1.9.5: thunderstorms (the 2.0 preview of 1.9.0): lightning strikes the ground near the
         // player with a flash; the thunder follows a moment later the farther it struck, and dry
@@ -1532,6 +1567,14 @@ void Session::updateExperiments20(float dt) {
         for (int k = 0; k < 14; ++k)
             particles_.spawnAmbient(w, from - dir * (k * 0.7f), dir * 26.0f, SNOW_BLOCK, 0.9f - k * 0.04f, 0.18f - k * 0.008f, 0, 2.4f);
     }
+}
+
+void Session::styledSound(Sound s, ItemId block, float volume, float rate) const {
+    const char* style = blockSoundStyle(block);
+    if (!*style) style = world_ == &nether_ ? "cs" : world_ == &void_ ? "void" : world_ == &celestial_ ? "sky" : "";
+    soundStyle_ = style;
+    sound(s, volume, rate);
+    soundStyle_ = "";
 }
 
 void Session::styledSound(Sound s, ItemId block) const {
@@ -2084,7 +2127,10 @@ bool Session::undoStructure() {
 }
 
 void Session::selectSlot(int slot) {
-    if (slot != state_.selectedSlot) itemNameTimer_ = 2.0f;
+    if (slot != state_.selectedSlot) {
+        itemNameTimer_ = 2.0f;
+        if (slot >= 0 && slot < kHotbarSize && !state_.inventory.slots[slot].empty()) sound(Sound::Equip, 0.55f, 1.04f);  // 2.2.0
+    }
     state_.selectedSlot = slot;
 }
 
@@ -2199,6 +2245,10 @@ void Session::touchDown(int id, float x, float y, double time) {
         player_.sneaking = !player_.sneaking;
     } else if (int dx, dz; dpadDirection(l, x, y, dx, dz)) {
         t->kind = Touch::DPad;
+    } else if (settings_.crosshair && (settings_.lefty ? x >= guiW_ * 0.5f : x < guiW_ * 0.5f)) {
+        // 4.1.0 Split Screen: the moving half of the screen is a floating joystick where the thumb goes down
+        // (the D-pad keeps working); only the other half turns the camera and breaks or builds, at the crosshair.
+        t->kind = Touch::Joystick;
     } else {
         t->kind = Touch::Look;
         target_ = pick(x, y);
@@ -2234,9 +2284,10 @@ void Session::touchUp(int id, float x, float y, double time) {
     switch (t->kind) {
         case Touch::Look:
             if (state_.inventory.slots[state_.selectedSlot].id == BOW) {
-                // Hold to draw the bow, let go to shoot where the finger points.
+                // Hold to draw the bow, let go to shoot. 2.2.0: the arrow always flies where the camera looks -
+                // the centre of the screen - never towards the finger, and the same with Split Controls on or off.
                 if (bowCharge_ >= 0.15f) {
-                    shootArrow(rayThroughScreen(x, y), bowCharge_);
+                    shootArrow(player_.forward(), bowCharge_);
                     bowReleaseFrom_ = bowCharge_, bowRelease_ = 0.18f;
                 }
                 bowCharge_ = 0;
@@ -2440,7 +2491,7 @@ void Session::attackMob(int index) {
     const ItemId held = state_.inventory.slots[state_.selectedSlot].id;
     const float damage = heldDamage();
     hand_.swing();
-    sound(Sound::Hurt);
+    sound(Sound::Punch);  // 2.2.0: the blow itself, not the player's own hurt cry
     if (survival() && toolKind(held) != ToolKind::None) damageHeldTool();
     if (mobsFromHost) {
         // The host owns the mobs: it is told, and the mob flashes here right away.
@@ -2459,7 +2510,19 @@ void Session::attackMob(int index) {
             if (onMessage) onMessage(tr("Oblak spor tě zpomalil!"));
         }
     }
+    // 2.2.0: the swing of what is in the hand, under the mob's own hurt sound.
+    switch (toolKind(state_.inventory.slots[state_.selectedSlot].id)) {
+        case ToolKind::Sword: sound(Sound::SwordSwing); break;
+        case ToolKind::Axe: sound(Sound::AxeSwing); break;
+        case ToolKind::Pickaxe: sound(Sound::PickaxeSwing); break;
+        case ToolKind::Shovel: sound(Sound::ShovelDig); break;
+        default: break;
+    }
+    const bool wasDead = mobs_.mobs()[(size_t)index].deathTime > 0;
     mobs_.hurt(index, damage, player_.pos);
+    // 2.2.0: the creature's own hurt and death sounds, not the player's.
+    if (!wasDead && mobs_.mobs()[(size_t)index].deathTime > 0) sound(Sound::MobDeath);
+    else sound(Sound::MobHurt);
 }
 
 float Session::heldDamage() const {
@@ -2507,7 +2570,7 @@ bool Session::shieldBlocks(const Vec3& push) {
     if (Vec3(f.x, 0, f.z).normalized().x * from.x + Vec3(f.x, 0, f.z).normalized().z * from.z < 0.35f) return false;
     if (++shield->damage >= toolDurability(SHIELD)) *shield = {};
     hurtCooldown_ = 0.5f;
-    sound(Sound::Place);
+    sound(Sound::ShieldBlock);  // 2.2.0: the shield, not a block being placed
     achieve("shield_block");
     return true;
 }
@@ -2523,6 +2586,7 @@ void Session::hurtByPlayer(float damage, const Vec3& knock) {
 void Session::protectedSpot() {
     if (clock_ - protectedToast_ < 2) return;
     protectedToast_ = clock_;
+    sound(Sound::Deny);  // 2.2.0: it cannot go here
     if (onMessage) onMessage(tr("Okolí spawnu je chráněné."));
 }
 
@@ -2554,11 +2618,11 @@ void Session::shootArrow(const Vec3& dir, float power) {
         state_.inventory.removeOne(slot);
         damageHeldTool();
     }
-    const Vec3 eye = camera_.eye() + dir * 0.4f;
+    const Vec3 eye = camera_.eye() + dir * 0.55f;  // 2.2.0: out of the bow's front, clear of the model
     arrows_.push_back({dimIndex(), eye, dir * (12.0f + 26.0f * power), 30.0f, false});
     if (arrows_.size() > 64) arrows_.erase(arrows_.begin());
     hand_.use();
-    sound(Sound::Click);
+    sound(Sound::BowDraw);  // 2.2.0: the bow, not a click
 }
 
 void Session::updateArrows(float dt) {
@@ -2596,14 +2660,14 @@ void Session::updateArrows(float dt) {
                     } else {
                         mobs_.hurt(mob, 1.5f + speed * 0.22f, a.pos - dir);
                     }
-                    sound(Sound::Hurt);
+                    sound(Sound::ArrowHit);  // 2.2.0: the arrow, not the player's hurt
                     achieve("archer");
                     gone = true;
                 } else if (blockDist <= step) {
                     a.pos = a.pos + dir * std::max(0.0f, blockDist - 0.05f);
                     a.stuck = true;
                     a.life = std::min(a.life, 20.0f);
-                    sound(Sound::Dig);
+                    sound(Sound::ArrowHit);  // 2.2.0: an arrow thudding into a block
                 } else {
                     a.pos = a.pos + a.vel * dt;
                     a.vel.y -= 16 * dt;
@@ -2822,6 +2886,36 @@ void Session::updateMobs(float dt) {
         return;
     }
     mobs_.update(*world_, dim, player_.pos, survival() && !dead_, dt, events);
+    // 2.2.0: now and then the nearest creature makes its own sound. Types the pack has no honest match for
+    // (pig, sheep, cow, chicken, villager) stay silent rather than borrow another creature's voice.
+    mobVoiceTimer_ -= dt;
+    if (mobVoiceTimer_ <= 0) {
+        mobVoiceTimer_ = 6.0f + 8.0f * spawnRandom();
+        int nearest = -1;
+        float nearestD = 14.0f;
+        const auto& list = mobs_.mobs();
+        for (size_t i = 0; i < list.size(); ++i) {
+            const Mob& m = list[i];
+            if (m.dim != dim || m.deathTime > 0 || m.hurtTime > 0) continue;
+            const float d = (m.pos - player_.pos).length();
+            if (d < nearestD) nearestD = d, nearest = (int)i;
+        }
+        if (nearest >= 0) {
+            switch (list[(size_t)nearest].type) {
+                case MobType::Spider: case MobType::Bat: sound(Sound::MobSpider); break;
+                case MobType::TntZombie: case MobType::Husking: sound(Sound::MobZombie); break;
+                case MobType::Ghost: case MobType::Celestling: case MobType::MossLurker: sound(Sound::MobGhost); break;
+                case MobType::CornerstoneGolem: sound(Sound::MobGolem); break;
+                case MobType::ReachStalker: case MobType::SkyGuardian: case MobType::TarMonster:
+                case MobType::CrimsonMan: case MobType::ForgottenMan: sound(Sound::MobStalker); break;
+                case MobType::PumpkinSlime: case MobType::Sporeling: sound(Sound::MobSlime); break;
+                case MobType::SkyDrifter: case MobType::EmberMoth: sound(Sound::MobMoth); break;
+                case MobType::Fox: case MobType::AshFox: sound(Sound::MobFox); break;
+                case MobType::Snowman: case MobType::Hogman: sound(Sound::MobSnowman); break;
+                default: break;  // pig, sheep, cow, chicken, villager: no honest match, silent
+            }
+        }
+    }
     for (const MobEvent& e : events) {
         if (e.kind == MobEvent::HitPlayer) {
             if (!survival() || dead_) continue;
@@ -3201,6 +3295,9 @@ void Session::exitBoat() {
 }
 
 RayHit Session::pick(float sx, float sy) const {
+    // 4.1.0: with the crosshair on, everything is aimed from the middle of the screen, so the block under the
+    // crosshair is the block that breaks or gets built on.
+    if (settings_.crosshair) sx = guiW_ * 0.5f, sy = guiH_ * 0.5f;
     return raycast(*world_, camera_.eye(), rayThroughScreen(sx, sy), Player::kBlockReach + cameraDistance_);
 }
 
@@ -3240,11 +3337,12 @@ bool Session::openBackpack(ItemStack& bag) {
     hasChest2 = false;
     openBag = &bag;
     wantsChest = true;
-    sound(Sound::Click);
+    sound(Sound::Backpack);  // 2.2.0: the bag, not a menu click
     return true;
 }
 
 void Session::useItem(const RayHit& hit) {
+
     ItemStack& held = state_.inventory.slots[state_.selectedSlot];
     World& w = *world_;
     // 2.7.0: a wallet in the hand opens (unless the tap was on a chest, a table or a furnace).
@@ -3579,6 +3677,7 @@ void Session::useItem(const RayHit& hit) {
         return;
     }
     if (held.id == WRITABLE_BOOK || held.id == WRITTEN_BOOK) {
+        sound(Sound::BookOpen);  // 2.2.0: the book opening
         ItemStack& slot = state_.inventory.slots[state_.selectedSlot];
         if (slot.damage == 0 || !books_.count(slot.damage)) {
             while (books_.count(nextBook_)) ++nextBook_;
@@ -3629,7 +3728,7 @@ void Session::useItem(const RayHit& hit) {
             if (survival()) state_.inventory.removeOne(state_.selectedSlot);
             if (survival() && milk) giveItem({BUCKET, 1, 0});  // the bucket stays
             hand_.use();
-            sound(Sound::Eat);
+            sound(milk ? Sound::Drink : Sound::Eat);  // 2.2.0: drinking has its own sound
         }
         return;
     }
@@ -3722,7 +3821,33 @@ void Session::useItem(const RayHit& hit) {
         placeShape(hit, held, x, y, z);
         return;
     }
+    // 2.2.0: a custom block puts its whole arrangement back into the cell, filling only the empty positions.
+    if (held.id == CUSTOM_BLOCK) {
+        const auto* arr = customAt(held.damage);
+        if (!arr || arr->first == 0) return;
+        const ItemId there = w.getBlock(x, y, z);
+        if (there != AIR && !w.hasQuarters(x, y, z)) return;  // a whole block is in the way
+        if (player_.intersectsBlock(x, y, z)) return;
+        bool any = false;
+        for (int q = 0; q < 8; ++q) {
+            if (!((arr->first >> q) & 1)) continue;
+            if (w.quarterAt(x, y, z, q) != AIR) continue;
+            const ItemId b = arr->second[(size_t)q];
+            if (b == AIR) continue;
+            if (w.setQuarter(x, y, z, q, b)) any = true;
+        }
+        if (!any) return;
+        hand_.place();
+        ++blocksPlaced;
+        if (survival()) state_.inventory.removeOne(state_.selectedSlot);
+        styledSound(placeSound(soundMaterial(arr->second[0] ? arr->second[0] : STONE)), arr->second[0]);
+        return;
+    }
     if (!isPlaceable(held.id)) return;
+    // 4.1.0: while sneaking a plain block goes into one quarter of the cell, not into the whole cell.
+    if (player_.sneaking && quartersAllowed() && isQuarterable(held.id)) {  // 2.2.0: every full cube, glass included
+        if (placeQuarter(hit, held)) return;
+    }
     // Tapping tall grass or a snow layer builds in its place, like in the classic games.
     if (w.getBlock(hit.x, hit.y, hit.z) == TALL_GRASS || w.getBlock(hit.x, hit.y, hit.z) == SNOW_LAYER) {
         x = hit.x;
@@ -3730,6 +3855,7 @@ void Session::useItem(const RayHit& hit) {
         z = hit.z;
     }
     ItemId existing = w.getBlock(x, y, z);
+    // 4.1.0: a block placed into a cell of grass takes the grass's place (the grass is never left inside a block).
     if (existing != AIR && existing != TALL_GRASS && existing != SNOW_LAYER && !isLiquid(existing)) return;
     // Plants only grow on grass or dirt and not under water; saplings each on their own ground.
     if (held.id == DRIPSTONE_UP) {
@@ -3841,18 +3967,38 @@ void Session::useItem(const RayHit& hit) {
     if (survival()) state_.inventory.removeOne(state_.selectedSlot);
     hand_.place();  // only after the game really placed it
     ++blocksPlaced;
-    styledSound(soundMaterial(place) == SoundMat::Stone || soundMaterial(place) == SoundMat::Glass ? Sound::PlaceStone : Sound::Place, place);
+    styledSound(placeSound(soundMaterial(place)), place);
 }
 
 void Session::dropAt(int x, int y, int z, const ItemStack& stack) {
     // Straight into the inventory like in Pocket Edition; only what does not fit stays
     // in the world as a dropped item where the block was.
     int left = state_.inventory.add(stack);
+    if (left == 0) sound(Sound::Pickup);  // 2.2.0: it went straight into the inventory
     if (left > 0) {
         ItemStack rest = stack;
         rest.count = (uint8_t)left;
         drops_.spawn(dimIndex(), Vec3(x + 0.5f, y + 0.5f, z + 0.5f), {0, 2, 0}, rest);
     }
+}
+
+uint16_t Session::registerCustom(const SubCell& cell) {
+    // The same arrangement is the same item: reuse the slot so two identical cells stack.
+    for (size_t i = 0; i < state_.customs.size(); ++i) {
+        if (state_.customs[i].first != cell.mask) continue;
+        bool same = true;
+        for (int b = 0; b < 8 && same; ++b) same = state_.customs[i].second[(size_t)b] == cell.id[b];
+        if (same) return (uint16_t)i;
+    }
+    std::pair<uint8_t, std::array<ItemId, 8>> row{};
+    row.first = cell.mask;
+    for (int b = 0; b < 8; ++b) row.second[(size_t)b] = ((cell.mask >> b) & 1) ? cell.id[b] : (ItemId)AIR;
+    state_.customs.push_back(row);
+    return (uint16_t)(state_.customs.size() - 1);
+}
+
+const std::pair<uint8_t, std::array<ItemId, 8>>* Session::customAt(uint16_t index) const {
+    return index < state_.customs.size() ? &state_.customs[index] : nullptr;
 }
 
 void Session::breakBlock(const RayHit& hit) {
@@ -3864,6 +4010,46 @@ void Session::breakBlock(const RayHit& hit) {
     }
     ItemId id = w.getBlock(hit.x, hit.y, hit.z);
     if (breakTime(id) < 0) return;
+    // 2.2.0: a cell of small blocks breaks as one custom block, unless the player sneaks - then it comes apart
+    // one cube at a time, exactly as before.
+    if (!player_.sneaking && quartersAllowed()) {
+        if (const SubCell* sc = w.subAt(hit.x, hit.y, hit.z); sc && sc->mask) {
+            const uint16_t index = registerCustom(*sc);
+            particles_.spawnBurst(w, hit.x, hit.y, hit.z, sc->id[0] ? sc->id[0] : STONE);
+            hand_.swing();
+            for (int q = 0; q < 8; ++q)
+                if ((sc->mask >> q) & 1) w.setQuarter(hit.x, hit.y, hit.z, q, AIR);
+            if (survival()) dropAt(hit.x, hit.y, hit.z, {CUSTOM_BLOCK, 1, index});
+            if (settings_.vibrate && onVibrate) onVibrate(25);
+            if (onBlockMined) onBlockMined();
+            return;
+        }
+    }
+    // 4.1.0: while sneaking only the quarter under the crosshair breaks; without sneaking the whole cell goes.
+    if (player_.sneaking && quartersAllowed() && hit.sub >= 0) {
+        if (const SubCell* sc = w.subAt(hit.x, hit.y, hit.z)) {
+            if ((sc->mask >> hit.sub) & 1) {
+                const ItemId quarter = sc->id[hit.sub];
+                particles_.spawnBurst(w, hit.x, hit.y, hit.z, quarter);
+                hand_.swing();
+                w.setQuarter(hit.x, hit.y, hit.z, hit.sub, AIR);
+                styledSound(digSound(soundMaterial(quarter)), quarter);
+                if (settings_.vibrate && onVibrate) onVibrate(25);
+                if (survival()) {
+                    rng_ ^= rng_ << 13;
+                    rng_ ^= rng_ >> 17;
+                    rng_ ^= rng_ << 5;
+                    const ItemId tool = state_.inventory.slots[state_.selectedSlot].id;
+                    const ItemId drop = dropFor(quarter, (rng_ % 10000) / 10000.0f, tool);
+                    if (drop != AIR) dropAt(hit.x, hit.y, hit.z, {drop, 1, 0});
+                    addExhaustion(0.005f);
+                    if (toolKind(tool) != ToolKind::None) damageHeldTool();
+                    if (onBlockMined) onBlockMined();
+                }
+                return;
+            }
+        }
+    }
     if (w.burnAt(hit.x, hit.y, hit.z) != 0) {
         // 4.0.0: a burnt block crumbles - with everything burnt it holds - into ash.
         hand_.swing();
@@ -4012,7 +4198,7 @@ void Session::updateMining(float dt, double time) {
             // Creative: the same cracks, swing and chips as in survival, but quick (about 0.35 s per block).
             if (time - t.startTime < kSurvivalDelay) return;
             RayHit hit = pick(t.x, t.y);
-            if (!hit.hit || !target_.hit || hit.x != target_.x || hit.y != target_.y || hit.z != target_.z) breakProgress_ = 0;
+            if (!hit.hit || !target_.hit || hit.x != target_.x || hit.y != target_.y || hit.z != target_.z || hit.sub != target_.sub) breakProgress_ = 0;
             target_ = hit;
             if (!hit.hit) return;
             const ItemId block = world_->getBlock(hit.x, hit.y, hit.z);
@@ -4023,6 +4209,14 @@ void Session::updateMining(float dt, double time) {
                 styledSound(digSound(soundMaterial(block)), block);
             }
             if (breakProgress_ == 0) {
+                // 2.2.0: the swing of the tool in hand, once per block, under the block's own dig sound.
+                switch (toolKind(state_.inventory.slots[state_.selectedSlot].id)) {
+                    case ToolKind::Pickaxe: sound(Sound::PickaxeSwing); break;
+                    case ToolKind::Axe: sound(Sound::AxeSwing); break;
+                    case ToolKind::Shovel: sound(Sound::ShovelDig); break;
+                    case ToolKind::Sword: sound(Sound::SwordSwing); break;
+                    default: break;
+                }
                 particles_.spawnChips(*world_, hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, block, 4);
                 chipTimer_ = 0;
             } else if ((chipTimer_ += dt) >= 0.08f) {
@@ -4040,7 +4234,7 @@ void Session::updateMining(float dt, double time) {
         }
         if (time - t.startTime < kSurvivalDelay) return;
         RayHit hit = pick(t.x, t.y);
-        if (!hit.hit || !target_.hit || hit.x != target_.x || hit.y != target_.y || hit.z != target_.z) breakProgress_ = 0;
+        if (!hit.hit || !target_.hit || hit.x != target_.x || hit.y != target_.y || hit.z != target_.z || hit.sub != target_.sub) breakProgress_ = 0;
         target_ = hit;
         if (!hit.hit) return;
         ItemId block = world_->getBlock(hit.x, hit.y, hit.z);
@@ -4086,7 +4280,7 @@ bool Session::equipArmor(int slot) {
     if (piece < 0) return false;
     std::swap(held, state_.armor[piece]);
     hand_.use();
-    sound(Sound::Place);
+    sound(Sound::ArmorEquip);  // 2.2.0: putting armour on has its own sound
     return true;
 }
 
@@ -4136,6 +4330,11 @@ void Session::updateSurvival(float dt, bool jumped) {
         (world_->getBlock((int)std::floor(player_.pos.x), (int)std::floor(player_.pos.y - 0.05f), (int)std::floor(player_.pos.z)) == HONEY_BLOCK ||
          world_->getBlock((int)std::floor(player_.pos.x), (int)std::floor(player_.pos.y - 0.05f), (int)std::floor(player_.pos.z)) == AMBER_RESIN))
         player_.landedFall = 0;  // 1.9.5 build 3: honey catches every fall; 2.2.0: amber resin too
+    // 2.2.0: the landing, louder and heavier the further the fall.
+    if (player_.landedFall > 0.6f) {
+        const bool heavy = player_.landedFall > 4.0f;
+        sound(heavy ? Sound::LandHeavy : Sound::Land, std::min(1.15f, 0.5f + player_.landedFall * 0.09f), 1.0f);
+    }
     if (player_.landedFall > 3) damageCause("Spadl jsi z velké výšky ({0} bloků)", std::to_string((int)player_.landedFall)), hurt(std::ceil(player_.landedFall - 3), true, true);
     {
         // 2.2.0: thin ice holds a moment, then gives way under whoever stands on it.
@@ -4546,6 +4745,7 @@ void Session::updateLids(float dt) {
             w.remeshAt(cell[0], cell[2]);
         }
         if (a <= 0 && !want) {
+            sound(Sound::ChestClose);  // 2.2.0: the lid going down
             w.openChests.erase(cell);
             w.remeshAt(cell[0], cell[2]);
             it = lids_.erase(it);
@@ -4920,6 +5120,7 @@ void Session::update(float dt, double time, float guiW, float guiH, const Settin
         boats_.update(*world_, dimIndex(), dt, -1, 0, 0, 0);
         if (world_->getChunk(pcx, pcz)) {
             jumped = jump && player_.onGround && !player_.flying;
+            if (jumped && !player_.inWater) sound(Sound::Jump, 1.0f, 0.97f + 0.06f * (float)(rng_ % 100) / 100.0f);  // 2.2.0
             // Classic 0.0.3: the old water now and then held the player fast for a moment, as it did back then.
             if (kClassicEdition && player_.inWater) {
                 if (waterStuck_ <= 0 && fireRandom() < dt * 0.12f) waterStuck_ = 0.6f + fireRandom() * 0.8f;
@@ -4942,20 +5143,43 @@ void Session::update(float dt, double time, float guiW, float guiH, const Settin
     }
     updateSurvival(dt, jumped);
     updatePortal(dt);
-    bool walking = player_.onGround && player_.walked > 0.001f && !player_.flying;
-    if (walking && (stepDistance_ += player_.walked) > 1.7f) {
-        stepDistance_ = 0;
-        // 1.9.5: the step sounds like what is underfoot.
-        // The block the feet stand on (when the feet are a little above it, the one below that;
-        // empty air used to count as stone, so steps on grass mixed in stone steps).
-        const int fx = (int)std::floor(player_.pos.x), fz = (int)std::floor(player_.pos.z);
-        ItemId under = world_->getBlock(fx, (int)std::floor(player_.pos.y - 0.05f), fz);
-        if (!isSolid(under)) under = world_->getBlock(fx, (int)std::floor(player_.pos.y - 0.6f), fz);
-        if (!isSolid(under)) under = GRASS;
-        const ItemId on = world_->getBlock((int)std::floor(player_.pos.x), (int)std::floor(player_.pos.y + 0.05f), (int)std::floor(player_.pos.z));
-        const ItemId surface = on == SNOW_LAYER || on == LEAF_LITTER || isCarpet(on) ? on : under;
-        styledSound(player_.inWater ? Sound::StepWet : stepSound(soundMaterial(surface)), surface);
+    if (player_.inWater && !wasInWater_)  // 2.2.0: going in, harder the faster the fall
+        sound(Sound::WaterIn, std::min(1.0f, 0.55f + std::fabs(player_.vel.y) * 0.08f), 1.0f);
+    wasInWater_ = player_.inWater;
+    // 2.2.0: a step sounds when the feet actually cover ground, and the stride is the player's own, so a run
+    // gives quick short steps, a sneak slow quiet ones and a swim a short, soft stroke. Nothing plays in the air.
+    const bool walking = player_.onGround && player_.walked > 0.001f && !player_.flying;
+    if (walking) {
+        const bool swim = player_.inWater;
+        // One stride of ground is one step, so the cadence is the player's own speed: a run steps quicker than a
+        // walk and a sneak slower, with no timer anywhere in it.
+        const float stride = 1.70f;
+        float volume = 1.0f, rate = 1.0f;
+        if (swim) volume = 0.70f, rate = 0.92f;                        // a stroke, not a footfall
+        else if (player_.sneaking) volume = 0.40f, rate = 0.90f;        // quiet and a little lower
+        else if (player_.sprinting) volume = 1.15f, rate = 1.08f;       // heavier and a little brighter
+        stepDistance_ += player_.walked;
+        if (stepDistance_ >= stride) {
+            stepDistance_ -= stride;  // keep what is left, so a long frame never swallows a step
+            if (stepDistance_ > stride) stepDistance_ = 0;
+            // 1.9.5: the step sounds like what is underfoot.
+            // The block the feet stand on (when the feet are a little above it, the one below that;
+            // empty air used to count as stone, so steps on grass mixed in stone steps).
+            const int fx = (int)std::floor(player_.pos.x), fz = (int)std::floor(player_.pos.z);
+            ItemId under = world_->getBlock(fx, (int)std::floor(player_.pos.y - 0.05f), fz);
+            if (!isSolid(under)) under = world_->getBlock(fx, (int)std::floor(player_.pos.y - 0.6f), fz);
+            if (!isSolid(under)) under = GRASS;
+            const ItemId on = world_->getBlock((int)std::floor(player_.pos.x), (int)std::floor(player_.pos.y + 0.05f), (int)std::floor(player_.pos.z));
+            const ItemId surface = on == SNOW_LAYER || on == LEAF_LITTER || isCarpet(on) ? on : under;
+            // A touch of variation per step, so a run does not sound like a metronome.
+            rng_ = rng_ * 1664525u + 1013904223u;
+            const float jitter = 0.97f + 0.06f * (float)((rng_ >> 16) % 1000) / 1000.0f;
+            styledSound(swim ? Sound::StepWet : stepSound(soundMaterial(surface)), surface, volume, rate * jitter);
+        }
     }
+    // In the air nothing plays and no stride is lost: the ground covered before a small hop still counts, and a
+    // long jump cannot queue up a burst of steps on landing.
+    if (stepDistance_ > 3.0f) stepDistance_ = 1.0f;
     updateCamera(dt, walking);
     {
         const ItemStack& held = state_.inventory.slots[state_.selectedSlot];
@@ -5995,7 +6219,14 @@ void Session::drawOldHud(Ui& ui) const {
         const float x = l.hotbarX + i * l.slot;
         ui.fill(x + 1, l.hotbarY + 1, l.slot - 2, l.slot - 2, {0.22f, 0.22f, 0.22f, 0.9f});
         const ItemStack& st = state_.inventory.slots[i];
-        if (!st.empty()) ui.tile(x + 3, l.hotbarY + 3, l.slot - 6, tileFor(st.id, F_NORTH));  // flat, as in 0.3
+        if (!st.empty()) ui.tile(x + 3, l.hotbarY + 3, l.slot - 6,
+                    tileFor(st.id == CUSTOM_BLOCK ? ([&] {
+                                const auto* arr = customAt(st.damage);
+                                ItemId b = STONE;
+                                if (arr) for (int q = 0; q < 8; ++q)
+                                    if (((arr->first >> q) & 1) && arr->second[(size_t)q] != AIR) { b = arr->second[(size_t)q]; break; }
+                                return b;
+                            }()) : st.id, F_NORTH));  // flat, as in 0.3
     }
     const float sx = l.hotbarX + state_.selectedSlot * l.slot;
     const Color white{0.95f, 0.95f, 0.95f, 1};
@@ -6215,6 +6446,15 @@ void Session::drawHud(Ui& ui) const {
     }
     Layout l = layout();
     const float W = guiW_, H = guiH_;
+
+    // 4.1.0: the crosshair, a small white plus with a dark outline, fixed in the middle (Settings > Video).
+    if (settings_.crosshair) {
+        const float cx = W * 0.5f, cy = H * 0.5f, arm = 5.0f, thick = 1.0f;
+        ui.fill(cx - arm - 1, cy - thick - 1, 2 * (arm + 1) + 1, 2 * (thick + 1) + 1, {0, 0, 0, 0.55f});
+        ui.fill(cx - thick - 1, cy - arm - 1, 2 * (thick + 1) + 1, 2 * (arm + 1) + 1, {0, 0, 0, 0.55f});
+        ui.fill(cx - arm, cy - thick, 2 * arm + 1, 2 * thick + 1, {1, 1, 1, 0.95f});
+        ui.fill(cx - thick, cy - arm, 2 * thick + 1, 2 * arm + 1, {1, 1, 1, 0.95f});
+    }
 
     // No purple wash while standing in a portal any more: the portal blocks show their normal swirl.
     if (state_.inventory.slots[state_.selectedSlot].id == BOSS_COMPASS) {

@@ -552,6 +552,60 @@ std::string Game::findMusic(const std::string& name) const {
     return "";
 }
 
+// 2.2.0: which ambience bed belongs where. A free function so the choice can be tested without a phone:
+// the biome under the player, the depth (a roof over the head is a cave) and the time of day.
+std::string ambienceTrackFor(const World& w, const Vec3& pos, double timeOfDay, const std::string& musicContext) {
+    const int px = (int)std::floor(pos.x), pz = (int)std::floor(pos.z);
+    if (w.dimension() != Dimension::Overworld) {
+        if (w.dimension() == Dimension::Celestial) return "amb_mountains_day.ogg";  // open sky, always airy
+        return "amb_cave.ogg";
+    }
+    if (musicContext == "caves" || musicContext == "stone" || musicContext == "deepstone") return "amb_cave.ogg";
+    // A roof over the head is a cave even where the music context did not say so (the music has its own rules).
+    int roof = 0;
+    const int py = (int)std::floor(pos.y);
+    for (int y = py + 2; y < kChunkHeight && roof < 8; ++y) roof += isOpaque(w.getBlock(px, y, pz));
+    if (roof >= 8) return "amb_cave.ogg";
+    std::string biome = "plains";
+    if (const BiomeDef* bio = w.biomeAt(px, pz)) {
+        const std::string& id = bio->id;
+        if (id.find("dappled") != std::string::npos) biome = "dappled_forest";
+        else if (id.find("forest") != std::string::npos) biome = "forest";
+        else if (id.find("desert") != std::string::npos || id.find("mesa") != std::string::npos) biome = "desert";
+        else if (id.find("taiga") != std::string::npos) biome = "taiga";
+        else if (id.find("mountain") != std::string::npos || id.find("peak") != std::string::npos) biome = "mountains";
+        else if (id.find("ice") != std::string::npos || id.find("frozen") != std::string::npos) biome = "ice";
+        else if (id.find("ocean") != std::string::npos || id.find("sea") != std::string::npos) biome = "ocean";
+    }
+    const bool night = timeOfDay > 13000 && timeOfDay < 23000;
+    return "amb_" + biome + (night ? "_night" : "_day") + ".ogg";
+}
+
+void Game::updateAmbience(const std::string& musicContext) {
+    // 2.2.0: the rain has a loop of its own, under the gameplay sounds like the ambience.
+    if (onPlayWeather) {
+        std::string w;
+        if (session_ && screen_ != Screen::Title && !kServerEdition && settings_.soundVolume > 0 &&
+            session_->raining() && session_->precipitation() == Precipitation::Rain &&
+            !session_->currentWorld().config().oldWorld && !session_->musicOff)
+            w = "asset:sounds/rain_loop.ogg";
+        if (w != weatherNow_) {
+            weatherNow_ = w;
+            onPlayWeather(w, settings_.soundVolume * 0.6f);
+        }
+    }
+    if (!onPlayAmbience) return;
+    std::string want;
+    if (session_ && screen_ != Screen::Title && !kServerEdition && settings_.soundVolume > 0 &&
+        !session_->musicOff && !session_->currentWorld().config().oldWorld) {
+        want = "asset:sounds/" + ambienceTrackFor(session_->currentWorld(), session_->player().pos,
+                                                  session_->timeOfDay(), musicContext);
+    }
+    if (want == ambienceNow_) return;
+    ambienceNow_ = want;
+    onPlayAmbience(want, settings_.soundVolume * 0.55f);  // its own group, under the footsteps and blocks
+}
+
 void Game::updateMusic(float dt) {
     if (!onPlayMusic) return;
     if (!presentsDone_) return;  // 1.7.2 build 2: the menu theme starts after "Tap to continue"
@@ -608,6 +662,7 @@ void Game::updateMusic(float dt) {
             }
         }
     }
+    updateAmbience(context);  // 2.2.0: the biome's own bed, day or night
     // 2.6.0: /music off silences the world's songs.
     if (session_ && screen_ != Screen::Title && session_->musicOff) context = "off";
     if (kServerEdition) context = "off";  // the server app is silent
@@ -671,6 +726,24 @@ void Game::updateMusic(float dt) {
     if (context == "void_arena") {
         // 1.6.0: the Crimson Void's own song (the VoxelCraft theme remix); 2.6.0: now the boss arena's.
         play("asset:music/void_theme.mp3", true);
+        return;
+    }
+    // 2.2.0: two quiet music beds cover the whole world instead of a song per biome - the temperate one for the
+    // green places and the caves, the dry one for sand, stone, ice, water and the other dimensions. They are
+    // long (65 s and 82 s), seamless, and sit on the music channel so they balance against the ambience
+    // separately. A track the player added for the context still wins.
+    if (context == "overworld" || context == "nether" || context == "celestial" || context == "void" || context == "stone" ||
+        context == "deepstone" || context == "dappled_forest" || context == "desert" || context == "taiga" ||
+        context == "mountains" || context == "ice" || context == "ocean" || context == "ash" || context == "caves") {
+        std::string own = findMusic(context);
+        if (own.empty()) own = findMusic("overworld");
+        if (!own.empty()) {
+            play(own, true);
+        } else {
+            const bool dry = context == "desert" || context == "mountains" || context == "ice" || context == "ocean" ||
+                             context == "nether" || context == "void" || context == "celestial";
+            play(dry ? "asset:sounds/music_bed_b.ogg" : "asset:sounds/music_bed_a.ogg", true);
+        }
         return;
     }
     if (context == "void") {
@@ -888,9 +961,9 @@ void Game::startSession(const WorldInfo& info, const PlayerState& player) {
         // 3.1.0: Doppler 2.0's voice, in Czech or English; the jumpscare screams too.
         if (!onPlaySound || settings_.soundVolume <= 0) return;
         const std::string k = kind;
-        if (k == "vanish") return onPlaySound("doppler_vanish", settings_.soundVolume * 0.8f);
-        onPlaySound("doppler_" + k + (settings_.language == "cs" ? "_cs" : "_en"), settings_.soundVolume * (k == "watch" ? 0.6f : 1.0f));
-        if (k == "jumpscare") onPlaySound("doppler_scream", settings_.soundVolume);
+        if (k == "vanish") return onPlaySound("doppler_vanish", settings_.soundVolume * 0.8f, 1.0f);
+        onPlaySound("doppler_" + k + (settings_.language == "cs" ? "_cs" : "_en"), settings_.soundVolume * (k == "watch" ? 0.6f : 1.0f), 1.0f);
+        if (k == "jumpscare") onPlaySound("doppler_scream", settings_.soundVolume, 1.0f);
     };
     session_->onAnnounce = [this](const std::string& cz, const std::string& en) {
         addChat("§b[" + tr("Metro") + "]§r " + cz + " · " + en);
@@ -3741,6 +3814,7 @@ void Game::settingsScreen() {
         endRow();
     } else if (settingsTab_ == 6) {
         check("Mapa", "Vpravo nahoře, ťuknutím se zvětší", settings_.showMap);
+        check("Split Screen", "Nitkový kříž uprostřed obrazovky; staví a těží se podle něj", settings_.crosshair);
         check("Skrýt GUI", "Jen svět, třeba na snímky", settings_.hideGui);
         check("Padající listí", "Ze stromů se snáší listí", settings_.fallingLeaves);
         if (!kClassicEdition) check("Písmo Voxel", "Čitelné pixelové písmo s malými písmeny", settings_.voxelFont);
@@ -4905,9 +4979,49 @@ void Game::speakAnnouncement(const std::string& czech, const std::string& englis
     }
 }
 
-void Game::playSound(Sound s) {
+// 2.2.0: the recorded takes are peak-normalised, so their loudness in play has to be balanced by group -
+// a footstep sits under a block break, and a block break under a weapon or an explosion.
+static float soundTrim(Sound s) {
+    switch (s) {
+        case Sound::Step: case Sound::StepWood: case Sound::StepWet: case Sound::StepSand: case Sound::StepGravel:
+        case Sound::StepStone: case Sound::StepSnow: case Sound::StepIce: case Sound::StepGrass: case Sound::StepDirt:
+        case Sound::StepLeaves: case Sound::StepGlass: return 0.55f;
+        case Sound::Dig: case Sound::DigWood: case Sound::DigDirt: case Sound::DigGravel: case Sound::DigLeaves:
+        case Sound::DigIce: case Sound::DigGrass: case Sound::DigSand: case Sound::DigSnow: case Sound::DigStone:
+        case Sound::Place: case Sound::PlaceStone: case Sound::PlaceGrass: case Sound::PlaceDirt: case Sound::PlaceSand:
+        case Sound::PlaceGravel: case Sound::PlaceWood: case Sound::PlaceSnow: case Sound::PlaceIce:
+        case Sound::PlaceGlass: case Sound::PlaceLeaves: return 0.8f;
+        case Sound::PickaxeSwing: case Sound::AxeSwing: case Sound::ShovelDig: case Sound::SwordSwing:
+        case Sound::BowDraw: case Sound::ArrowHit: case Sound::ArmorEquip: return 0.6f;
+        case Sound::Drink: return 0.8f;
+        case Sound::MobHurt: case Sound::MobDeath: return 0.75f;
+        case Sound::BookOpen: case Sound::Backpack: case Sound::ShieldBlock: return 0.7f;
+        case Sound::MobSpider: case Sound::MobZombie: case Sound::MobGhost: case Sound::MobGolem:
+        case Sound::MobStalker: case Sound::MobSlime: case Sound::MobMoth: case Sound::MobFox:
+        case Sound::MobSnowman: return 0.5f;
+        case Sound::Click: case Sound::Confirm: case Sound::Page: return 0.7f;
+        // 2.2.0: the small moments. A jump is light, a landing carries the weight of the fall, a pickup
+        // is a quiet tick and a refused placement a short, dull knock.
+        case Sound::Jump: return 0.5f;
+        case Sound::Land: return 0.6f;
+        case Sound::LandHeavy: return 0.95f;
+        case Sound::Pickup: return 0.45f;
+        case Sound::DropItem: return 0.5f;
+        case Sound::Equip: return 0.6f;
+        case Sound::Deny: return 0.45f;
+        case Sound::Punch: return 0.8f;
+        case Sound::WaterIn: return 0.8f;
+        case Sound::ChestClose: return 0.65f;
+        case Sound::Hurt: case Sound::Grunt: return 0.9f;
+        default: return 1.0f;
+    }
+}
+
+void Game::playSound(Sound s) { playSound(s, 1.0f, 1.0f); }
+
+void Game::playSound(Sound s, float volumeScale, float rate) {
     if (!onPlaySound || settings_.soundVolume <= 0) return;
-    float volume = settings_.soundVolume;
+    float volume = settings_.soundVolume * soundTrim(s) * volumeScale;
     if (settings_.calmMode) volume *= (s == Sound::Explode || s == Sound::Hurt || s == Sound::Grunt) ? 0.35f : 0.6f;  // softer
     // 1.9.5: recorded sounds (assets/sounds) everywhere; the Old World keeps the synthesized ones.
     const bool old = session_ && session_->oldMode();
@@ -4915,7 +5029,7 @@ void Game::playSound(Sound s) {
     // back to the plain sound when a style has no recordings).
     std::string name = soundName(s);
     if (session_ && *session_->soundStyle()) name += std::string("@") + session_->soundStyle();
-    onPlaySound(old ? std::string("px:") + soundName(synthesizedKind(s)) : name, volume);
+    onPlaySound(old ? std::string("px:") + soundName(synthesizedKind(s)) : name, volume, rate);
 }
 
 void Game::loadSkins() {
@@ -7690,7 +7804,8 @@ std::string Game::serverStatus() const {
 void Game::clearPlatformCallbacks() {
     onTexturePackButton = nullptr, onTextPrompt = nullptr, onShowKeyboard = nullptr, onHideKeyboard = nullptr;
     onEditText = nullptr, onImportPack = nullptr, onVibrate = nullptr, onQuit = nullptr, onOpenBugReport = nullptr;
-    onPlayFile = nullptr, onPlaySound = nullptr, onMusicVolume = nullptr, onPlayMusic = nullptr, onPlayVideo = nullptr;
+    onPlayFile = nullptr, onPlaySound = nullptr, onMusicVolume = nullptr, onPlayMusic = nullptr, onPlayVideo = nullptr,
+    onPlayAmbience = nullptr, onPlayWeather = nullptr;
     onImportSkin = nullptr, onLanguage = nullptr, onLanActive = nullptr, onPasswordPrompt = nullptr;
     onImportStructure = nullptr, onImportWorld = nullptr, onExportWorld = nullptr, onMinimize = nullptr, onServerState = nullptr;
 }

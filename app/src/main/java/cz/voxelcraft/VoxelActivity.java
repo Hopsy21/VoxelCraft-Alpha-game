@@ -516,7 +516,10 @@ public class VoxelActivity extends NativeActivity {
         });
     }
 
-    public void playSound(String name, float volume) {
+    public void playSound(String name, float volume) { playSound(name, volume, 1f); }
+
+    /** 2.2.0: rate is the playback speed - 1 is the recording as it is, below 1 deeper and slower. */
+    public void playSound(String name, float volume, float rate) {
         ensureSounds();
         if (!soundsReady) return;  // still loading: silent rather than stuck
         if (!name.startsWith("px:")) {
@@ -531,14 +534,14 @@ public class VoxelActivity extends NativeActivity {
                 Integer turn = nextTake.get(name);
                 int t = (turn == null ? soundRandom.nextInt(takes.size()) : turn + 1) % takes.size();
                 nextTake.put(name, t);
-                soundPool.play(takes.get(t), volume, volume, 1, 0, 1f);  // 2.0.0: the recording as it is, no pitch change
+                soundPool.play(takes.get(t), volume, volume, 1, 0, rate);  // 2.2.0: the event's own rate, 1 is unchanged
                 return;
             }
         } else {
             name = name.substring(3);
         }
         Integer id = sounds.get(name);
-        if (id != null) soundPool.play(id, volume, volume, 1, 0, 1f);
+        if (id != null) soundPool.play(id, volume, volume, 1, 0, rate);
     }
 
     /** Request id for "the music track finished" (Game::PromptMusicEnded). */
@@ -652,6 +655,143 @@ public class VoxelActivity extends NativeActivity {
                 sendText(RESULT_MUSIC_ENDED, source);
             }
         });
+    }
+
+    // 2.2.0: the biome ambience - its own looping channel, under the gameplay sounds, crossfaded when the
+    // biome or the time of day changes so it never cuts.
+    private MediaPlayer ambience, ambienceOld;
+    private String ambienceSource = "";
+    private float ambienceVolume = 0;
+
+    /** Called from native code: the ambience loop to play (empty stops it), and its level. */
+    @SuppressWarnings("unused")
+    public void playAmbience(String source, float volume) {
+        runOnUiThread(() -> {
+            ambienceVolume = volume;
+            if (source.equals(ambienceSource)) {
+                if (ambience != null) {
+                    try { ambience.setVolume(volume, volume); } catch (IllegalStateException ignored) { }
+                }
+                return;
+            }
+            ambienceSource = source;
+            MediaPlayer old = ambience;
+            ambience = null;
+            if (old != null) fadeAmbienceOut(old, 30);
+            if (source.isEmpty() || volume <= 0) return;
+            try {
+                MediaPlayer p = new MediaPlayer();
+                if (source.startsWith("asset:")) {
+                    try (android.content.res.AssetFileDescriptor fd = getAssets().openFd(source.substring(6))) {
+                        p.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+                    }
+                } else {
+                    p.setDataSource(source);
+                }
+                p.setLooping(true);
+                p.setVolume(0, 0);
+                p.prepare();
+                p.start();
+                ambience = p;
+                fadeAmbienceIn(p, 0);
+            } catch (Exception e) {
+                ambience = null;  // no ambience then, the game works without it
+            }
+        });
+    }
+
+    /** Called from native code: the ambience level on its own (the sound slider moves it). */
+    @SuppressWarnings("unused")
+    public void setAmbienceVolume(float volume) {
+        runOnUiThread(() -> {
+            ambienceVolume = volume;
+            if (ambience == null) return;
+            try { ambience.setVolume(volume, volume); } catch (IllegalStateException ignored) { }
+        });
+    }
+
+    // 2.2.0: the weather - a rain loop of its own, started and stopped with the rain.
+    private MediaPlayer weather;
+    private String weatherSource = "";
+    private float weatherVolume = 0;
+
+    @SuppressWarnings("unused")
+    public void playWeather(String source, float volume) {
+        runOnUiThread(() -> {
+            weatherVolume = volume;
+            if (source.equals(weatherSource)) {
+                if (weather != null) {
+                    try { weather.setVolume(volume, volume); } catch (IllegalStateException ignored) { }
+                }
+                return;
+            }
+            weatherSource = source;
+            MediaPlayer old = weather;
+            weather = null;
+            if (old != null) fadeWeatherOut(old, 12);
+            if (source.isEmpty() || volume <= 0) return;
+            try {
+                MediaPlayer p = new MediaPlayer();
+                if (source.startsWith("asset:")) {
+                    try (android.content.res.AssetFileDescriptor fd = getAssets().openFd(source.substring(6))) {
+                        p.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+                    }
+                } else {
+                    p.setDataSource(source);
+                }
+                p.setLooping(true);
+                p.setVolume(0, 0);
+                p.prepare();
+                p.start();
+                weather = p;
+                fadeWeatherIn(p, 0);
+            } catch (Exception e) {
+                weather = null;
+            }
+        });
+    }
+
+    private void fadeWeatherIn(MediaPlayer p, int step) {
+        if (p != weather) return;
+        try {
+            float v = weatherVolume * Math.min(1f, step / 12f);
+            p.setVolume(v, v);
+            if (step < 12) fader.postDelayed(() -> fadeWeatherIn(p, step + 1), 80);
+        } catch (IllegalStateException ignored) { }
+    }
+
+    private void fadeWeatherOut(MediaPlayer p, int step) {
+        try {
+            float v = weatherVolume * step / 12f;
+            p.setVolume(v, v);
+            if (step > 0) { fader.postDelayed(() -> fadeWeatherOut(p, step - 1), 80); return; }
+        } catch (IllegalStateException ignored) { }
+        p.release();
+    }
+
+    private void fadeAmbienceIn(MediaPlayer p, int step) {
+        if (p != ambience) return;
+        try {
+            float v = ambienceVolume * Math.min(1f, step / 30f);  // about two seconds
+            p.setVolume(v, v);
+            if (step < 30) fader.postDelayed(() -> fadeAmbienceIn(p, step + 1), 66);
+        } catch (IllegalStateException ignored) {
+            // released meanwhile
+        }
+    }
+
+    private void fadeAmbienceOut(MediaPlayer p, int step) {
+        try {
+            float v = ambienceVolume * step / 30f;
+            p.setVolume(v, v);
+            if (step > 0) {
+                fader.postDelayed(() -> fadeAmbienceOut(p, step - 1), 66);
+                return;
+            }
+        } catch (IllegalStateException ignored) {
+            // fall through and release
+        }
+        p.release();
     }
 
     private void fadeIn(MediaPlayer p, int step) {

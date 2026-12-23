@@ -35,6 +35,7 @@ const CommandInfo kCommands[] = {
     {"/heal", "Doplní zdraví a jídlo", true},
     {"/clear", "Vyprázdní inventář", true},
     {"/kill", "Zemřeš (jen v Přežití)", true},
+    {"/subplace <blok>", "Vyplní čtyři čtvrtiny bloku před sebou (4.1.0)", true},
 };
 const int kCommandCount = sizeof(kCommands) / sizeof(kCommands[0]);
 
@@ -139,6 +140,21 @@ std::vector<std::string> runCommand(Session& s, const std::string& line, bool ch
         if (std::fabs(x) > 3e7f || std::fabs(z) > 3e7f) return usage();
         s.teleport(Vec3(x, y, z));
         return {trf("Teleport na {0} {1} {2}", {fmt(x), fmt(y), fmt(z)})};
+    }
+    if (cmd == "subplace") {
+        // 4.1.0: a test command until sneaking places quarters: fills all four quarters of the cell the
+        // player looks at with the named block, so the small blocks can be seen, walked on and picked.
+        if (args.size() < 2) return usage();
+        std::string key = lower(args[1]);
+        if (key.rfind("minecraft:", 0) == 0) key = key.substr(10);
+        ItemId id = itemFromKey(key);
+        if (id == AIR) return {trf("Neznámá věc: {0}", {args[1]})};
+        World& w = s.currentWorld();
+        const RayHit hit = raycast(w, p.eye(), p.forward(), Player::kBlockReach);
+        if (!hit.hit) return {tr("Dívej se na blok")};
+        const int cx = hit.qx, cy = hit.qy, cz = hit.qz;
+        for (int q = 0; q < 8; ++q) w.setQuarter(cx, cy, cz, q, id);
+        return {trf("Čtyři čtvrtiny: {0} {1} {2}", {std::to_string(cx), std::to_string(cy), std::to_string(cz)})};
     }
     if (cmd == "give") {
         if (args.size() < 2) return usage();
