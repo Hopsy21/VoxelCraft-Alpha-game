@@ -8286,3 +8286,62 @@ SHOT(x01_merry_christmas) {
     d.shot("x01_merry_christmas");
     d.seconds(10.0f, [&](float) { a += 0.0035f; place(); });
 }
+
+// 4.0: 12 seconds of play in the Christmas look: walking through the snow with the HUD, building a little
+// Christmas corner (a tree, lights, presents) and digging snow, as a player would.
+SHOT(x02_christmas_play) {
+    Director d(out, "x02");
+    d.game->seasonOverride_ = (int)Season::Christmas;
+    d.openWorld("Christmas play", 4242, GameMode::Creative);
+    d.settings().graphics = GraphicsMode::Enhanced;
+    flyToBiome(d, [](World& w, int x, int z) { return overAll(w, x, z, "plains"); });
+    Session& s = d.s();
+    World& w = s.currentWorld();
+    Player& p = s.player();
+    const int px = (int)std::floor(p.pos.x), pz = (int)std::floor(p.pos.z), gy = feetY(w, px, pz);
+    // a clear snowy floor at the ground's own height (no pit), the grass and flowers cut away
+    flatten(w, px - 6, pz - 14, px + 6, pz + 3, gy, SNOW_BLOCK);
+    for (int x = px - 6; x <= px + 6; ++x)
+        for (int z = pz - 14; z <= pz + 3; ++z)
+            for (int y = gy; y < gy + 6; ++y) w.setBlock(x, y, z, AIR);
+    p.flying = false;
+    p.pos = Vec3(px + 0.5f, (float)gy, pz + 0.5f);
+    p.yaw = 0, p.pitch = -0.3f;
+    s.mobs().mobs().clear();
+    const ItemStack bar[9] = {{XMAS_TREE, 64, 0}, {GIFT_BOX, 64, 0}, {STRING_LIGHTS, 64, 0}, {FENCE, 64, 0}, {SPRUCE_LEAVES, 64, 0},
+                              {POWERSTONE_LIGHT, 64, 0}, {SNOW_BLOCK, 64, 0}, {SPRUCE_PLANKS, 64, 0}, {TORCH, 64, 0}};
+    for (int i = 0; i < 9; ++i) s.inventory().slots[i] = bar[i];
+    s.selectedSlot() = 0;
+    s.setTimeOfDay(10000);
+    d.settings().hideGui = false;
+    d.settings().showMap = true;
+    d.seconds(2.0f);
+    d.shot("x02_christmas_play");
+    // Walk forward through the snow.
+    d.seconds(1.6f, [&](float) { s.autopilot.moveZ = 1; });
+    s.autopilot.moveZ = 0;
+    // Build by tapping, as a player does: a tree, presents round it, a fence with string lights.
+    const int fx = (int)std::floor(p.pos.x), fz = (int)std::floor(p.pos.z) - 3, fy = (int)std::floor(p.pos.y);
+    auto floorAt = [&](int x, int z) { return Vec3(x + 0.5f, fy - 0.02f, z + 0.5f); };
+    struct Put { int slot, x, z; } puts[] = {{0, 0, 0}, {1, -1, 1}, {1, 1, 1}, {1, 0, 2}, {3, -2, -1}, {3, -1, -1}, {3, 1, -1}, {3, 2, -1}};
+    for (const Put& q : puts) {
+        s.selectedSlot() = q.slot;
+        d.use(floorAt(fx + q.x, fz + q.z));
+        d.frames(3);
+    }
+    // Lights on top of the fence.
+    s.selectedSlot() = 2;
+    for (int x : {-2, -1, 1, 2}) {
+        d.use(Vec3(fx + x + 0.5f, fy + 0.98f, fz - 1 + 0.5f));
+        d.frames(2);
+    }
+    // Dig two snow blocks beside the corner.
+    s.selectedSlot() = 7;
+    d.mine(fx + 3, fy - 1, fz + 1, 30);
+    d.mine(fx + 3, fy - 1, fz + 2, 30);
+    // Step back and look at it.
+    const Vec3 mid(fx + 0.5f, fy + 0.6f, fz + 0.5f);
+    d.seconds(2.2f, [&](float) { d.look(mid, 0.12f); s.autopilot.moveZ = -0.5f; });
+    s.autopilot.moveZ = 0;
+    d.seconds(0.8f, [&](float) { d.look(mid, 0.12f); });
+}
