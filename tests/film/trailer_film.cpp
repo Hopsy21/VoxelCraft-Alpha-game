@@ -8242,3 +8242,47 @@ SHOT(z03_depth_slice) {
             f.write((const char*)&b, 2);
         }
 }
+
+// 4.0: a 10-second Christmas card: a snowy clearing with decorated trees, presents and string lights at dusk.
+SHOT(x01_merry_christmas) {
+    Director d(out, "x01");
+    d.game->seasonOverride_ = (int)Season::Christmas;
+    d.openWorld("Christmas", 4242, GameMode::Creative);
+    d.settings().graphics = GraphicsMode::Enhanced;
+    flyToBiome(d, [](World& w, int x, int z) { return overAll(w, x, z, "plains"); });
+    Session& s = d.s();
+    World& w = s.currentWorld();
+    Player& p = s.player();
+    const int cx = (int)std::floor(p.pos.x), cz = (int)std::floor(p.pos.z) - 8, gy = feetY(w, cx, cz);
+    flatten(w, cx - 7, cz - 6, cx + 7, cz + 6, gy - 1);
+    // A big Christmas tree: a spruce cone with lights on its layers and a glowing star on top.
+    for (int y = 0; y < 2; ++y) w.setBlock(cx, gy + y, cz, SPRUCE_LOG);
+    for (int l = 0; l < 7; ++l) {
+        const int r = std::max(0, 3 - l / 2), y = gy + 2 + l;
+        for (int dx = -r; dx <= r; ++dx)
+            for (int dz = -r; dz <= r; ++dz)
+                if (std::abs(dx) + std::abs(dz) <= r + (l % 2 == 0)) w.setBlock(cx + dx, y, cz + dz, SPRUCE_LEAVES);
+        if (r > 0 && l % 2 == 1) w.setBlock(cx + r, y, cz, POWERSTONE_LAMP_ON), w.setBlock(cx - r, y, cz, PARTY_LANTERN),
+                                    w.setBlock(cx, y, cz + r, POWERSTONE_LAMP_ON), w.setBlock(cx, y, cz - r, PARTY_LANTERN);
+    }
+    w.setBlock(cx, gy + 9, cz, POWERSTONE_LIGHT);
+    w.setBlock(cx - 5, gy, cz + 1, XMAS_TREE), w.setBlock(cx + 5, gy, cz + 1, XMAS_TREE);
+    const int gifts[6][2] = {{2, 4}, {-2, 4}, {0, 5}, {-3, 3}, {3, 3}, {1, 6}};
+    for (auto& g : gifts) w.setBlock(cx + g[0], gy, cz + g[1], GIFT_BOX);
+    for (int x = -6; x <= 6; ++x) w.setBlock(cx + x, gy + 1, cz - 3, STRING_LIGHTS), w.setBlock(cx + x, gy, cz - 3, FENCE);
+    s.mobs().mobs().clear();
+    p.flying = true;
+    d.settings().hideGui = true;
+    s.setTimeOfDay(10500);  // late afternoon: light enough, the lamps glow
+    const Vec3 c(cx + 0.5f, gy + 1.0f, cz + 0.5f);
+    float a = -0.5f;
+    auto place = [&] {
+        p.pos = c + Vec3(std::sin(a) * 12, 4.0f, std::cos(a) * 12);
+        p.yaw = std::atan2(c.x - p.pos.x, -(c.z - p.pos.z));
+        p.pitch = -0.08f;
+    };
+    place();
+    d.seconds(2.0f, [&](float) { place(); });
+    d.shot("x01_merry_christmas");
+    d.seconds(10.0f, [&](float) { a += 0.0035f; place(); });
+}

@@ -163,3 +163,4 @@ void Renderer::drawUi(const UiList& list, float w, float h) {
     capture::guiH = h;
 }
 }  // namespace vc
+namespace vc { int Renderer::updateMeshesAsync(World& world, int, int) { return updateMeshes(world, 1000); } }
